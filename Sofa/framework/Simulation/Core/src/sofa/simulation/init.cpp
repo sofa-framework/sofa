@@ -34,6 +34,7 @@ namespace sofa::simulation
 extern void registerRequiredPlugin(sofa::core::ObjectFactory* factory);
 extern void registerDefaultVisualManagerLoop(sofa::core::ObjectFactory* factory);
 extern void registerDefaultAnimationLoop(sofa::core::ObjectFactory* factory);
+extern void registerNewtonRaphson(sofa::core::ObjectFactory* factory);
 extern void registerTaskSchedulerSettings(sofa::core::ObjectFactory* factory);
 extern void registerSnapshotManager(sofa::core::ObjectFactory* factory);
 
@@ -57,6 +58,7 @@ SOFA_SIMULATION_CORE_API void init()
         registerDefaultAnimationLoop(factory);
         registerTaskSchedulerSettings(factory);
         registerSnapshotManager(factory);
+        registerNewtonRaphson(factory);
     }
 }
 
