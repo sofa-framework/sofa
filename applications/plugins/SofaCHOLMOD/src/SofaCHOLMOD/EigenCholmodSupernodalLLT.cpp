@@ -315,3 +315,5 @@ void registerEigenCholmodSupernodalLLT(sofa::core::ObjectFactory* factory)
 }
 
 } // namespace sofacholmod
+
+template class SOFACHOLMOD_API sofa::component::linearsolver::direct::BaseMainEigenSolverFactory<sofacholmod::MainCholmodSupernodalLLTFactory>;
