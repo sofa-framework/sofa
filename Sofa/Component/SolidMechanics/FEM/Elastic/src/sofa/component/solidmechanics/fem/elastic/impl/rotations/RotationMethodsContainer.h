@@ -83,10 +83,10 @@ public:
      */
     void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
-        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
+        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition) const
     {
         std::visit(
-            [&](auto& rotationComputer)
+            [&](const auto& rotationComputer)
             {
                 rotationComputer.computeRotation(rotationMatrix, initialRotationMatrix, nodesPosition, nodesRestPosition);
             },

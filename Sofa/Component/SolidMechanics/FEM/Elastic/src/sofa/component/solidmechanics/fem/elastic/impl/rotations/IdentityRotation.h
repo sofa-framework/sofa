@@ -27,7 +27,7 @@ namespace sofa::component::solidmechanics::fem::elastic
 struct IdentityRotation
 {
     template<class RotationMatrix, class NotUsed1, class NotUsed2>
-    void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix, const NotUsed1&, const NotUsed2&)
+    void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix, const NotUsed1&, const NotUsed2&) const
     {
         SOFA_UNUSED(initialRotationMatrix);
         rotationMatrix.identity();

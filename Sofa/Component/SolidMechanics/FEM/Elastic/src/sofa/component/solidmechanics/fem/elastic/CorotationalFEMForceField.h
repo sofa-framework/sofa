@@ -199,6 +199,11 @@ protected:
     /// accumulated in computeElementsForces. Empty if consistentTangent is off.
     sofa::type::vector<typename trait::ElementHessian> m_tangents;
 
+    /// The rotation of an element at the positions (by the rotation method, from its initial rotation), and the local
+    /// displacement of its nodes (computeElementLocalDisplacement)
+    ElementDisplacement computeElementDisplacement(std::size_t elementId, const sofa::topology::Element<ElementType>& element,
+        const sofa::VecCoord_t<DataTypes>& positions, const sofa::VecCoord_t<DataTypes>& restPositions, RotationMatrix& rotation) const;
+
     /// Local displacement of the element nodes in the element's own rotated frame. Flat vector.
     ElementDisplacement computeElementLocalDisplacement(
         const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement>& nodes,

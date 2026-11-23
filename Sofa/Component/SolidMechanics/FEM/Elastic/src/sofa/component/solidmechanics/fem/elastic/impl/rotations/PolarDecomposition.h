@@ -58,7 +58,7 @@ struct PolarDecomposition
 
     /// Computes the arithmetic mean of the element's node positions.
     template<std::size_t NumberOfNodesInElement>
-    sofa::Coord_t<DataTypes> computeElementCentroid(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodes)
+    static sofa::Coord_t<DataTypes> computeElementCentroid(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodes)
     {
         sofa::Coord_t<DataTypes> centroid;
         for (const auto& node : nodes)
@@ -73,7 +73,7 @@ struct PolarDecomposition
     /// - rigid fit: w_k = q_k
     /// - affine fit: w_k = M^-1 q_k
     template<std::size_t NumberOfNodesInElement>
-    auto computeFitWeights(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
+    static auto computeFitWeights(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
     {
         const auto t0 = computeElementCentroid(nodesRestPosition);
 
@@ -107,7 +107,7 @@ struct PolarDecomposition
 
     /// Computes F = sum_k p_k w_k^T from centered current positions p_k.
     template<std::size_t NumberOfNodesInElement>
-    RotationMatrix computeFitMatrix(
+    static RotationMatrix computeFitMatrix(
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
         const sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>>& w)
     {
@@ -126,7 +126,7 @@ struct PolarDecomposition
     template<std::size_t NumberOfNodesInElement>
     void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
-        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
+        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition) const
     {
         SOFA_UNUSED(initialRotationMatrix);
 
