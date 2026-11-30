@@ -33,6 +33,7 @@
 #include <sofa/component/solidmechanics/fem/elastic/TriangularFEMForceFieldOptim.h>
 #include <sofa/fem/FiniteElement[all].h>
 
+#include <limits>
 #include <sstream>
 
 /**
@@ -119,6 +120,23 @@ std::string singleElement(const std::string& topologyContainer = "MeshTopology")
              + ElementTraits<ElementType>::topologyAttribute + "=\"" + indices.str() + "\"/>\n";
 }
 
+/// Minimal distance between two nodes of the reference element
+template<class DataTypes, class ElementType>
+SReal minimalNodeDistance()
+{
+    using FiniteElement = sofa::fem::FiniteElement<ElementType, DataTypes>;
+    SReal minDistance = std::numeric_limits<SReal>::max();
+    for (sofa::Size i = 0; i < FiniteElement::NumberOfNodesInElement; ++i)
+    {
+        for (sofa::Size j = i + 1; j < FiniteElement::NumberOfNodesInElement; ++j)
+        {
+            minDistance = std::min(minDistance, static_cast<SReal>(
+                (FiniteElement::referenceElementNodes[i] - FiniteElement::referenceElementNodes[j]).norm()));
+        }
+    }
+    return minDistance;
+}
+
 std::string makeScene(const std::string& meshAndState, const std::string& forceField)
 {
     return R"(
@@ -133,7 +151,9 @@ std::string makeScene(const std::string& meshAndState, const std::string& forceF
 </Node>)";
 }
 
-/// Random rest shape, random deformation and random rigid motion of the current configuration
+/// Random rest shape, random deformation and random rigid motion of the current configuration.
+/// The perturbations are relative to the minimal distance between the nodes of the element (see check), so that the
+/// element is irregular but never degenerated.
 constexpr SReal restShapePerturbation = 0.2;
 constexpr SReal initialPerturbation = 0.1;
 
@@ -178,9 +198,13 @@ const ForceFieldDerivativesTestOptions approximatedTangentWithoutAddKToMatrix {
     .testAddKToMatrix = false
 };
 
-template<class TForceField>
-void check(const std::string& meshAndState, const std::string& forceField, const ForceFieldDerivativesTestOptions& options)
+/// The perturbations of the options are scaled by the minimal distance between the nodes of the element
+template<class TForceField, class ElementType>
+void check(const std::string& meshAndState, const std::string& forceField, ForceFieldDerivativesTestOptions options)
 {
+    const SReal scale = minimalNodeDistance<typename TForceField::DataTypes, ElementType>();
+    options.restShapePerturbation *= scale;
+    options.initialPerturbation *= scale;
     checkForceFieldDerivatives<TForceField>(makeScene(meshAndState, forceField), options);
 }
 
@@ -264,7 +288,7 @@ TYPED_TEST(LinearSmallStrainFEMForceField_stiffness, exactTangent)
 {
     using DataTypes = typename TypeParam::DataTypes;
     using ElementType = typename TypeParam::ElementType;
-    check<LinearSmallStrainFEMForceField<DataTypes, ElementType>>(
+    check<LinearSmallStrainFEMForceField<DataTypes, ElementType>, ElementType>(
         singleElement<DataTypes, ElementType>(),
         "<LinearSmallStrainFEMForceField template=\"" + templateName<DataTypes, ElementType>() + "\" youngModulus=\"1\" poissonRatio=\"0.3\"/>",
         exactTangent);
@@ -286,7 +310,7 @@ TYPED_TEST(CorotationalFEMForceField_stiffness, consistentTangent)
         sofa::fem::FiniteElement<ElementType, DataTypes>::TopologicalDimension < DataTypes::spatial_dimensions;
     constexpr bool isExactTangent = !isEmbeddedElement || std::is_same_v<ElementType, geometry::Triangle>;
 
-    check<CorotationalFEMForceField<DataTypes, ElementType>>(
+    check<CorotationalFEMForceField<DataTypes, ElementType>, ElementType>(
         singleElement<DataTypes, ElementType>(),
         "<CorotationalFEMForceField template=\"" + templateName<DataTypes, ElementType>() + "\" youngModulus=\"1\" poissonRatio=\"0.3\" consistentTangent=\"true\" symmetrizeTangent=\"false\"/>",
         isExactTangent ? exactTangentWithoutAddKToMatrix : approximatedTangentWithoutAddKToMatrix);
@@ -297,7 +321,7 @@ TYPED_TEST(CorotationalFEMForceField_stiffness, approximatedTangent)
 {
     using DataTypes = typename TypeParam::DataTypes;
     using ElementType = typename TypeParam::ElementType;
-    check<CorotationalFEMForceField<DataTypes, ElementType>>(
+    check<CorotationalFEMForceField<DataTypes, ElementType>, ElementType>(
         singleElement<DataTypes, ElementType>(),
         "<CorotationalFEMForceField template=\"" + templateName<DataTypes, ElementType>() + "\" youngModulus=\"1\" poissonRatio=\"0.3\" consistentTangent=\"false\"/>",
         approximatedTangentWithoutAddKToMatrix);
@@ -314,26 +338,26 @@ const std::string hexahedron = singleElement<Vec3Types, geometry::Hexahedron>("H
 const std::string triangle = singleElement<Vec3Types, geometry::Triangle>("TriangleSetTopologyContainer");
 }
 
-TEST(TetrahedronFEMForceField_stiffness, small) { check<TetrahedronFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="small"/>)", exactTangent); }
-TEST(TetrahedronFEMForceField_stiffness, large) { check<TetrahedronFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
-TEST(TetrahedronFEMForceField_stiffness, polar) { check<TetrahedronFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
-TEST(TetrahedronFEMForceField_stiffness, svd)   { check<TetrahedronFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="svd"/>)", approximatedTangent); }
+TEST(TetrahedronFEMForceField_stiffness, small) { check<TetrahedronFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="small"/>)", exactTangent); }
+TEST(TetrahedronFEMForceField_stiffness, large) { check<TetrahedronFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+TEST(TetrahedronFEMForceField_stiffness, polar) { check<TetrahedronFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
+TEST(TetrahedronFEMForceField_stiffness, svd)   { check<TetrahedronFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="svd"/>)", approximatedTangent); }
 
-TEST(TetrahedralCorotationalFEMForceField_stiffness, small) { check<TetrahedralCorotationalFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedralCorotationalFEMForceField youngModulus="1" poissonRatio="0.3" method="small"/>)", exactTangent); }
-TEST(TetrahedralCorotationalFEMForceField_stiffness, large) { check<TetrahedralCorotationalFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedralCorotationalFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
-TEST(TetrahedralCorotationalFEMForceField_stiffness, polar) { check<TetrahedralCorotationalFEMForceField<Vec3Types>>(tetrahedron, R"(<TetrahedralCorotationalFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
+TEST(TetrahedralCorotationalFEMForceField_stiffness, small) { check<TetrahedralCorotationalFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedralCorotationalFEMForceField youngModulus="1" poissonRatio="0.3" method="small"/>)", exactTangent); }
+TEST(TetrahedralCorotationalFEMForceField_stiffness, large) { check<TetrahedralCorotationalFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedralCorotationalFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+TEST(TetrahedralCorotationalFEMForceField_stiffness, polar) { check<TetrahedralCorotationalFEMForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<TetrahedralCorotationalFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
 
-TEST(FastTetrahedralCorotationalForceField_stiffness, polar2) { check<FastTetrahedralCorotationalForceField<Vec3Types>>(tetrahedron, R"(<FastTetrahedralCorotationalForceField youngModulus="1" poissonRatio="0.3" method="polar2"/>)", approximatedTangent); }
+TEST(FastTetrahedralCorotationalForceField_stiffness, polar2) { check<FastTetrahedralCorotationalForceField<Vec3Types>, geometry::Tetrahedron>(tetrahedron, R"(<FastTetrahedralCorotationalForceField youngModulus="1" poissonRatio="0.3" method="polar2"/>)", approximatedTangent); }
 
-TEST(HexahedronFEMForceField_stiffness, large) { check<HexahedronFEMForceField<Vec3Types>>(hexahedron, R"(<HexahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
-TEST(HexahedronFEMForceField_stiffness, polar) { check<HexahedronFEMForceField<Vec3Types>>(hexahedron, R"(<HexahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
+TEST(HexahedronFEMForceField_stiffness, large) { check<HexahedronFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+TEST(HexahedronFEMForceField_stiffness, polar) { check<HexahedronFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
 
-// TEST(HexahedralFEMForceField_stiffness, large) { check<HexahedralFEMForceField<Vec3Types>>(hexahedron, R"(<HexahedralFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+// TEST(HexahedralFEMForceField_stiffness, large) { check<HexahedralFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedralFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
 
-TEST(TriangleFEMForceField_stiffness, large) { check<TriangleFEMForceField<Vec3Types>>(triangle, R"(<TriangleFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+TEST(TriangleFEMForceField_stiffness, large) { check<TriangleFEMForceField<Vec3Types>, geometry::Triangle>(triangle, R"(<TriangleFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
 
-TEST(TriangularFEMForceField_stiffness, large) { check<TriangularFEMForceField<Vec3Types>>(triangle, R"(<TriangularFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+TEST(TriangularFEMForceField_stiffness, large) { check<TriangularFEMForceField<Vec3Types>, geometry::Triangle>(triangle, R"(<TriangularFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
 
-TEST(TriangularFEMForceFieldOptim_stiffness, default) { check<TriangularFEMForceFieldOptim<Vec3Types>>(triangle, R"(<TriangularFEMForceFieldOptim youngModulus="1" poissonRatio="0.3"/>)", approximatedTangent); }
+TEST(TriangularFEMForceFieldOptim_stiffness, default) { check<TriangularFEMForceFieldOptim<Vec3Types>, geometry::Triangle>(triangle, R"(<TriangularFEMForceFieldOptim youngModulus="1" poissonRatio="0.3"/>)", approximatedTangent); }
 
 } // namespace sofa
