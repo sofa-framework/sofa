@@ -88,14 +88,18 @@ struct PolarDecomposition
                 // Not handled: H is decomposed as it is.
                 return H;
             }
-            else if constexpr (FitType == Fit::Affine)
-            {
-                const auto M = Q.multTranspose(Q);
-                return H * (M / sofa::type::trace(M)).inverted();
-            }
             else
             {
-                return H;
+                const auto M = Q.multTranspose(Q);
+                const auto traceM = sofa::type::trace(M);
+                if constexpr (FitType == Fit::Affine)
+                {
+                    return H * (M / traceM).inverted() / traceM;
+                }
+                else
+                {
+                    return H / traceM;
+                }
             }
         }();
 
