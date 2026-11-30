@@ -130,7 +130,7 @@ struct PolarDecomposition
     {
         SOFA_UNUSED(initialRotationMatrix);
 
-        const auto F = computeFitMatrix(nodesPosition, computeFitWeights(nodesRestPosition));
+        const auto F = computeFitMatrix<NumberOfNodesInElement>(nodesPosition, computeFitWeights(nodesRestPosition));
 
         if constexpr (AlgorithmType == Algorithm::Standard)
         {
@@ -165,7 +165,7 @@ struct PolarDecomposition
         else
         {
             const auto w = computeFitWeights(nodesRestPosition);
-            const auto F = computeFitMatrix(nodesPosition, w);
+            const auto F = computeFitMatrix<NumberOfNodesInElement>(nodesPosition, w);
             const StretchMatrix S = rotationMatrix.multTranspose(F);
 
             sofa::type::Mat<JacobianBlock::nbLines, JacobianBlock::nbLines, sofa::Real_t<DataTypes>> A;
