@@ -48,7 +48,7 @@ void registerEulerExplicitIntegrationScheme(sofa::core::ObjectFactory* factory)
 EulerExplicitIntegrationScheme::EulerExplicitIntegrationScheme()
     : d_symplectic( initData( &d_symplectic, true, "symplectic", "If true (default), the velocities are updated before the positions and the method is symplectic, more robust. If false, the positions are updated before the velocities (standard Euler, less robust).") )
     , d_threadSafeVisitor(initData(&d_threadSafeVisitor, false, "threadSafeVisitor", "If true, do not use realloc and free visitors in fwdInteractionForceField."))
-    , l_linearSolver(initLink("linearSolver", "Linear IntegrationScheme used by this component"))
+    , l_linearSolver(initLink("linearSolver", "Linear solver used by this component"))
 {
 }
 
@@ -69,7 +69,7 @@ void EulerExplicitIntegrationScheme::doIntegrate(const core::ExecParams* params,
     computeOdeRhs(m_mop.get(), odeRhs);
 
     // The inverse of the mass matrix may be trivial to compute. Otherwise, it requires the
-    // assembly of a linear system and a linear IntegrationScheme to compute its solution.
+    // assembly of a linear system and a linear solver to compute its solution.
     if(isMassMatrixTriviallyInvertible(params))
     {
         // stateSecondDerivative = M^-1 * odeRhs
