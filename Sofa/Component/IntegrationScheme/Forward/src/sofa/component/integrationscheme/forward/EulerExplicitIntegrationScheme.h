@@ -96,33 +96,36 @@ public:
 
 protected:
 
-    virtual void doIntegrate(const core::ExecParams* params, sofa::core::MultiVecCoordId primaryStateVariableId, sofa::core::MultiVecDerivId derivStateVariableId) override;
+    virtual void doIntegrate(const core::ExecParams* params, sofa::core::MultiVecCoordId primaryStateVariableResultId, sofa::core::MultiVecDerivId derivStateVariableResultId) override;
 
-    /// Update state variable based on the computed unknown
+    /// Update the state variables (primary state and its first time derivative) based on
+    /// the computed second time derivative of the primary state
     /// The update takes constraints into account
     void updateState(sofa::simulation::common::VectorOperations* vop,
                      sofa::simulation::common::MappingGraphMechanicalOperations* mop,
                      sofa::core::MultiVecCoordId primaryStateVariableResultId,
                      sofa::core::MultiVecDerivId derivStateVariableResultId,
-                     const sofa::core::behavior::MultiVecDeriv& unknown) const;
+                     const sofa::core::behavior::MultiVecDeriv& stateSecondDerivative) const;
 
     /// Gravity times time step size is added to the velocity for some masses
     /// v += g * dt
     static void addSeparateGravity(sofa::simulation::common::MappingGraphMechanicalOperations* mop, SReal dt, core::MultiVecDerivId v);
 
-    /// Assemble the force vector (right-hand side of the equation)
-    void computeRhs(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId rhs) const;
+    /// Assemble the right-hand side of the ODE (the force vector in mechanics)
+    void computeOdeRhs(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId odeRhs) const;
 
-    /// Compute the acceleration from the force and the inverse of the mass
-    /// acc = M^-1 * f
+    /// Compute the second time derivative of the state from the ODE right-hand side and the
+    /// inverse of the mass matrix, when this inverse is trivial (e.g. diagonal mass matrix)
+    /// stateSecondDerivative = M^-1 * odeRhs
+    /// In mechanics: acc = M^-1 * f
     static void solveTrivialLinearSystem(sofa::simulation::common::MappingGraphMechanicalOperations* mop,
-                                    core::MultiVecDerivId unknownId,
-                                    core::ConstMultiVecDerivId rhsId);
+                                         core::MultiVecDerivId stateSecondDerivativeId,
+                                         core::ConstMultiVecDerivId odeRhsId);
 
     /// Apply projective constraints, such as FixedProjectiveConstraint
     void projectResponse(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId vecId) const;
 
-    static void solveConstraints(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId acc);
+    static void solveConstraints(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId stateSecondDerivative);
 
     void assembleSystemMatrix(sofa::simulation::common::MappingGraphMechanicalOperations* mop) const;
 

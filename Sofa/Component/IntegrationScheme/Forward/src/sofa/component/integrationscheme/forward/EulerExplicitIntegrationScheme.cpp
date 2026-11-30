@@ -52,7 +52,7 @@ EulerExplicitIntegrationScheme::EulerExplicitIntegrationScheme()
 {
 }
 
-void EulerExplicitIntegrationScheme::doIntegrate(const core::ExecParams* params, sofa::core::MultiVecCoordId primaryStateVariableId, sofa::core::MultiVecDerivId derivStateVariableId)
+void EulerExplicitIntegrationScheme::doIntegrate(const core::ExecParams* params, sofa::core::MultiVecCoordId primaryStateVariableResultId, sofa::core::MultiVecDerivId derivStateVariableResultId)
 {
     if (!isComponentStateValid())
     {
@@ -62,24 +62,24 @@ void EulerExplicitIntegrationScheme::doIntegrate(const core::ExecParams* params,
     SCOPED_TIMER("EulerExplicitSolve");
 
     // Initialize the set of multi-vectors computed by this IntegrationScheme
-    MultiVecDeriv unknown (m_vop.get(), core::vec_id::write_access::dx); // the unknown of the equation to solve. In mechanics, it's the acceleration in M a = f
-    MultiVecDeriv rhs (m_vop.get(), core::vec_id::write_access::force ); // the right-hand side of the equation to solve. In mechanics, it's the forces in M a = f.
+    MultiVecDeriv stateSecondDerivative (m_vop.get(), core::vec_id::write_access::dx); // second time derivative of the primary state variable. In mechanics, it's the acceleration in M a = f
+    MultiVecDeriv odeRhs (m_vop.get(), core::vec_id::write_access::force ); // the right-hand side of the ODE. In mechanics, it's the forces in M a = f.
 
-    addSeparateGravity(m_mop.get(), m_dt, derivStateVariableId);
-    computeRhs(m_mop.get(), rhs);
+    addSeparateGravity(m_mop.get(), m_dt, derivStateVariableResultId);
+    computeOdeRhs(m_mop.get(), odeRhs);
 
     // The inverse of the mass matrix may be trivial to compute. Otherwise, it requires the
     // assembly of a linear system and a linear IntegrationScheme to compute its solution.
     if(isMassMatrixTriviallyInvertible(params))
     {
-        // unknown = M^-1 * rhs
-        solveTrivialLinearSystem(m_mop.get(), unknown, rhs);
-        projectResponse(m_mop.get(), unknown);
-        solveConstraints(m_mop.get(), unknown);
+        // stateSecondDerivative = M^-1 * odeRhs
+        solveTrivialLinearSystem(m_mop.get(), stateSecondDerivative, odeRhs);
+        projectResponse(m_mop.get(), stateSecondDerivative);
+        solveConstraints(m_mop.get(), stateSecondDerivative);
     }
     else
     {
-        projectResponse(m_mop.get(), rhs);
+        projectResponse(m_mop.get(), odeRhs);
 
         if (l_linearSolver.get())
         {
@@ -87,9 +87,9 @@ void EulerExplicitIntegrationScheme::doIntegrate(const core::ExecParams* params,
             // Projective constraints are also projected in this step
             assembleSystemMatrix(m_mop.get());
 
-            // Solve the system to find the acceleration
-            // Solve M * unknown = rhs
-            solveSystem(unknown, rhs);
+            // Solve the system to find the second time derivative of the state
+            // Solve M * stateSecondDerivative = odeRhs
+            solveSystem(stateSecondDerivative, odeRhs);
         }
         else
         {
@@ -99,29 +99,29 @@ void EulerExplicitIntegrationScheme::doIntegrate(const core::ExecParams* params,
         }
     }
 
-    // Compute the new state from the unknown
-    updateState(m_vop.get(), m_mop.get(), primaryStateVariableId, derivStateVariableId, unknown);
+    // Compute the new state from the second time derivative
+    updateState(m_vop.get(), m_mop.get(), primaryStateVariableResultId, derivStateVariableResultId, stateSecondDerivative);
 }
 
 void EulerExplicitIntegrationScheme::updateState(sofa::simulation::common::VectorOperations* vop,
                                       sofa::simulation::common::MappingGraphMechanicalOperations* mop,
                                       sofa::core::MultiVecCoordId primaryStateVariableResultId,
                                       sofa::core::MultiVecDerivId derivStateVariableResultId,
-                                      const sofa::core::behavior::MultiVecDeriv& unknown) const
+                                      const sofa::core::behavior::MultiVecDeriv& stateSecondDerivative) const
 {
     SOFA_UNUSED(mop);
     SCOPED_TIMER("updateState");
 
     // Initialize the set of multi-vectors computed by this IntegrationScheme
-    // "primaryStateVariable" could be "position()" or "freePosition()" depending on the
+    // "newPrimaryStateVariable" could be "position()" or "freePosition()" depending on the
     // animation loop calling this ODE IntegrationScheme.
-    // Similarly, "firstTimeDerivativeStateVariable" could be "velocity()" or "freeVelocity()".
-    // In case "primaryStateVariable" refers to "position()", "newPos" refers the
-    // same multi-vector than "pos". Similarly, for "newVel" and "vel".
+    // Similarly, "newDerivStateVariable" could be "velocity()" or "freeVelocity()".
+    // In case "newPrimaryStateVariable" refers to "position()", it refers to the
+    // same multi-vector as "primaryStateVariable". Similarly, for "newDerivStateVariable" and "derivStateVariable".
     MultiVecCoord newPrimaryStateVariable(vop, primaryStateVariableResultId); // position in mechanics
     MultiVecDeriv newDerivStateVariable(vop, derivStateVariableResultId); // first time derivative of the primary state variable; velocity in mechanics
 
-    // Initialize the set of multi-vectors used to compute the new velocity and position
+    // Initialize the set of multi-vectors used to compute the new state
     MultiVecCoord primaryStateVariable(vop, core::vec_id::write_access::position ); //current primary state variable
     MultiVecDeriv derivStateVariable(vop, core::vec_id::write_access::velocity ); //current first time derivative of the primary state variable
 
@@ -129,8 +129,8 @@ void EulerExplicitIntegrationScheme::updateState(sofa::simulation::common::Vecto
         typedef core::behavior::BaseMechanicalState::VMultiOp VMultiOp;
 
         // Create a set of linear operations that will be executed on two vectors
-        // In our case, the operations will be executed to compute the new velocity vector,
-        // and the new position vector. The order of execution is defined by
+        // In our case, the operations will be executed to compute the new derivative vector,
+        // and the new primary state vector. The order of execution is defined by
         // the symplectic property of the IntegrationScheme.
         VMultiOp ops(2);
 
@@ -145,11 +145,12 @@ void EulerExplicitIntegrationScheme::updateState(sofa::simulation::common::Vecto
         // Associate the new time derivative vector as the result to this set of operations
         opsDeriv.first = newDerivStateVariable;
 
-        // The two following operations are actually a unique operation: newVel = vel + dt * acc
+        // The two following operations are actually a unique operation:
+        // newDerivStateVariable = derivStateVariable + dt * stateSecondDerivative
         // The value 1.0 indicates that the first operation is based on the values
         // in the second pair and, therefore, the second operation is discarded.
         opsDeriv.second.emplace_back(derivStateVariable.id(), 1.0);
-        opsDeriv.second.emplace_back(unknown.id(), m_dt);
+        opsDeriv.second.emplace_back(stateSecondDerivative.id(), m_dt);
 
         // Access the set of operations corresponding to the primary state vector
         // In case of symplectic IntegrationScheme, these operations are executed second.
@@ -158,10 +159,12 @@ void EulerExplicitIntegrationScheme::updateState(sofa::simulation::common::Vecto
         // Associate the new primary state vector as the result to this set of operations
         opsPrimary.first = newPrimaryStateVariable;
 
-        // The two following operations are actually a unique operation: newPos = pos + dt * v
-        // where v is "newVel" in case of a symplectic IntegrationScheme, and "vel" otherwise.
-        // If symplectic: newPos = pos + dt * newVel, executed after newVel has been computed
-        // If not symplectic: newPos = pos + dt * vel
+        // The two following operations are actually a unique operation:
+        // newPrimaryStateVariable = primaryStateVariable + dt * d
+        // where d is "newDerivStateVariable" in case of a symplectic IntegrationScheme, and "derivStateVariable" otherwise.
+        // If symplectic: newPrimaryStateVariable = primaryStateVariable + dt * newDerivStateVariable,
+        //                executed after newDerivStateVariable has been computed
+        // If not symplectic: newPrimaryStateVariable = primaryStateVariable + dt * derivStateVariable
         // The value 1.0 indicates that the first operation is based on the values
         // in the second pair and, therefore, the second operation is discarded.
         opsPrimary.second.emplace_back(primaryStateVariable.id(), 1.0);
@@ -206,26 +209,26 @@ void EulerExplicitIntegrationScheme::addSeparateGravity(sofa::simulation::common
     mop->addSeparateGravity(dt, v);
 }
 
-void EulerExplicitIntegrationScheme::computeRhs(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId rhs) const
+void EulerExplicitIntegrationScheme::computeOdeRhs(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId odeRhs) const
 {
     SCOPED_TIMER("ComputeForce");
 
-    // 1. Clear the rhs vector (rhs := 0)
+    // 1. Clear the ODE right-hand side vector (odeRhs := 0)
     // 2. Go down in the current context tree calling addForce on every forcefields
     // 3. Go up from the current context tree leaves calling applyJT on every mechanical mappings
-    mop->computeForce(this->m_mappingGraph, rhs, true, true, nullptr);
+    mop->computeForce(this->m_mappingGraph, odeRhs, true, true, nullptr);
 }
 
-void EulerExplicitIntegrationScheme::solveTrivialLinearSystem(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId unknownId, core::ConstMultiVecDerivId rhsId)
+void EulerExplicitIntegrationScheme::solveTrivialLinearSystem(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId stateSecondDerivativeId, core::ConstMultiVecDerivId odeRhsId)
 {
     SCOPED_TIMER("AccFromF");
 
-    // unknown = M^-1 rhs
+    // stateSecondDerivative = M^-1 odeRhs
     // Since it requires the inverse of the mass matrix, this method is
     // probably implemented only for trivial matrix inversion, such as
     // a diagonal matrix.
     // For example, for a diagonal mass: a_i := f_i / M_ii
-    mop->accFromF(unknownId, rhsId);
+    mop->accFromF(stateSecondDerivativeId, odeRhsId);
 }
 
 void EulerExplicitIntegrationScheme::projectResponse(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId vecId) const
@@ -238,12 +241,12 @@ void EulerExplicitIntegrationScheme::projectResponse(sofa::simulation::common::M
     mop->projectResponse(this->m_mappingGraph, vecId);
 }
 
-void EulerExplicitIntegrationScheme::solveConstraints(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId acc)
+void EulerExplicitIntegrationScheme::solveConstraints(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId stateSecondDerivative)
 {
     SCOPED_TIMER("solveConstraint");
 
     // Calls "solveConstraint" method of every ConstraintIntegrationScheme objects found in the current context tree.
-    mop->solveConstraint(acc, core::ConstraintOrder::ACC);
+    mop->solveConstraint(stateSecondDerivative, core::ConstraintOrder::ACC);
 }
 
 void EulerExplicitIntegrationScheme::assembleSystemMatrix(sofa::simulation::common::MappingGraphMechanicalOperations* mop) const
