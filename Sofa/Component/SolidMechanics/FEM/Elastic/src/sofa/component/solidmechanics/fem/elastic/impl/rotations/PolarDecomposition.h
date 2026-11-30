@@ -74,20 +74,20 @@ struct PolarDecomposition
 
         if constexpr (Codimension > 0)
         {
-            // Not handled: H is decomposed as it is.
+            // Apply the rigid fit because M is singular for embedded elements.
             return Q;
         }
         else
         {
             const auto M = Q.multTranspose(Q);
-            const auto traceM = sofa::type::trace(M);
+            const auto oneByTraceM = static_cast<sofa::Real_t<DataTypes>>(1) / sofa::type::trace(M);
             if constexpr (FitType == Fit::Affine)
             {
-                return Q * (M / traceM).inverted() / traceM;
+                return Q * (M * oneByTraceM).inverted() * oneByTraceM;
             }
             else
             {
-                return Q / traceM;
+                return Q * oneByTraceM;
             }
         }
     }
