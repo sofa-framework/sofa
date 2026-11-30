@@ -67,8 +67,9 @@ namespace sofa {
  *
  * The derivatives are checked in two ways:
  * - Consistency between the derivative APIs (always): addDForce, addKToMatrix and buildStiffnessMatrix must represent the
- *   same linear operator, and the matrices from addKToMatrix and buildStiffnessMatrix must be equal. This is valid even
- *   if the derivatives are an approximation of the exact tangent (e.g. corotational models).
+ *   same linear operator, and the matrices from addKToMatrix and buildStiffnessMatrix must be equal. addKToMatrix is
+ *   also checked with a non-zero offset in the matrix. This is valid even if the derivatives are an approximation of the
+ *   exact tangent (e.g. corotational models).
  * - Finite differences (flag TEST_FINITE_DIFFERENCES, set by default): a small random change of positions is applied and
  *   the resulting change of force is compared to the change computed by addDForce, and to the product of the position
  *   change with the stiffness matrices. It requires the exact tangent. Optionally, the change of potential energy is
@@ -133,7 +134,7 @@ public:
     /// @name Tested API
     /// {
     static const unsigned char TEST_POTENTIAL_ENERGY = 1; ///< testing getPotentialEnergy function. The tests will only work with conservative forces (if dissipative forces such as viscosity or damping are computed, the test is wrong)
-    static const unsigned char TEST_ADD_K_TO_MATRIX = 2; ///< testing addKToMatrix function, and its consistency with buildStiffnessMatrix. Force fields implementing only buildStiffnessMatrix can exclude it.
+    static const unsigned char TEST_ADD_K_TO_MATRIX = 2; ///< testing addKToMatrix function (including with a non-zero offset in the matrix), and its consistency with buildStiffnessMatrix. Force fields implementing only buildStiffnessMatrix can exclude it.
     static const unsigned char TEST_FINITE_DIFFERENCES = 4; ///< testing the derivatives (addDForce, addKToMatrix, buildStiffnessMatrix) against finite differences of the forces. It requires the derivatives to be the exact tangent of the forces: it must be disabled for force fields using an approximated tangent (e.g. corotational models). The consistency between the derivative APIs is always tested.
     static const unsigned char TEST_ALL = UCHAR_MAX; ///< testing everything
     unsigned char flags; ///< testing options. (all by default). To be used with precaution.
@@ -543,6 +544,8 @@ protected:
         check(assembleStiffnessMatrixFromBuildStiffnessMatrix(mparams), "buildStiffnessMatrix");
 
         checkStiffnessMatricesConsistency(mparams);
+
+        checkAddKToMatrixOffset(mparams);
     }
 
     /**
@@ -597,6 +600,70 @@ protected:
             << "\nLargest difference: " << maxDiff << " at (" << maxDiffRow << ", " << maxDiffCol << ")"
             << "\naddKToMatrix: " << (maxDiffRow >= 0 ? K_addKToMatrix.compressedMatrix.coeff(maxDiffRow, maxDiffCol) : 0)
             << ", buildStiffnessMatrix: " << (maxDiffRow >= 0 ? K_buildStiffnessMatrix.compressedMatrix.coeff(maxDiffRow, maxDiffCol) : 0)
+            << "\nFailed seed number = " << this->seed;
+    }
+
+    /**
+     * @brief Check that addKToMatrix takes into account the offset of the matrix accessor: the contribution assembled
+     * with a non-zero offset must be the same as with a zero offset, shifted by the offset, and nothing must be written
+     * outside of the block of the force field.
+     */
+    void checkAddKToMatrixOffset(core::MechanicalParams* mparams)
+    {
+        if( !(flags & TEST_ADD_K_TO_MATRIX) ) return;
+
+        // in an assembled system, the offset is a multiple of the size of the blocks
+        const unsigned int offset = 2 * DataTypes::deriv_total_size;
+        const auto o = static_cast<sofa::SignedIndex>(offset);
+        const auto n = matrixSize();
+
+        const AssembledMatrix K = assembleStiffnessMatrixFromAddKToMatrix(mparams);
+        const AssembledMatrix K_offset = assembleStiffnessMatrixFromAddKToMatrix(mparams, offset);
+
+        const auto isInBlock = [&](sofa::SignedIndex i) { return i >= o && i < o + n; };
+
+        SReal maxAbsK = 0;
+        SReal maxDiffInBlock = 0;
+        for (int k = 0; k < K.compressedMatrix.outerSize(); ++k)
+        {
+            for (typename AssembledMatrix::CompressedMatrix::InnerIterator it(K.compressedMatrix, k); it; ++it)
+            {
+                maxAbsK = std::max(maxAbsK, std::abs(it.value()));
+                maxDiffInBlock = std::max(maxDiffInBlock, std::abs(it.value() - K_offset.compressedMatrix.coeff(it.row() + o, it.col() + o)));
+            }
+        }
+
+        SReal maxOutsideBlock = 0;
+        sofa::SignedIndex outsideRow = -1, outsideCol = -1;
+        for (int k = 0; k < K_offset.compressedMatrix.outerSize(); ++k)
+        {
+            for (typename AssembledMatrix::CompressedMatrix::InnerIterator it(K_offset.compressedMatrix, k); it; ++it)
+            {
+                const auto row = static_cast<sofa::SignedIndex>(it.row());
+                const auto col = static_cast<sofa::SignedIndex>(it.col());
+                if (isInBlock(row) && isInBlock(col))
+                {
+                    maxDiffInBlock = std::max(maxDiffInBlock, std::abs(it.value() - K.compressedMatrix.coeff(row - o, col - o)));
+                }
+                else if (std::abs(it.value()) > maxOutsideBlock)
+                {
+                    maxOutsideBlock = std::abs(it.value());
+                    outsideRow = row;
+                    outsideCol = col;
+                }
+            }
+        }
+
+        const SReal tolerance = errorMax * this->epsilon() * std::max(SReal(1), maxAbsK);
+
+        EXPECT_LE(maxDiffInBlock, tolerance)
+            << "addKToMatrix with a non-zero offset (" << offset << ") does not add the same values as with a zero offset"
+            << "\nFailed seed number = " << this->seed;
+
+        EXPECT_LE(maxOutsideBlock, tolerance)
+            << "addKToMatrix with a non-zero offset (" << offset << ") writes outside of the block of the force field, "
+            << "e.g. at (" << outsideRow << ", " << outsideCol << ") in a matrix of size " << n + 2 * o
+            << " where the block is [" << offset << ", " << o + n << ")"
             << "\nFailed seed number = " << this->seed;
     }
 
@@ -669,11 +736,37 @@ protected:
         return static_cast<sofa::SignedIndex>(dof->getSize() * DataTypes::deriv_total_size);
     }
 
-    /// Assemble the stiffness matrix of the tested force field, using the API addKToMatrix
-    AssembledMatrix assembleStiffnessMatrixFromAddKToMatrix(core::MechanicalParams* mparams)
+    /// Matrix accessor giving access to a single matrix, in which the contribution of the state starts at a given offset
+    struct OffsetMatrixAccessor : public core::behavior::MultiMatrixAccessor
     {
-        AssembledMatrix K(matrixSize(), matrixSize());
-        sofa::core::behavior::SingleMatrixAccessor accessor( &K );
+        OffsetMatrixAccessor(linearalgebra::BaseMatrix* matrix, unsigned int offset)
+        {
+            m_matrixRef.matrix = matrix;
+            m_matrixRef.offset = offset;
+            m_interactionMatrixRef.matrix = matrix;
+            m_interactionMatrixRef.offRow = offset;
+            m_interactionMatrixRef.offCol = offset;
+        }
+        Index getGlobalDimension() const override { return m_matrixRef.matrix->rowSize(); }
+        int getGlobalOffset(const core::behavior::BaseMechanicalState*) const override { return static_cast<int>(m_matrixRef.offset); }
+        MatrixRef getMatrix(const core::behavior::BaseMechanicalState*) const override { return m_matrixRef; }
+        InteractionMatrixRef getMatrix(const core::behavior::BaseMechanicalState*, const core::behavior::BaseMechanicalState*) const override { return m_interactionMatrixRef; }
+
+    private:
+        MatrixRef m_matrixRef;
+        InteractionMatrixRef m_interactionMatrixRef;
+    };
+
+    /**
+     * Assemble the stiffness matrix of the tested force field, using the API addKToMatrix.
+     * @param offset The contribution of the force field is added in the block starting at this offset. The matrix is
+     * padded with the same number of rows and columns before and after this block.
+     */
+    AssembledMatrix assembleStiffnessMatrixFromAddKToMatrix(core::MechanicalParams* mparams, unsigned int offset = 0)
+    {
+        const auto size = matrixSize() + 2 * static_cast<sofa::SignedIndex>(offset);
+        AssembledMatrix K(size, size);
+        OffsetMatrixAccessor accessor( &K, offset );
         mparams->setKFactor(1.0);
         // called through the base class, as some force fields hide the overloads of addKToMatrix
         core::behavior::BaseForceField* baseForceField = force.get();
