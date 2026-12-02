@@ -86,6 +86,25 @@ void CollisionAnimationLoop::computeCollision(const core::ExecParams* params)
 }
 
 
+void CollisionAnimationLoop::integrateMechanicalStep(const core::ExecParams* params, SReal dt)
+{
+    {
+        IntegrateBeginEvent evBegin;
+        PropagateEventVisitor eventPropagation( params, &evBegin);
+        eventPropagation.execute(getContext());
+    }
+
+    MechanicalIntegrationVisitor act( params, dt );
+    act.setTags(this->getTags());
+    act.execute( getContext() );
+
+    {
+        IntegrateEndEvent evEnd;
+        PropagateEventVisitor eventPropagation( params, &evEnd);
+        eventPropagation.execute(getContext());
+    }
+}
+
 const CollisionAnimationLoop::Solvers& CollisionAnimationLoop::getSolverSequence()
 {
     simulation::Node* gnode = dynamic_cast<simulation::Node*>( getContext() );

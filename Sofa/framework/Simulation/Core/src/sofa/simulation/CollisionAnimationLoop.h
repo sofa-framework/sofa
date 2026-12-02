@@ -75,6 +75,11 @@ protected:
     /// Activate collision pipeline
     virtual void computeCollision(const core::ExecParams* params = core::execparams::defaultInstance());
 
+    /// Run the integration schemes found in the subtree for one mechanical step of duration dt,
+    /// surrounded by IntegrateBeginEvent and IntegrateEndEvent. Unlike integrate(), this does not
+    /// advance the whole animation loop.
+    virtual void integrateMechanicalStep(const core::ExecParams* params, SReal dt);
+
     typedef simulation::Node::Sequence<core::behavior::BaseIntegrationScheme> Solvers;
     typedef core::collision::Pipeline Pipeline;
     const Solvers& getSolverSequence();
