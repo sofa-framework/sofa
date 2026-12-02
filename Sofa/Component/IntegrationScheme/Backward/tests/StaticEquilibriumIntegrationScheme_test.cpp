@@ -23,6 +23,7 @@
 #include <sofa/simpleapi/SimpleApi.h>
 #include <sofa/simulation/Node.h>
 #include <sofa/testing/BaseTest.h>
+#include <sofa/simulation/Simulation.h>
 
 #include <algorithm>
 #include <vector>
