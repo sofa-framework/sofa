@@ -22,7 +22,6 @@
 #include <sofa/component/integrationscheme/backward/StaticEquilibriumIntegrationScheme.h>
 #include <sofa/simpleapi/SimpleApi.h>
 #include <sofa/simulation/Node.h>
-#include <sofa/simulation/graph/DAGSimulation.h>
 #include <sofa/testing/BaseTest.h>
 
 #include <algorithm>
@@ -34,7 +33,6 @@ using namespace sofa::simulation;
 using namespace sofa::simpleapi;
 using namespace sofa::helper::logging;
 
-using sofa::simulation::graph::DAGSimulation;
 using sofa::component::integrationscheme::backward::StaticEquilibriumIntegrationScheme;
 
 static constexpr SReal poissonRatio = 0;
@@ -64,7 +62,7 @@ class StaticEquilibriumIntegrationSchemeTest : public sofa::testing::BaseTest
 public:
     void doSetUp() override {
 
-        root = getSimulation()->createNewNode("root");
+        root = MainSimulation::getSimulation()->createNewNode("root");
 
         this->loadPlugins({
             Sofa.Component.Topology.Container.Grid,
