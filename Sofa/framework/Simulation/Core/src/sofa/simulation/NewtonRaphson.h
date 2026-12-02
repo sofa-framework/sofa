@@ -42,9 +42,7 @@ namespace sofa::simulation
 {
 
 /**
- *  \brief Default Animation Loop to be created when no AnimationLoop found on simulation::node.
- *
- *
+ *  \brief Component responsible of integrating the time for the full simulation base don a Newton-Raphson algorithm.
  */
 class SOFA_SIMULATION_CORE_API NewtonRaphson : public CollisionAnimationLoop,
                                                public TaskSchedulerUser,
@@ -57,14 +55,14 @@ public:
     virtual void init() override;
     virtual void integrate(const core::ExecParams* params, SReal dt) override;
 
-    Data<unsigned int> d_maxNbIterationsNewton;
-    Data<unsigned int> d_maxNbIterationsLineSearch;
-    Data<SReal> d_newtonStepSize;
-    Data<SReal> d_lineSearchReductionRate;
-    Data<SReal> d_lineSearchArmijoFactor;
-    Data<SReal> d_residualThreshold;
-    Data<SReal> d_currentResidual;
-    Data<bool> d_alwaysAdvanceTime;
+    Data<unsigned int> d_maxNbIterationsNewton; ///< Maximum number of iteration for the Newton algorithm
+    Data<unsigned int> d_maxNbIterationsLineSearch; ///< Maximum number of iteration for the backtracking linesearch algorithm
+    Data<SReal> d_newtonStepSize; ///< Size of the first newton step before the linesearch
+    Data<SReal> d_lineSearchReductionRate; ///< Taken in [0,1[ representing the fraction of diminution of the step done in the backtracking line search (if set to 0.3, the first line search will reduce the step from 1.0 to 0.7)
+    Data<SReal> d_lineSearchArmijoFactor; ///< Taken in [0,1[ it represents a tolerance on the residual in term of the linear approximation. e.g., for a value of 0.01, it means we want the solution to decrease the residual as much as 0.01 times the linear approximation in the same direction.
+    Data<SReal> d_residualThreshold; ///< Threshold under which, the residual is considered to be sufficiently low. Newton algorithm will stop after reaching a lower value
+    Data<SReal> d_currentResidual; ///< Current value of the residual
+    Data<bool> d_alwaysAdvanceTime; ///< Even if the residual increased after the newton step, advance time anyway.
     Data<bool> d_solveVelocityConstraintFirst; ///< solve separately velocity constraint violations before position constraint violations
     Data<bool> d_parallelODESolving; ///< If true, solves all the ODEs in parallel during the free motion step.
 

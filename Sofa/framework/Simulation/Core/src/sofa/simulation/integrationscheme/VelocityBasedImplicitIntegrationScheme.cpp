@@ -233,7 +233,7 @@ void VelocityBasedImplicitIntegrationScheme::computeG1()
 
 }
 
-void VelocityBasedImplicitIntegrationScheme::computeRHS(bool recompute)
+void VelocityBasedImplicitIntegrationScheme::computeRHS(bool recomputeResidual)
 {
     // Make sure no one modified this
     m_mop->cparams.setX(m_xResult);
@@ -245,7 +245,7 @@ void VelocityBasedImplicitIntegrationScheme::computeRHS(bool recompute)
     {
         SCOPED_TIMER("ComputeRHTerm");
 
-        if (recompute)
+        if (recomputeResidual)
         {
             computeG0();
             computeG1();
@@ -281,9 +281,9 @@ void VelocityBasedImplicitIntegrationScheme::computeRHS(bool recompute)
 }
 
 
-SReal VelocityBasedImplicitIntegrationScheme::evaluateResidual(bool recompute)
+SReal VelocityBasedImplicitIntegrationScheme::evaluateResidual(bool recomputeResidual)
 {
-    if (recompute)
+    if (recomputeResidual)
     {
         computeG0( );
         computeG1( );

@@ -62,7 +62,7 @@ NewtonRaphson::NewtonRaphson()
 , d_lineSearchReductionRate(initData(&d_lineSearchReductionRate, 0.5_sreal , "lineSearchReductionRate", "Taken in [0,1[ representing the fraction of diminution of the step done in the backtracking line search (if set to 0.3, the first line search will reduce the step from 1.0 to 0.7)"))
 , d_lineSearchArmijoFactor(initData(&d_lineSearchArmijoFactor, 1e-3_sreal , "lineSearchArmijoFactor", "Taken in [0,1[ it represents a tolerance on the residual in term of the linear approximation. e.g., for a value of 0.01, it means we want the solution to decrease the residual as much as 0.01 times the linear approximation in the same direction."))
 , d_residualThreshold(initData(&d_residualThreshold, 1e-9_sreal , "residualThreshold", "Threshold under which, the residual is considered to be sufficiently low. Newton algorithm will stop after reaching a lower value"))
-, d_currentResidual(initData(&d_currentResidual , "currentResidual", "Current value of the residual"))
+    , d_currentResidual(initData(&d_currentResidual , "currentResidual", "Current value of the residual"))
 , d_alwaysAdvanceTime(initData(&d_alwaysAdvanceTime , false, "alwaysAdvanceTime", "Even if the residual increased after the newton step, advance time anyway."))
 , d_solveVelocityConstraintFirst(initData(&d_solveVelocityConstraintFirst , false, "solveVelocityConstraintFirst", "solve separately velocity constraint violations before position constraint violations"))
 , d_parallelODESolving(initData(&d_parallelODESolving, false, "parallelODESolving", "If true, solves all the ODEs in parallel during the free motion step."))
@@ -330,7 +330,7 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
 
             msg_warning_when(printLog)<<"Line-search didn't improve anything ! Making the full newton step...";
 
-            //LineSearch didn't improve anything let's advance the newton.
+            //LineSearch didn't improve anything let's advance one full step of Newton.
             intHelper.updateStatesFromLinearSolution( 1.0 - bestalpha);
             newResidual = intHelper.evaluateResidual(true);
             bestalpha = 1.0;
@@ -488,10 +488,10 @@ void NewtonRaphson::solveConstraints(const core::MechanicalParams* mparams, cons
 
 void registerNewtonRaphson(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("TODO")
+    factory->registerObjects(core::ObjectRegistrationData("Component responsible of integrating the time for the full simulation base don a Newton-Raphson algorithm")
         .add<NewtonRaphson>()
         .addDocumentationURL(std::string(sofa::SOFA_DOCUMENTATION_URL) + std::string("TODO"))
-        .addDescription(R"(TODO)"));
+        .addDescription(R"(Component responsible of integrating the time for the full simulation base don a Newton-Raphson algorithm)"));
 }
 
 } // namespace sofa

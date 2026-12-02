@@ -29,6 +29,14 @@ namespace sofa::simulation::integrationscheme
 
 class ImplicitIntegrationScheme;
 
+/**
+ * Component responsible of bootstrapping the Newton-Raphson integration step by providing a first guess.
+ * This first guess must be a step in the unknown that will then be integrated by the integration
+ * schemes.
+ *
+ * The actual implementation will be in the overridden 'setUnknownMethod' relying on the time
+ * derivation degree of the unknown with respect to the Coord state.
+ */
 class SOFA_SIMULATION_CORE_API UnknownPredictor :
                             public sofa::core::objectmodel::BaseComponent
 {
@@ -37,11 +45,18 @@ public:
 
     UnknownPredictor() = default;
 
+    /**
+     * Function called by the time integrator on every integration scheme to apply the prediction
+     * to start the solving at this guess
+     */
     void makeAndApplyPrediction(ImplicitIntegrationScheme * integrationScheme);
 
 private:
 
-    virtual void setUnknown(ImplicitIntegrationScheme * integrationScheme) = 0;
+    /**
+     * True implementation of the unknown computation.
+     */
+    virtual void setUnknown(ImplicitIntegrationScheme * integrationScheme, unsigned unknownDerivativeOrder) = 0;
 };
 } // namespace sofa::component::integrationscheme
 

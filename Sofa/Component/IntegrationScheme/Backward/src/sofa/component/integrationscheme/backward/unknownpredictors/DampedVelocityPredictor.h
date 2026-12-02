@@ -39,7 +39,7 @@ public:
     DampedVelocityPredictor();
 private:
 
-    virtual void setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme);
+    virtual void setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme, unsigned unknownDerivativeOrder);
 
     sofa::core::objectmodel::Data<SReal> d_dampingCoefficient;
 };
