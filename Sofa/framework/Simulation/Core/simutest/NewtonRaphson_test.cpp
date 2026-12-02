@@ -46,15 +46,17 @@ public:
     : d_factors(initData(&d_factors, "factors", ""))
     {}
 
-    virtual void addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& f, const DataVecCoord& x, const DataVecDeriv& v)
+    void addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& f, const DataVecCoord& x, const DataVecDeriv& v) override
     {
+        SOFA_UNUSED(v);
+
         sofa::helper::WriteOnlyAccessor< DataVecDeriv > _f = f;
         sofa::helper::ReadAccessor< DataVecCoord > _x = x;
         const auto x_0 = _x[0][0];
         _f[0] += sofa::type::Vec1d(eval(x_0));
     }
 
-    virtual void buildStiffnessMatrix(sofa::core::behavior::StiffnessMatrix* matrix)
+    void buildStiffnessMatrix(sofa::core::behavior::StiffnessMatrix* matrix) override
     {
         auto dfdx = matrix->getForceDerivativeIn(this->mstate)
                            .withRespectToPositionsIn(this->mstate);
@@ -94,11 +96,11 @@ public:
         return evaluation;
     }
 
-    virtual void addDForce(const sofa::core::MechanicalParams* mparams, DataVecDeriv& df, const DataVecDeriv& dx )
+    virtual void addDForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& /*df*/, const DataVecDeriv& /*dx*/ )
     { }
 
-    virtual SReal getPotentialEnergy(const sofa::core::MechanicalParams* /*mparams*/, const DataVecCoord& x) const
-    { }
+    virtual SReal getPotentialEnergy(const sofa::core::MechanicalParams* /*mparams*/, const DataVecCoord& /*x*/) const
+    { return 0; }
 
     sofa::core::objectmodel::Data<sofa::type::vector<SReal>> d_factors;
 
@@ -114,7 +116,7 @@ public:
     , d_l0(initData(&d_l0, "l0", ""))
     {}
 
-    virtual void addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& f, const DataVecCoord& x, const DataVecDeriv& v)
+    virtual void addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& f, const DataVecCoord& x, const DataVecDeriv& /*v*/)
     {
         sofa::helper::WriteOnlyAccessor< DataVecDeriv > _f = f;
         sofa::helper::ReadAccessor< DataVecCoord > _x = x;
@@ -183,8 +185,8 @@ public:
         _df[1] -= dforce;
     }
 
-    virtual SReal getPotentialEnergy(const sofa::core::MechanicalParams* /*mparams*/, const DataVecCoord& x) const
-    { }
+    virtual SReal getPotentialEnergy(const sofa::core::MechanicalParams* /*mparams*/, const DataVecCoord& /*x*/) const
+    { return 0; }
 
     sofa::core::objectmodel::Data<SReal> d_k;
     sofa::core::objectmodel::Data<SReal> d_l0;
@@ -209,7 +211,7 @@ public:
     , d_M(initData(&d_M, "M", ""))
     {}
 
-    virtual void addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& f, const DataVecCoord& x, const DataVecDeriv& v)
+    virtual void addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& f, const DataVecCoord& x, const DataVecDeriv& /*v*/)
     {
         sofa::helper::WriteOnlyAccessor< DataVecDeriv > _f = f;
         sofa::helper::ReadAccessor< DataVecCoord > _x = x;
@@ -249,11 +251,11 @@ public:
         return -A * tanh(A*(t - t0));
     }
 
-    virtual void addDForce(const sofa::core::MechanicalParams* mparams, DataVecDeriv& df, const DataVecDeriv& dx )
+    virtual void addDForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv& /*df*/, const DataVecDeriv& /*dx*/ )
     { }
 
-    virtual SReal getPotentialEnergy(const sofa::core::MechanicalParams* /*mparams*/, const DataVecCoord& x) const
-    { }
+    virtual SReal getPotentialEnergy(const sofa::core::MechanicalParams* /*mparams*/, const DataVecCoord& /*x*/) const
+    { return 0; }
 
     sofa::core::objectmodel::Data<SReal> d_A;
     sofa::core::objectmodel::Data<SReal> d_t0;
