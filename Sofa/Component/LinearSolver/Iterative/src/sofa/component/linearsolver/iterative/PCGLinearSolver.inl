@@ -210,15 +210,15 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
         w = r;
     }
 
-    Real r_norm = r.dot(w);
-    graph_error.push_back(r_norm/b_norm);
+    Real delta = r.dot(w);
+    graph_error.push_back(delta/b_norm);
 
     unsigned iter=1;
-    while ((iter <= d_maxIter.getValue()) && (r_norm > tol))
+    while ((iter <= d_maxIter.getValue()) && (delta > tol))
     {
         s = M * w;
         const Real dtq = w.dot(s);
-        Real alpha = r_norm / dtq;
+        Real alpha = delta / dtq;
 
         cgstep_alpha(x,w,alpha);//for(int i=0; i<n; i++) x[i] += alpha * d[i];
         cgstep_alpha(r,s,-alpha);//for (int i=0; i<n; i++) r[i] = r[i] - alpha * q[i];
@@ -236,11 +236,11 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
             s = r;
         }
 
-        const Real deltaOld = r_norm;
-        r_norm = r.dot(s);
-        graph_error.push_back(r_norm/b_norm);
+        const Real deltaOld = delta;
+        delta = r.dot(s);
+        graph_error.push_back(delta/b_norm);
 
-        Real beta = r_norm / deltaOld;
+        Real beta = delta / deltaOld;
 
         cgstep_beta(w,s,beta);//for (int i=0; i<n; i++) d[i] = r[i] + beta * d[i];
 
