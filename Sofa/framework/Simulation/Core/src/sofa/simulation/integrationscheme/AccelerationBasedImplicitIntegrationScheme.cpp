@@ -244,7 +244,7 @@ void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool recomputeResidu
         {
             computeG0();
             computeG1();
-            computeG1();
+            computeG2();
         }
 
         m_vop->v_eq(m_r0, m_g0, 1.0);
