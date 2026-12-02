@@ -79,9 +79,9 @@ public:
             Sofa.Component.MechanicalLoad
         });
 
-        createObject(root, "NewtonRaphson", {{"maxNbIterationsNewton", "10"}});
+        const auto nr =createObject(root, "NewtonRaphson", {{"maxNbIterationsNewton", "10"}});
         createObject(root, "RegularGridTopology", {{"name", "grid"}, {"min", "-7.5 -7.5 0"}, {"max", "7.5 7.5 80"}, {"n", "3 3 9"}});
-        const auto s = createObject(root, "StaticEquilibriumIntegrationScheme");
+        createObject(root, "StaticEquilibriumIntegrationScheme");
         createObject(root, "SparseLDLSolver", {{"template", "CompressedRowSparseMatrixd"}});
         createObject(root, "MechanicalObject", {{"name", "mo"}, {"src", "@grid"}});
         createObject(root, "TetrahedronSetTopologyContainer", {{"name", "mechanical_topology"}});
@@ -103,8 +103,7 @@ public:
         createObject(root, "BoxROI", {{"name", "base_roi"}, {"box", "-7.5 -7.5 79.9 7.5 7.5 80.1"}, {"triangles", "@mechanical_topology.triangles"}});
         createObject(root, "SurfacePressureForceField", {{"pressure", "100"}, {"mainDirection", "0 -1 0"}, {"triangleIndices", "@base_roi.trianglesInROI"}});
 
-        staticSolver = dynamic_cast<StaticEquilibriumIntegrationScheme *> (s.get());
-        newtonRaphson = dynamic_cast<NewtonRaphson *> (s.get());
+        newtonRaphson = dynamic_cast<NewtonRaphson *> (nr.get());
     }
 
     void doTearDown() override {
@@ -121,7 +120,6 @@ public:
 
 
     NodeSPtr root;
-    StaticEquilibriumIntegrationScheme::SPtr staticSolver;
     NewtonRaphson::SPtr newtonRaphson;
 };
 
