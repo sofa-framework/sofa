@@ -72,7 +72,7 @@ def createScene(node):
                    maxNbIterationsLineSearch = 6,
                    lineSearchReductionRate=0.2,
                    newtonStepSize = 2.0,
-                   alwaysAdvanceNewton = True)
+                   alwaysAdvanceTime = True)
 
     cylinder = node.addObject("GenerateCylinder", name = "cylinder", radius = 0.2, height = 1.0,
                    resCircumferential=resolutionCircumferential,

@@ -22,7 +22,7 @@
     <BVHNarrowPhase/>
     <CollisionResponse response="PenalityContactForceField" name="collision response" />
     <DiscreteIntersection />
-    <NewtonRaphson maxNbIterationsNewton="1" maxNbIterationsLineSearch="0" alwaysAdvanceNewton="true"/>
+    <NewtonRaphson maxNbIterationsNewton="1" maxNbIterationsLineSearch="0" alwaysAdvanceTime="true"/>
     
     <Node name="MeshTopology">
         <MeshGmshLoader name="meshLoader0" filename="mesh/cylinder.msh" />
