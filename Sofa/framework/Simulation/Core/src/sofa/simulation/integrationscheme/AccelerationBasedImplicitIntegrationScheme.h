@@ -58,8 +58,8 @@ public:
 
 
     virtual void computeLHS() override;
-    virtual void computeRHS(bool recompute) override;
-    virtual SReal evaluateResidual(bool recompute) override;
+    virtual void computeRHS(bool recomputeResidual) override;
+    virtual SReal evaluateResidual(bool recomputeResidual) override;
     virtual void solveLinearEquation() override;
     virtual void updateStatesFromLinearSolution(SReal alpha) override;
 
@@ -127,11 +127,26 @@ protected:
      **/
     virtual void computeCurrentVelocityIntegrationError(sofa::simulation::common::VectorOperations & vop, const sofa::core::MultiVecDerivId& result, const sofa::core::MultiVecDerivId& velocity, const sofa::core::MultiVecDerivId& acceleration) = 0;
 
+    /**
+     * Internal method to compute the dynamic related residual vector (the Newtonian residual before
+     * the Schur complement expansion)
+     */
     void computeG0();
+
+    /**
+     * Internal method to compute the position integration residual vector
+     */
     void computeG1();
+
+    /**
+     * Internal method to compute the velocity integration residual vector
+     */
     void computeG2();
 
-
+    /**
+     * Returns the order of derivation with respect to the coord state (here we solve in acceleration, so we return 2)
+     * This methods is here to allow a generic implementation for Unknown predictors for NewtonRaphson
+     */
     virtual unsigned getUnknownDerivativeOrder() const override
     {
         return 2;

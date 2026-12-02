@@ -228,7 +228,7 @@ void AccelerationBasedImplicitIntegrationScheme::computeLHS()
     m_mop->setSystemMBKMatrix(mFact, bFact, kFact, l_linearSolver.get());
 }
 
-void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool recompute)
+void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool recomputeResidual)
 {
     // Make sure no one modified this
     m_mop->cparams.setX(m_xResult);
@@ -240,7 +240,7 @@ void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool recompute)
     {
         SCOPED_TIMER("ComputeRHTerm");
 
-        if (recompute)
+        if (recomputeResidual)
         {
             computeG0();
             computeG1();
@@ -280,9 +280,9 @@ void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool recompute)
 
 }
 
-SReal AccelerationBasedImplicitIntegrationScheme::evaluateResidual(bool recompute)
+SReal AccelerationBasedImplicitIntegrationScheme::evaluateResidual(bool recomputeResidual)
 {
-    if (recompute)
+    if (recomputeResidual)
     {
         computeG0();
         computeG1();

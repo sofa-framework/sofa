@@ -27,9 +27,9 @@ namespace sofa::component::integrationscheme::backward::unknownpredictors
 {
 
 
-void ConstantAccelerationPredictor::setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme)
+void ConstantAccelerationPredictor::setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme, unsigned unknownDerivativeOrder)
 {
-    switch (integrationScheme->getUnknownDerivativeOrder())
+    switch (unknownDerivativeOrder)
     {
         case 1:
             integrationScheme->m_vop->v_eq(integrationScheme->m_systemUnknown,integrationScheme->m_acceleration, integrationScheme->m_dt);
@@ -47,7 +47,7 @@ void ConstantAccelerationPredictor::setUnknown(simulation::integrationscheme::Im
 
 void registerConstantAccelerationPredictor(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("TODO")
+    factory->registerObjects(core::ObjectRegistrationData("Component responsible of bootstrapping the Newton-Raphson integration step by providing a first guess by considering the acceleration constant during this timestep.")
         .add< ConstantAccelerationPredictor >());
 }
 

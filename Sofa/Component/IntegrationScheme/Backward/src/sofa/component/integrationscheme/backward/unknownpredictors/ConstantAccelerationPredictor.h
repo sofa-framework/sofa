@@ -39,7 +39,7 @@ public:
     ConstantAccelerationPredictor() = default;
 private:
 
-    virtual void setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme);
+    virtual void setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme, unsigned unknownDerivativeOrder);
 };
 } // namespace sofa::component::integrationscheme::backward::unknownpredictors
 

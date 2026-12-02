@@ -69,14 +69,20 @@ public:
      * Compute the current RHS (Schur complement of the full residual) at the current guess.
      * The integration errors (m_r1, m_r2) are recomputed here and their contribution is always
      * added to the RHS, so that it is consistent with the full residual of the system.
+     *
+     * The boolean recomputeResidual helps to decorelate the residual computation to the RHS one
+     * which are not exactly the same.
      */
-    virtual void computeRHS(bool recompute) = 0;
+    virtual void computeRHS(bool recomputeResidual) = 0;
 
 
     /**
      * Returns the evaluation of the residual
+     *
+     * The boolean recomputeResidual helps to avoid heavy computation if the residual vector have
+     * already been computed for the current states in the computeRHS call
      */
-    virtual SReal evaluateResidual(bool recompute) = 0;
+    virtual SReal evaluateResidual(bool recomputeResidual) = 0;
 
 
     /**
@@ -142,13 +148,20 @@ public:
     /// This method is used to compute the compliance for contact corrections.
     SReal getPositionIntegrationFactor() const override = 0;
 
+    /**
+     * Virtual method returning true if the Integration scheme is implicit, false otherwise.
+     * It helps to avoid multiple dynamic casts inside the NewtonRaphson solver
+     */
     bool isImplicit() const final
     {
         return true;
     }
 
+    /**
+     * Returns the order of derivation with respect to the coord state (0 for coord, 1 for the first time derivative, 2 for the second one etc...)
+     * This methods is here to allow a generic implementation for Unknown predictors for NewtonRaphson
+     */
     virtual unsigned getUnknownDerivativeOrder() const = 0;
-
 
 
     Data<SReal> d_rayleighStiffness; ///< Rayleigh damping coefficient related to stiffness, > 0

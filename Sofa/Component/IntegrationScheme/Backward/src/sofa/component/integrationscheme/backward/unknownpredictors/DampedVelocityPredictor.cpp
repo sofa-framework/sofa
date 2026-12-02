@@ -32,9 +32,9 @@ DampedVelocityPredictor::DampedVelocityPredictor()
 
 }
 
-void DampedVelocityPredictor::setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme)
+void DampedVelocityPredictor::setUnknown(simulation::integrationscheme::ImplicitIntegrationScheme * integrationScheme, unsigned unknownDerivativeOrder)
 {
-    switch (integrationScheme->getUnknownDerivativeOrder())
+    switch (unknownDerivativeOrder)
     {
         case 1:
             integrationScheme->m_vop->v_eq(integrationScheme->m_systemUnknown,integrationScheme->m_vResult, - d_dampingCoefficient.getValue() * integrationScheme->m_dt );
@@ -53,7 +53,7 @@ void DampedVelocityPredictor::setUnknown(simulation::integrationscheme::Implicit
 
 void registerDampedVelocityPredictor(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("TODO")
+    factory->registerObjects(core::ObjectRegistrationData("Component responsible of bootstrapping the Newton-Raphson integration step by providing a first guess by considering the velocity as uniformly damped during this timestep.")
         .add< DampedVelocityPredictor >());
 }
 

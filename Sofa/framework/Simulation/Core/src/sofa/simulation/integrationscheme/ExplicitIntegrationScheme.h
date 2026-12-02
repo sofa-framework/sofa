@@ -54,6 +54,10 @@ public:
      */
     virtual void integrate(const core::ExecParams* params, SReal dt, sofa::core::MultiVecCoordId xResult, sofa::core::MultiVecDerivId vResult) override final;
 
+    /**
+     * Virtual method returning true if the Integration scheme is implicit, false otherwise.
+     * It helps to avoid multiple dynamic casts inside the NewtonRaphson solver
+     */
     bool isImplicit() const final
     {
         return false;

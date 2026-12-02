@@ -31,7 +31,7 @@ namespace sofa::simulation::integrationscheme
 
 void UnknownPredictor::makeAndApplyPrediction(ImplicitIntegrationScheme * integrationScheme)
 {
-    setUnknown(integrationScheme);
+    setUnknown(integrationScheme, integrationScheme->getUnknownDerivativeOrder());
     integrationScheme->computeRHS(true);
     integrationScheme->updateStatesFromLinearSolution(1.0);
 }
