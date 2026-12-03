@@ -87,7 +87,7 @@ set(HEADER_FILES
     ${SRC_ROOT}/behavior/BaseProjectiveConstraintSet.h
     ${SRC_ROOT}/behavior/BaseRotationFinder.h
     ${SRC_ROOT}/behavior/BaseVectorOperations.h
-    ${SRC_ROOT}/behavior/BaseVectorState.h
+    ${SRC_ROOT}/behavior/BaseDOFState.h
     ${SRC_ROOT}/behavior/BlocMatrixWriter.h
     ${SRC_ROOT}/behavior/BlockType.h
     ${SRC_ROOT}/behavior/Constraint.h
@@ -275,7 +275,7 @@ set(SOURCE_FILES
     ${SRC_ROOT}/behavior/BaseMatrixLinearSystem.cpp
     ${SRC_ROOT}/behavior/BaseOrderingMethod.cpp
     ${SRC_ROOT}/behavior/BaseProjectiveConstraintSet.cpp
-    ${SRC_ROOT}/behavior/BaseVectorState.cpp
+    ${SRC_ROOT}/behavior/BaseDOFState.cpp
     ${SRC_ROOT}/behavior/ConstraintCorrection.cpp
     ${SRC_ROOT}/behavior/ConstraintResolution.cpp
     ${SRC_ROOT}/behavior/ConstraintSolver.cpp

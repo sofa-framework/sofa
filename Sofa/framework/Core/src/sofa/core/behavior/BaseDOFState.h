@@ -31,20 +31,20 @@
 namespace sofa::core::behavior
 {
 
-class SOFA_CORE_API BaseVectorState : public virtual BaseState
+class SOFA_CORE_API BaseDOFState : public virtual BaseState
 {
 public:
-    SOFA_ABSTRACT_CLASS(BaseVectorState, BaseState);
-    SOFA_BASE_CAST_IMPLEMENTATION(BaseVectorState);
+    SOFA_ABSTRACT_CLASS(BaseDOFState, BaseState);
+    SOFA_BASE_CAST_IMPLEMENTATION(BaseDOFState);
 
     using Index = sofa::Index;
 protected:
-    BaseVectorState();
+    BaseDOFState();
 
-    ~BaseVectorState() override;
+    ~BaseDOFState() override;
 private:
-    BaseVectorState(const BaseVectorState& n) = delete;
-    BaseVectorState& operator=(const BaseVectorState& n) = delete;
+    BaseDOFState(const BaseDOFState& n) = delete;
+    BaseDOFState& operator=(const BaseDOFState& n) = delete;
 
 public:
     /// @name Methods allowing to have access to the geometry without a template class (generic but not efficient)
@@ -272,7 +272,7 @@ public:
     virtual bool pickParticles(const ExecParams* /* params */, double /*rayOx*/, double /*rayOy*/, double /*rayOz*/,
             double /*rayDx*/, double /*rayDy*/, double /*rayDz*/,
             double /*radius0*/, double /*dRadius*/,
-            std::multimap< double, std::pair<sofa::core::behavior::BaseVectorState*, int> >& /*particles*/)
+            std::multimap< double, std::pair<sofa::core::behavior::BaseDOFState*, int> >& /*particles*/)
     {
         return false;
     }
