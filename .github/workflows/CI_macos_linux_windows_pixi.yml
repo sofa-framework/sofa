@@ -95,8 +95,9 @@ jobs:
           ref: ${{ inputs.sofa-branch-name }}
           path: sofa
 
-      - run: git config --global user.email "<>"
-      - run: git config --global user.name "SOFA Bot"
+      - uses: ./.github/actions/git-auth
+        with:
+          token: ${{ github.token }}
 
       - name: Setup SOFA and clone CI
         id: clone

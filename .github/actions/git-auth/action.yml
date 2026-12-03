@@ -1,0 +1,54 @@
+name: Git auth
+description: Make every git HTTPS request to github.com authenticated
+inputs:
+  token:
+    description: Token to use (defaults to the job's GITHUB_TOKEN)
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: Configure git auth (bash)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+        echo "::add-mask::$AUTH"
+        {
+          echo "GIT_CONFIG_COUNT=1"
+          echo "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader"
+          echo "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $AUTH"
+        } >> "$GITHUB_ENV"
+
+    - name: Configure git auth (pwsh)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN"))
+        Write-Host "::add-mask::$auth"
+        Add-Content -Path $env:GITHUB_ENV -Encoding utf8 -Value @(
+          "GIT_CONFIG_COUNT=1",
+          "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader",
+          "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+        )
+
+    - name: Check git credentials (bash)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        GIT_TRACE_CURL=1 git ls-remote https://github.com/sofa-framework/sofa.git HEAD 2>&1 >/dev/null \
+          | grep -qi 'send header: authorization' \
+          || { echo "::error::git is not sending credentials"; exit 1; }
+
+    - name: Check git credentials (pwsh)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $env:GIT_TRACE_CURL = "1"
+        $out = (git ls-remote https://github.com/sofa-framework/sofa.git HEAD 2>&1 | Out-String)
+        if ($out -notmatch '(?i)send header: authorization') {
+          Write-Host "::error::git is not sending credentials"; exit 1
+        }
