@@ -95,20 +95,6 @@ public:
     /// for the first time
     virtual void invertSystem() {}
 
-    /// Multiply the inverse of the system matrix by the transpose of the given matrix J
-    ///
-    /// @param result the variable where the result will be added
-    /// @param J the matrix J to use
-    /// @param fact integrator parameter
-    /// @return false if the solver does not support this operation, of it the system matrix is not invertible
-    virtual bool addMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact)
-    {
-        SOFA_UNUSED(result);
-        SOFA_UNUSED(J);
-        SOFA_UNUSED(fact);
-        return false;
-    }
-
     /// Build the jacobian of the constraints using a visitor
     ///
     /// @param cparams contains the MultiMatrixDerivId  which allows to retrieve the constraint jacobian to use for 

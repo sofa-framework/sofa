@@ -387,31 +387,6 @@ bool MatrixLinearSolver<Matrix, Vector>::singleThreadAddJMInvJtLocal(Matrix* M, 
 }
 
 template<class Matrix, class Vector>
-bool MatrixLinearSolver<Matrix,Vector>::addMInvJtLocal(Matrix * /*M*/,ResMatrixType * result,const JMatrixType * J, SReal fact)
-{
-    auto* rhsVector = l_linearSystem->getRHSVector();
-    for (typename JMatrixType::Index row = 0; row < J->rowSize(); ++row)
-    {
-        // STEP 1 : put each line of matrix Jt in the right hand term of the system
-        for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
-        {
-            rhsVector->set(i, J->element(row, i)); // linearSystem.systemMatrix->rowSize()
-        }
-
-        // STEP 2 : solve the system :
-        solveSystem();
-
-        // STEP 3 : project the result using matrix J
-        for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
-        {
-            result->add(row, i, rhsVector->element(i) * fact);
-        }
-    }
-
-    return true;
-}
-
-template<class Matrix, class Vector>
 bool MatrixLinearSolver<Matrix,Vector>::addJMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact)
 {
     if (J->rowSize() == 0)
@@ -422,18 +397,6 @@ bool MatrixLinearSolver<Matrix,Vector>::addJMInvJt(linearalgebra::BaseMatrix* re
     const JMatrixType * j_local = internalData.getLocalJ(J);
     ResMatrixType * res_local = internalData.getLocalRes(result);
     const bool res = addJMInvJtLocal(l_linearSystem->getSystemMatrix(), res_local, j_local, fact);
-    internalData.addLocalRes(result);
-    return res;
-}
-
-template<class Matrix, class Vector>
-bool MatrixLinearSolver<Matrix,Vector>::addMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact)
-{
-    if (J->rowSize()==0) return true;
-
-    const JMatrixType * j_local = internalData.getLocalJ(J);
-    ResMatrixType * res_local = internalData.getLocalRes(result);
-    const bool res = addMInvJtLocal(l_linearSystem->getSystemMatrix(), res_local, j_local, fact);
     internalData.addLocalRes(result);
     return res;
 }
