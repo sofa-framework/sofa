@@ -26,6 +26,7 @@
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/core/topology/TopologyChange.h>
 #include <sofa/linearalgebra/BaseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/core/topology/TopologyData.inl>
 #include <sofa/core/ConstraintParams.h>
 #include <sofa/type/isRigidType.h>
@@ -384,28 +385,32 @@ void UncoupledConstraintCorrection<DataTypes>::addComplianceInConstraintSpace(co
     }
 
 
-    for (MatrixDerivRowConstIterator rowIt = constraints.begin(), rowItEnd = constraints.end(); rowIt != rowItEnd; ++rowIt)
+    using RowView = linearalgebra::RowViewOf<MatrixDeriv>;
+    sofa::type::vector<std::pair<int, RowView>> rows;
+    linearalgebra::forEachRow(constraints, [&rows](const int row, const RowView& cols)
     {
-        int indexCurRowConst = rowIt.index();
-        if (rowIt.row().empty()) continue; // ignore constraints with empty Jacobians
+        if (!cols.empty()) // ignore constraints with empty Jacobians
+        {
+            rows.emplace_back(row, cols);
+        }
+    });
+
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const int indexCurRowConst = rows[i].first;
+        const RowView& cols = rows[i].second;
 
         if (verbose)
         {
             dmsg_info() << "C[" << indexCurRowConst << "]";
         }
 
-        const MatrixDerivColConstIterator colItBegin = rowIt.begin();
-        const MatrixDerivColConstIterator colItEnd = rowIt.end();
-
         // First the compliance of the constraint with itself
         {
             SReal w = 0.0;
-            
-            for (MatrixDerivColConstIterator colIt = colItBegin; colIt != colItEnd; ++colIt)
-            {
-                auto dof = colIt.index();
-                Deriv n = colIt.val();
 
+            linearalgebra::forEachEntryInRow(cols, [&](const auto dof, const Deriv& n)
+            {
                 if (verbose)
                 {
                     dmsg_info() << " dof[" << dof << "]=" << n;
@@ -413,50 +418,24 @@ void UncoupledConstraintCorrection<DataTypes>::addComplianceInConstraintSpace(co
 
                 //w += (n * n) * (dof < comp.size() ? comp[dof] : comp0);
                 w += UncoupledConstraintCorrection_computeCompliance(dof, n, n, comp0, comp);
-            }
-            
+            });
+
             W->add(indexCurRowConst, indexCurRowConst, w);
         }
 
         // Then the compliance with the remaining constraints
-        MatrixDerivRowConstIterator rowIt2 = rowIt;
-        ++rowIt2;
-        for (; rowIt2 != rowItEnd; ++rowIt2)
+        for (std::size_t j = i + 1; j < rows.size(); ++j)
         {
-            const int indexCurColConst = rowIt2.index();
-            if (rowIt2.row().empty()) continue; // ignore constraints with empty Jacobians
+            const int indexCurColConst = rows[j].first;
 
-            // To efficiently compute the compliance between rowIt and rowIt2, we can rely on the
-            // fact that the values are sorted on both rows to iterate through them in one pass,
-            // with a O(n+m) complexity instead of the brute-force O(n*m) nested loop version.
-
+            // Only the dofs shared by both constraints contribute. The columns are sorted in both
+            // rows, so they are matched in one pass (O(n+m) instead of the O(n*m) nested loops).
             SReal w = 0.0;
-
-            MatrixDerivColConstIterator colIt  = colItBegin;
-            MatrixDerivColConstIterator colIt2 = rowIt2.begin();
-            const MatrixDerivColConstIterator colIt2End = rowIt2.end();
-
-            while (colIt != colItEnd && colIt2 != colIt2End)
+            linearalgebra::forEachCommonEntry(cols, rows[j].second, [&](const auto dof, const Deriv& n1, const Deriv& n2)
             {
-                if (colIt.index() < colIt2.index()) // colIt is behind colIt2
-                {
-                    ++colIt;
-                }
-                else if (colIt2.index() < colIt.index()) // colIt2 is behind colIt
-                {
-                    ++colIt2;
-                }
-                else // colIt and colIt2 are at the same index
-                {
-                    auto dof = colIt.index();
-                    const Deriv& n1 = colIt.val();
-                    const Deriv& n2 = colIt2.val();
-                    //w += (n1 * n2) * (dof < comp.size() ? comp[dof] : comp0);
-                    w += UncoupledConstraintCorrection_computeCompliance(dof, n1, n2, comp0, comp);
-                    ++colIt;
-                    ++colIt2;
-                }
-            }
+                //w += (n1 * n2) * (dof < comp.size() ? comp[dof] : comp0);
+                w += UncoupledConstraintCorrection_computeCompliance(dof, n1, n2, comp0, comp);
+            });
 
             if (w != 0.0)
             {
@@ -636,22 +615,18 @@ void UncoupledConstraintCorrection<DataTypes>::applyContactForce(const linearalg
 
     force.resize((this->mstate->read(core::vec_id::read_access::position)->getValue()).size());
 
-    MatrixDerivRowConstIterator rowItEnd = constraints.end();
-
-    for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachRow(constraints, [&force, f](const auto row, const auto& cols)
     {
-        SReal fC1 = f->element(rowIt.index());
+        const SReal fC1 = f->element(row);
 
         if (fC1 != 0.0)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&force, fC1](const auto dof, const Deriv& value)
             {
-                force[colIt.index()] += colIt.val() * fC1;
-            }
+                force[dof] += value * fC1;
+            });
         }
-    }
+    });
 
 
     helper::WriteAccessor<Data<VecDeriv> > dxData = *this->mstate->write(core::vec_id::write_access::dx);
@@ -705,7 +680,7 @@ bool UncoupledConstraintCorrection<DataTypes>::hasConstraintNumber(int index)
 {
     const MatrixDeriv &constraints = this->mstate->read(core::vec_id::read_access::constraintJacobian)->getValue();
 
-    return (constraints.readLine(index) != constraints.end());
+    return linearalgebra::findRow(constraints, index).has_value();
 }
 
 
@@ -724,24 +699,21 @@ void UncoupledConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal *
 
 
 
-    for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != constraints.end(); ++rowIt)
+    linearalgebra::forEachRow(constraints, [this, f](const auto indexC, const auto& cols)
     {
-        const int indexC = rowIt.index();
-
         // buf the value of force applied on concerned dof : constraint_force
         // buf a table of indice of involved dof : constraint_dofs
-        SReal fC = f[indexC];
+        const SReal fC = f[indexC];
 
         if (fC != 0.0)
         {
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [this, fC](const unsigned int dof, const Deriv& value)
             {
-                unsigned int dof = colIt.index();
-                constraint_force[dof] += colIt.val() * fC;
+                constraint_force[dof] += value * fC;
                 constraint_dofs.push_back(dof);
-            }
+            });
         }
-    }
+    });
 
     // constraint_dofs buff the DOF that are involved with the constraints
     // @TODO: should be sorted first ? (or use a std::set instead of a std::list)
@@ -763,20 +735,10 @@ void UncoupledConstraintCorrection<DataTypes>::addConstraintDisplacement(SReal *
 
     for (int id = begin; id <= end; id++)
     {
-        MatrixDerivRowConstIterator curConstraint = constraints.readLine(id);
-
-        if (curConstraint != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, id, [this, d, id](const auto dof, const Deriv& value)
         {
-            MatrixDerivColConstIterator colIt = curConstraint.begin();
-            MatrixDerivColConstIterator colItEnd = curConstraint.end();
-
-            while (colIt != colItEnd)
-            {
-                d[id] += colIt.val() * constraint_disp[colIt.index()];
-
-                ++colIt;
-            }
-        }
+            d[id] += value * constraint_disp[dof];
+        });
     }
 }
 
@@ -812,27 +774,11 @@ void UncoupledConstraintCorrection<DataTypes>::setConstraintDForce(SReal * df, i
 
     for (int id = begin; id <= end; id++)
     {
-
-        MatrixDerivRowConstIterator curConstraint = constraints.readLine(id);
-
-        if (curConstraint != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, id, [&](const unsigned int dof, const Deriv& value)
         {
-            MatrixDerivColConstIterator colIt = curConstraint.begin();
-            MatrixDerivColConstIterator colItEnd = curConstraint.end();
-
-            while (colIt != colItEnd)
-            {
-                const unsigned int dof = colIt.index();
-
-                constraint_force[dof] += colIt.val() * df[id];
-
-                Deriv dx = UncoupledConstraintCorrection_computeDx(dof, constraint_force[dof], comp0, comp);
-
-                constraint_disp[dof] = dx;
-
-                ++colIt;
-            }
-        }
+            constraint_force[dof] += value * df[id];
+            constraint_disp[dof] = UncoupledConstraintCorrection_computeDx(dof, constraint_force[dof], comp0, comp);
+        });
     }
 }
 
@@ -857,67 +803,44 @@ void UncoupledConstraintCorrection<DataTypes>::getBlockDiagonalCompliance(linear
         comp[i] *= Real(factor);
     }
 
+    // look up each row of the block once
+    using RowView = linearalgebra::RowViewOf<MatrixDeriv>;
+    sofa::type::vector<std::optional<RowView>> rows;
+    for (int id = begin; id <= end; id++)
+    {
+        rows.push_back(linearalgebra::findRow(constraints, id));
+    }
+
     for (int id1 = begin; id1 <= end; id1++)
     {
-
-        MatrixDerivRowConstIterator curConstraint = constraints.readLine(id1);
-
-        if (curConstraint == constraints.end()) continue;
-
-        const MatrixDerivColConstIterator colItBegin = curConstraint.begin();
-        const MatrixDerivColConstIterator colItEnd   = curConstraint.end();
+        const auto& cols1 = rows[id1 - begin];
+        if (!cols1) continue;
 
         // First the compliance of the constraint with itself
         {
             SReal w = 0.0;
-            
-            for (MatrixDerivColConstIterator colIt = colItBegin; colIt != colItEnd; ++colIt)
+
+            linearalgebra::forEachEntryInRow(*cols1, [&](const unsigned int dof, const Deriv& n)
             {
-                unsigned int dof = colIt.index();
-                Deriv n = colIt.val();
                 w += UncoupledConstraintCorrection_computeCompliance(dof, n, n, comp0, comp);
-            }
-            
+            });
+
             W->add(id1, id1, w);
         }
 
         // Then the compliance with the remaining constraints
         for (int id2 = id1+1; id2 <= end; id2++)
         {
-            MatrixDerivRowConstIterator curConstraint2 = constraints.readLine(id2);
+            const auto& cols2 = rows[id2 - begin];
+            if (!cols2) continue;
 
-            if (curConstraint2 == constraints.end()) continue;
-
-            // To efficiently compute the compliance between id1 and id2, we can rely on the
-            // fact that the values are sorted on both rows to iterate through them in one pass,
-            // with a O(n+m) complexity instead of the brute-force O(n*m) nested loop version.
-
+            // Only the dofs shared by both constraints contribute. The columns are sorted in both
+            // rows, so they are matched in one pass (O(n+m) instead of the O(n*m) nested loops).
             SReal w = 0.0;
-
-            MatrixDerivColConstIterator colIt  = colItBegin;
-            MatrixDerivColConstIterator colIt2 = curConstraint2.begin();
-            const MatrixDerivColConstIterator colIt2End = curConstraint2.end();
-
-            while (colIt != colItEnd && colIt2 != colIt2End)
+            linearalgebra::forEachCommonEntry(*cols1, *cols2, [&](const unsigned int dof, const Deriv& n1, const Deriv& n2)
             {
-                if (colIt.index() < colIt2.index()) // colIt is behind colIt2
-                {
-                    ++colIt;
-                }
-                else if (colIt2.index() < colIt.index()) // colIt2 is behind colIt
-                {
-                    ++colIt2;
-                }
-                else // colIt and colIt2 are at the same index
-                {
-                    unsigned int dof = colIt.index();
-                    const Deriv& n1 = colIt.val();
-                    const Deriv& n2 = colIt2.val();
-                    w += UncoupledConstraintCorrection_computeCompliance(dof, n1, n2, comp0, comp);
-                    ++colIt;
-                    ++colIt2;
-                }
-            }
+                w += UncoupledConstraintCorrection_computeCompliance(dof, n1, n2, comp0, comp);
+            });
 
             if (w != 0.0)
             {
