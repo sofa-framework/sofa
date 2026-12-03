@@ -211,10 +211,11 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
     }
 
     Real delta = r.dot(w);
-    graph_error.push_back(delta/b_norm);
+    Real r_norm = apply_precond ? r.dot(r) : delta;
+    graph_error.push_back(r_norm/b_norm);
 
     unsigned iter=1;
-    while ((iter <= d_maxIter.getValue()) && (delta > tol))
+    while ((iter <= d_maxIter.getValue()) && (r_norm > tol))
     {
         s = M * w;
         const Real dtq = w.dot(s);
@@ -238,7 +239,8 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
 
         const Real deltaOld = delta;
         delta = r.dot(s);
-        graph_error.push_back(delta/b_norm);
+        r_norm = apply_precond ? r.dot(r) : delta;
+        graph_error.push_back(r_norm/b_norm);
 
         Real beta = delta / deltaOld;
 
