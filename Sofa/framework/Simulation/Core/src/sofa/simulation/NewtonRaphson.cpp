@@ -350,19 +350,16 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
     // If the newton didn't converge to a better solution, don't advance
     if (newResidual>initialResidual && !d_alwaysAdvanceTime.getValue())
     {
+        msg_warning()<<"Newton didn't converge to a better solution, time will not advance.";
         m_advanceTime=false;
     }
-
-    if (printLog)
+    else if (newResidual<residualThreshold)
     {
-        if (newResidual<residualThreshold)
-        {
-            msg_info()<<"Newton converged to residual "<<newResidual<<" in "<<it<<" steps.";
-        }
-        else
-        {
-            msg_warning()<<"Newton didn't converge ! Current residual is "<<newResidual;
-        }
+        msg_info_when(printLog)<<"Newton converged to residual "<<newResidual<<" in "<<it<<" steps.";
+    }
+    else
+    {
+        msg_warning()<<"Newton didn't converge ! Current residual is "<<newResidual;
     }
 
     helper::AdvancedTimer::valSet("nb_iterations", it);
