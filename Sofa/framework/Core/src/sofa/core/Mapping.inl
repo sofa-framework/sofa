@@ -221,6 +221,21 @@ void Mapping<In,Out>::computeAccFromMapping(const MechanicalParams* mparams, Mul
 }// Mapping::computeAccFromMapping
 
 template <class In, class Out>
+void Mapping<In,Out>::applyHessianToTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w)
+{
+    State<In>* from = this->fromModel.get();
+    State<Out>*  to = this->toModel.get();
+    if(from && to)
+    {
+        OutDataVecDeriv* outData = out[to].write();
+        const InDataVecDeriv* uData = u[from].read();
+        const InDataVecDeriv* wData = w[from].read();
+        if(outData && uData && wData)
+            this->applyHessianToTangents(mparams, *outData, *uData, *wData);
+    }
+}// Mapping::applyHessianToTangents
+
+template <class In, class Out>
 void Mapping<In,Out>::disable()
 {
 }
