@@ -20,11 +20,11 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #pragma once
-#include <sofa/core/behavior/BaseVectorState.h>
+#include <sofa/core/behavior/BaseDOFState.h>
 
 namespace sofa::core::behavior
 {
 
-using BaseMechanicalState = BaseVectorState;
+using BaseMechanicalState = BaseDOFState;
 
 }

@@ -19,18 +19,18 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#include <sofa/core/behavior/BaseVectorState.h>
+#include <sofa/core/behavior/BaseDOFState.h>
 #include <sofa/core/objectmodel/BaseNode.h>
 
 
 namespace sofa::core::behavior
 {
 
-BaseVectorState::BaseVectorState()
+BaseDOFState::BaseDOFState()
 {
 }
 
-BaseVectorState::~BaseVectorState()
+BaseDOFState::~BaseDOFState()
 {
 }
 
@@ -39,7 +39,7 @@ BaseVectorState::~BaseVectorState()
 /// This is used to compute in on steps operations such as $v = v + a*dt, x = x + v*dt$.
 /// Note that if the result vector appears inside the expression, it must be the first operand.
 /// By default this method decompose the computation into multiple vOp calls.
-void BaseVectorState::vMultiOp(const ExecParams* params, const VMultiOp& ops)
+void BaseDOFState::vMultiOp(const ExecParams* params, const VMultiOp& ops)
 {
     for (const auto& op : ops)
     {
@@ -79,7 +79,7 @@ void BaseVectorState::vMultiOp(const ExecParams* params, const VMultiOp& ops)
 }
 
 /// Handle state Changes from a given Topology
-void BaseVectorState::handleStateChange(core::topology::Topology* /*t*/)
+void BaseDOFState::handleStateChange(core::topology::Topology* /*t*/)
 {
 //    if (t == this->getContext()->getTopology())
 //    {
@@ -87,17 +87,17 @@ void BaseVectorState::handleStateChange(core::topology::Topology* /*t*/)
 //    }
 }
 
-void BaseVectorState::writeState( std::ostream& )
+void BaseDOFState::writeState( std::ostream& )
 { }
 
-bool BaseVectorState::insertInNode( objectmodel::BaseNode* node )
+bool BaseDOFState::insertInNode( objectmodel::BaseNode* node )
 {
     node->addMechanicalState(this);
     Inherit1::insertInNode(node);
     return true;
 }
 
-bool BaseVectorState::removeInNode( objectmodel::BaseNode* node )
+bool BaseDOFState::removeInNode( objectmodel::BaseNode* node )
 {
     node->removeMechanicalState(this);
     Inherit1::removeInNode(node);

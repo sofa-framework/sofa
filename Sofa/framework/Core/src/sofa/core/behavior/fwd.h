@@ -32,7 +32,7 @@ namespace sofa::core::behavior
     class BaseInteractionForceField;
     class BaseInteractionProjectiveConstraintSet;
     class BaseMass;
-    class BaseVectorState;
-    using BaseMechanicalState = BaseVectorState;
+    class BaseDOFState;
+    using BaseMechanicalState = BaseDOFState;
     class MultiMatrixAccessor;
 }
