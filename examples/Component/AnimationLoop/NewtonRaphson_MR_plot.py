@@ -161,7 +161,7 @@ def main():
 
     for i in range(args.steps):
         Sofa.Simulation.animate(root, root.dt.value)
-        if (i + 1) % 100 == 0:
+        if (i + 1) % 10 == 0:
             print(f"step {i + 1}/{args.steps}  t={root.time.value:.2f}", flush=True)
 
     title = f"NewtonRaphson_MR  dt={args.dt}  predictor={'on' if not args.no_predictor else 'off'}"

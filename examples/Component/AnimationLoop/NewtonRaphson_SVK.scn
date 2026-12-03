@@ -21,7 +21,6 @@
     </Node>
 
     <NewtonRaphson maxNbIterationsNewton="40" maxNbIterationsLineSearch="30" lineSearchReductionRate="0.3" />
-    <PreconditionedConjugateResidual maxIterations="50" tolerance="1e-9" regularizationTerm="0"/>
 
 
     <VisualStyle displayFlags="showBehaviorModels showForceFields" />
