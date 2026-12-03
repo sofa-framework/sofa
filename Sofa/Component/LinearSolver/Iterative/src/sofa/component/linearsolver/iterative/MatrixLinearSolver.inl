@@ -308,33 +308,34 @@ bool MatrixLinearSolver<Matrix, Vector>::addJMInvJtLocal(Matrix* M, ResMatrixTyp
             columnResult[row].resize(J->rowSize());
 
             // STEP 1 : put each line of matrix Jt in the right hand term of the system
-            for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
+            // (the vector has just been resized, so it is zero)
+            linearalgebra::forEachEntryInRow(*J, row, [&rhs = rhsVector[row]](const auto col, const Real value)
             {
-                rhsVector[row].set(i, J->element(row, i));
-            }
+                rhs.set(col, value);
+            });
 
             // STEP 2 : solve the system :
             this->solve(*systemMatrix, lhsVector[row], rhsVector[row]);
 
             // STEP 3 : project the result using matrix J
-            for (const auto& [row2, line] : *J)
+            linearalgebra::forEachRow(*J, [&](const auto row2, const auto& cols)
             {
                 Real acc = 0;
-                for (const auto& [col2, val2] : line)
+                linearalgebra::forEachEntryInRow(cols, [&](const auto col2, const Real val2)
                 {
                     acc += val2 * lhsVector[row].element(col2);
-                }
+                });
                 acc *= fact;
                 columnResult[row][row2] += acc;
-            }
+            });
 
             // STEP 4 : assembly of the result
             std::lock_guard lock(mutex);
 
-            for (const auto& [row2, line] : *J)
+            linearalgebra::forEachRow(*J, [&](const auto row2, const auto& /*cols*/)
             {
                 result->add(row2, row, columnResult[row][row2]);
-            }
+            });
         }
     );
 
@@ -364,23 +365,27 @@ bool MatrixLinearSolver<Matrix, Vector>::singleThreadAddJMInvJtLocal(Matrix* M, 
         // STEP 1 : put each line of matrix Jt in the right hand term of the system
         for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
         {
-            rhsVector->set(i, J->element(row, i)); // linearSystem.systemMatrix->rowSize()
+            rhsVector->set(i, 0);
         }
+        linearalgebra::forEachEntryInRow(*J, row, [rhsVector](const auto col, const Real value)
+        {
+            rhsVector->set(col, value);
+        });
 
         // STEP 2 : solve the system :
         this->solve(*systemMatrix, *lhsVector, *rhsVector);
 
         // STEP 3 : project the result using matrix J
-        for (const auto& [row2, line] : *J)
+        linearalgebra::forEachRow(*J, [&](const auto row2, const auto& cols)
         {
             Real acc = 0;
-            for (const auto& [col2, val2] : line)
+            linearalgebra::forEachEntryInRow(cols, [&](const auto col2, const Real val2)
             {
                 acc += val2 * lhsVector->element(col2);
-            }
+            });
             acc *= fact;
             result->add(row2, row, acc);
-        }
+        });
     }
 
     return true;
@@ -395,8 +400,12 @@ bool MatrixLinearSolver<Matrix,Vector>::addMInvJtLocal(Matrix * /*M*/,ResMatrixT
         // STEP 1 : put each line of matrix Jt in the right hand term of the system
         for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
         {
-            rhsVector->set(i, J->element(row, i)); // linearSystem.systemMatrix->rowSize()
+            rhsVector->set(i, 0);
         }
+        linearalgebra::forEachEntryInRow(*J, row, [rhsVector](const auto col, const Real value)
+        {
+            rhsVector->set(col, value);
+        });
 
         // STEP 2 : solve the system :
         solveSystem();
@@ -456,13 +465,13 @@ bool MatrixLinearSolver<Matrix,Vector>::buildComplianceMatrix(const sofa::core::
 
     if (boolRes && regularizationTerm > std::numeric_limits<SReal>::epsilon())
     {
-        for (auto rowIt = j_local->begin(); rowIt != j_local->end(); ++rowIt)
+        linearalgebra::forEachRow(*j_local, [result, regularizationTerm](const auto row, const auto& cols)
         {
-            if (rowIt->second.size() != 0)
+            if (!cols.empty())
             {
-                result->add(rowIt->first,rowIt->first,regularizationTerm);
+                result->add(row, row, regularizationTerm);
             }
-        }
+        });
     }
 
     return boolRes;
