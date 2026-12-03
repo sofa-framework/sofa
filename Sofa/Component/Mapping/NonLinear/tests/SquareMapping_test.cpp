@@ -45,6 +45,9 @@ struct SquareMappingTest : public sofa::mapping_test::Mapping_test<SquareMapping
 
     bool test()
     {
+        // TODO: applyHessianToTangents is not implemented yet in this mapping
+        this->setTestExecution(this->TEST_applyHessianToTangents, false);
+
         this->errorMax *= 30;
 
 //        SquareMapping* map = static_cast<SquareMapping*>( this->mapping );

@@ -58,6 +58,8 @@ namespace sofa::mapping_test
   - to validate mapping->getJs, we use it to get the Jacobian, then we check that J.vIn = vOut
   - to validate mapping->applyJT, we apply it after setting the child force fc=vOut, then we check that parent force fp = J^T.fc
   - to validate mapping->applyDJT, we set the child force, and we compare the parent force before and after a small displacement
+  - to validate mapping->applyHessianToTangents, we compare phi''(u, w) with a central finite difference of applyJ with respect to the parent position,
+    using parent vectors u and w of magnitude O(1) and a relative tolerance (see testApplyHessianToTangents)
 
   The magnitude of the small random changes applied in finite differences is between deltaRange.first*epsilon and deltaRange.second*epsilon,
   and a failure is issued if the error is greater than errorMax*epsilon,
@@ -92,6 +94,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
     static constexpr unsigned char TEST_applyJT_matrix = 4; ///< testing applyJT on matrices
     static constexpr unsigned char TEST_applyDJT = 8; ///< testing applyDJT
     static constexpr unsigned char TEST_buildGeometricStiffnessMatrix = 16; ///< testing buildGeometricStiffnessMatrix
+    static constexpr unsigned char TEST_applyHessianToTangents = 32; ///< testing applyHessianToTangents (second derivative of the mapping contracted with two parent vectors)
     static constexpr unsigned char TEST_ASSEMBLY_API = TEST_getJs | TEST_getK; ///< testing functions used in assembly API getJS getKS
     static constexpr unsigned char TEST_GEOMETRIC_STIFFNESS = TEST_applyDJT | TEST_getK | TEST_buildGeometricStiffnessMatrix; ///< testing functions used in assembly API getJS getKS
     unsigned char flags; ///< testing options. (all by default). To be used with precaution. Please implement the missing API in the mapping rather than not testing it.
@@ -120,7 +123,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         : deltaRange(1,1000)
         , errorMax(10)
         , errorFactorDJ(1)
-        , flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS)
+        , flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_applyHessianToTangents)
     {
         /// Parent node
         root = simpleapi::createRootNode(simulation::MainSimulation::getSimulation(), "root");
@@ -143,7 +146,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         : deltaRange(1, 1000),
           errorMax(100),
           errorFactorDJ(1),
-          flags(TEST_ASSEMBLY_API|TEST_GEOMETRIC_STIFFNESS)
+          flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_applyHessianToTangents)
     {
         assert(simulation::MainSimulation::getSimulation());
 
@@ -206,6 +209,11 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         bool succeed = testMappingPositionVelocity(
             parentInit, childInit, parentNew, expectedChildNew, errorThreshold,
             mparams);
+
+        if( isTestExecuted(TEST_applyHessianToTangents) )
+        {
+            succeed &= testApplyHessianToTangents(mparams);
+        }
 
         const std::size_t sizeIn = inDofs->getSize();
         const std::size_t sizeOut = outDofs->getSize();
@@ -379,6 +387,7 @@ protected:
         msg_warning_when(!isTestExecuted(TEST_applyJT_matrix) , "MappingTest") << "applyJT on matrices is not tested";
         msg_warning_when(!isTestExecuted(TEST_applyDJT)       , "MappingTest") << "applyDJT is not tested";
         msg_warning_when(!isTestExecuted(TEST_buildGeometricStiffnessMatrix) , "MappingTest") << "buildGeometricStiffnessMatrix is not tested";
+        msg_warning_when(!isTestExecuted(TEST_applyHessianToTangents)        , "MappingTest") << "applyHessianToTangents is not tested";
     }
 
     bool testMappingPositionVelocity(const VecCoord_t<In>& parentInit,
@@ -475,6 +484,133 @@ protected:
             return false;
         }
         return true;
+    }
+
+    /// Returns out + phi''(u, w), computed by mapping->applyHessianToTangents, where out is the given initial
+    /// child vector (applyHessianToTangents must accumulate in its output)
+    VecDeriv_t<Out> applyHessianToTangents(core::MechanicalParams mparams, const VecDeriv_t<In>& u, const VecDeriv_t<In>& w, const VecDeriv_t<Out>& out)
+    {
+        inDofs->vRealloc( &mparams, core::vec_id::write_access::dx ); // dx is not allocated by default
+        inDofs->writeVelocities().wref() = u;
+        inDofs->writeDx().wref() = w;
+        outDofs->writeForces().wref() = out;
+
+        mapping->applyHessianToTangents( &mparams, core::vec_id::write_access::force,
+                          core::vec_id::read_access::velocity, core::vec_id::read_access::dx );
+        return outDofs->readForces().ref();
+    }
+
+    /// Returns J(q + delta * perturbation) u, i.e. applyJ evaluated at a perturbed parent position
+    VecDeriv_t<Out> applyJAtPerturbedPosition(core::MechanicalParams mparams, const VecCoord_t<In>& positionIn,
+                                              const VecDeriv_t<In>& perturbation, const Real_t<In> delta,
+                                              const VecDeriv_t<In>& u)
+    {
+        {
+            helper::WriteAccessor perturbedPositionIn = inDofs->writePositions();
+            for (std::size_t i = 0; i < positionIn.size(); ++i)
+            {
+                perturbedPositionIn[i] = positionIn[i] + perturbation[i] * delta;
+            }
+        }
+        mapping->apply(&mparams, core::vec_id::write_access::position, core::vec_id::write_access::position);
+
+        VecDeriv_t<Out> velocityOut;
+        computeVelocityOutFromVelocityIn(mparams, velocityOut, u);
+        return velocityOut;
+    }
+
+    /**
+     * Test applyHessianToTangents, which accumulates out += phi''(u, w), the second derivative of the mapping
+     * function contracted with two parent vectors u and w.
+     *
+     * The reference is a central finite difference of applyJ with respect to the parent position,
+     * symmetrized in (u, w):
+     *     phi''(u, w) ~ 1/2 [ (J(q + d w) - J(q - d w)) u + (J(q + d u) - J(q - d u)) w ] / (2 d)
+     * The symmetrization is required for mappings on non-commutative parent spaces (rotations of
+     * rigid frames), where only the symmetric part is defined as phi''(u, w).
+     *
+     * Contrary to the other tests, which use very small perturbations and absolute thresholds,
+     * u and w have a magnitude O(1): phi''(u, w) is quadratic in the perturbation and would be
+     * negligible otherwise. The step is d = epsilon^(1/3) (optimal for central differences), and
+     * the error is relative to the magnitude of phi''(u, w).
+     *
+     * Also checks that applyHessianToTangents is symmetric and that it accumulates in its output.
+     */
+    [[nodiscard]] bool testApplyHessianToTangents(core::MechanicalParams mparams)
+    {
+        using Real = Real_t<In>;
+        const std::size_t sizeIn = inDofs->getSize();
+        const std::size_t sizeOut = outDofs->getSize();
+
+        const VecCoord_t<In> positionIn = inDofs->readPositions().ref();
+
+        const VecDeriv_t<In> u = generateRandomVecDeriv<In>(sizeIn, 0.1, 1.);
+        const VecDeriv_t<In> w = generateRandomVecDeriv<In>(sizeIn, 0.1, 1.);
+        const VecDeriv_t<Out> zeroOut(sizeOut, Deriv_t<Out>());
+        const VecDeriv_t<Out> initialOut = generateRandomVecDeriv<Out>(sizeOut, 0.1, 1.);
+
+        // applyHessianToTangents at the current position
+        const VecDeriv_t<Out> uw = applyHessianToTangents(mparams, u, w, zeroOut);
+        const VecDeriv_t<Out> wu = applyHessianToTangents(mparams, w, u, zeroOut);
+        const VecDeriv_t<Out> uwAccumulated = applyHessianToTangents(mparams, u, w, initialOut);
+
+        // finite differences
+        const Real delta = std::cbrt(this->epsilon());
+        const VecDeriv_t<Out> Jwp_u = applyJAtPerturbedPosition(mparams, positionIn, w,  delta, u);
+        const VecDeriv_t<Out> Jwm_u = applyJAtPerturbedPosition(mparams, positionIn, w, -delta, u);
+        const VecDeriv_t<Out> Jup_w = applyJAtPerturbedPosition(mparams, positionIn, u,  delta, w);
+        const VecDeriv_t<Out> Jum_w = applyJAtPerturbedPosition(mparams, positionIn, u, -delta, w);
+
+        VecDeriv_t<Out> finiteDifference(sizeOut);
+        for (std::size_t i = 0; i < sizeOut; ++i)
+        {
+            finiteDifference[i] = ((Jwp_u[i] - Jwm_u[i]) + (Jup_w[i] - Jum_w[i])) * (static_cast<Real>(0.25) / delta);
+        }
+
+        // restore the parent position, and the mapping state depending on it
+        inDofs->writePositions().wref() = positionIn;
+        mapping->apply(&mparams, core::vec_id::write_access::position, core::vec_id::write_access::position);
+
+        // relative tolerances
+        const Real magnitude = std::max(static_cast<Real>(1), this->vectorMaxDiff(finiteDifference, zeroOut));
+        const Real finiteDifferenceThreshold = errorMax * errorFactorDJ * delta * delta * magnitude;
+        const Real roundOffThreshold = errorMax * this->epsilon() * magnitude;
+
+        bool succeed = true;
+
+        if (const Real diff = this->vectorMaxDiff(uw, finiteDifference); diff > finiteDifferenceThreshold)
+        {
+            ADD_FAILURE() << "applyHessianToTangents is not consistent with the finite difference of applyJ, difference should be less than "
+                << finiteDifferenceThreshold << " (" << diff << ")" << std::endl
+                << "applyHessianToTangents(u, w)      = " << uw << std::endl
+                << "finite differences = " << finiteDifference << std::endl;
+            succeed = false;
+        }
+
+        if (const Real diff = this->vectorMaxDiff(uw, wu); diff > roundOffThreshold)
+        {
+            ADD_FAILURE() << "applyHessianToTangents is not symmetric, difference should be less than "
+                << roundOffThreshold << " (" << diff << ")" << std::endl
+                << "applyHessianToTangents(u, w) = " << uw << std::endl
+                << "applyHessianToTangents(w, u) = " << wu << std::endl;
+            succeed = false;
+        }
+
+        VecDeriv_t<Out> expectedAccumulated(sizeOut);
+        for (std::size_t i = 0; i < sizeOut; ++i)
+        {
+            expectedAccumulated[i] = initialOut[i] + uw[i];
+        }
+        if (const Real diff = this->vectorMaxDiff(uwAccumulated, expectedAccumulated); diff > roundOffThreshold)
+        {
+            ADD_FAILURE() << "applyHessianToTangents does not accumulate in its output, difference should be less than "
+                << roundOffThreshold << " (" << diff << ")" << std::endl
+                << "out + applyHessianToTangents(u, w)      = " << uwAccumulated << std::endl
+                << "expected out + phi''(u,w) = " << expectedAccumulated << std::endl;
+            succeed = false;
+        }
+
+        return succeed;
     }
 
     VecCoord_t<In> computePerturbedPositions(const std::size_t sizeIn, const VecDeriv_t<In> velocityIn)
