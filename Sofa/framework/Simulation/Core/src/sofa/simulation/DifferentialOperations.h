@@ -75,6 +75,45 @@ public:
         core::MultiVecDerivId tangentVectorId);
 
     /**
+     * @brief Push forward second-order tangent vectors top-down, including the curvature term
+     *        of the mappings.
+     *
+     * Given a curve @f$ q(t) @f$ in the parent space, with first derivative @f$ \dot{q} @f$ (a
+     * tangent vector) and second derivative @f$ \ddot{q} @f$, the second derivative of the mapped
+     * curve @f$ \phi(q(t)) @f$ is:
+     * @f[
+     *     \frac{d^2}{dt^2} \phi(q) = \mathbf{J} \ddot{q} + \dot{\mathbf{J}} \dot{q}
+     *                            = \mathbf{J} \ddot{q} + \phi''(\dot{q}, \dot{q})
+     * @f]
+     * Traverses the mapping graph from top to bottom and computes this quantity for each mapping,
+     * using `applyJ()` followed by `applyHessianToTangents()`. The second term is null for linear
+     * mappings. Since the traversal is top-down, the composition through a chain of mappings is
+     * correct (@f$ \ddot{y}_2 = \mathbf{J}_2 \ddot{y}_1 + \phi_2''(\dot{y}_1, \dot{y}_1) @f$).
+     *
+     * In mechanics, the first and second derivatives are the velocity and the acceleration: the
+     * second term is then responsible for the Coriolis and centrifugal effects of masses located
+     * under nonlinear mappings.
+     *
+     * This applies to the second derivative of a quantity, not to a variation of it: an increment
+     * of a second-order tangent vector (e.g. a Newton correction) is pushed forward with
+     * pushforwardTangent() (to first order).
+     *
+     * @pre The first-order tangent vector @p tangentVectorId must already be up to date on all
+     *      states, including mapped states (e.g. pushed forward with pushforwardTangent()),
+     *      because each mapping reads the tangent vector of its own parents.
+     *
+     * @param mappingGraph The mapping graph containing the topology and mappings to traverse.
+     * @param mparams Mechanical parameters associated with the current operation.
+     * @param secondOrderTangentVectorId Identifier of the multi-vector of second derivatives to push
+     *                                   forward (e.g. accelerations).
+     * @param tangentVectorId Identifier of the multi-vector of first derivatives (e.g. velocities).
+     */
+    static void pushforwardSecondOrderTangent(
+        const MappingGraph& mappingGraph, const core::MechanicalParams& mparams,
+        core::MultiVecDerivId secondOrderTangentVectorId,
+        core::ConstMultiVecDerivId tangentVectorId);
+
+    /**
      * @brief Pull back cotangent vectors bottom-up via the transpose of the mapping Jacobian.
      *
      * Traverses the mapping graph from bottom to top and applies the transposed Jacobian $\mathbf{J}^T$

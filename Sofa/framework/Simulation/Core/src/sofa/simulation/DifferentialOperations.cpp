@@ -45,6 +45,19 @@ void DifferentialOperations::pushforwardTangent(
     });
 }
 
+void DifferentialOperations::pushforwardSecondOrderTangent(
+    const MappingGraph& mappingGraph, const core::MechanicalParams& mparams,
+    core::MultiVecDerivId secondOrderTangentVectorId, core::ConstMultiVecDerivId tangentVectorId)
+{
+    mappingGraph.algorithms.traverseTopDown_([&](core::BaseMapping& mapping)
+    {
+        // y''_child = J y''_parent
+        mapping.applyJ(&mparams, secondOrderTangentVectorId, secondOrderTangentVectorId);
+        // y''_child += dJ y'_parent = phi''(y'_parent, y'_parent)
+        mapping.applyHessianToTangents(&mparams, secondOrderTangentVectorId, tangentVectorId, tangentVectorId);
+    });
+}
+
 void DifferentialOperations::pullbackCotangent(
     const MappingGraph& mappingGraph, const core::MechanicalParams& mparams,
     core::MultiVecDerivId cotangentVectorId, bool ignoreMappingFlag)
