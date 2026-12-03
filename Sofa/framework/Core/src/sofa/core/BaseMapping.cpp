@@ -58,6 +58,12 @@ bool BaseMapping::setTo( BaseState*  )
 }
 
 
+void BaseMapping::applyHessianToTangents(const MechanicalParams* /*mparams*/, MultiVecDerivId /*out*/,
+                          ConstMultiVecDerivId /*u*/, ConstMultiVecDerivId /*w*/)
+{
+    // Default: null second derivative, i.e. a linear mapping
+}
+
 bool BaseMapping::areForcesMapped() const
 {
     return f_mapForces.getValue();
