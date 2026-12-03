@@ -95,7 +95,7 @@ jobs:
           ref: ${{ inputs.sofa-branch-name }}
           path: sofa
 
-      - uses: ./.github/actions/git-auth
+      - uses: bakpaul/sofa/.github/actions/git-auth@26_12_try_to_solve_api_denial
         with:
           token: ${{ github.token }}
 

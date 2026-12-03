@@ -106,7 +106,7 @@ jobs:
             echo "Workspace folder for this build will be $WORKSPACE"
 
 
-      - uses: ./.github/actions/git-auth
+      - uses: bakpaul/sofa/.github/actions/git-auth@26_12_try_to_solve_api_denial
         with:
           token: ${{ github.token }}
 
