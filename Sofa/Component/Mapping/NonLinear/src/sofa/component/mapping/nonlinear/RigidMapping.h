@@ -124,6 +124,14 @@ public:
 
     void applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId parentForce, core::ConstMultiVecDerivId  childForce ) override;
 
+    using Inherit::applyHessianToTangents;
+    /// out += phi''(u, w): for each mapped point at rotated offset p from its frame origin,
+    /// out += 1/2 [ w_u x (w_w x p) + w_w x (w_u x p) ], where w_u and w_w are the angular
+    /// parts of u and w. With u = w = v, this is the centripetal acceleration w x (w x p).
+    /// The linear parts of u and w do not contribute (the mapping is linear in the frame origin).
+    /// The angular part of a Rigid output is unaffected (the child angular velocity is the parent's).
+    void applyHessianToTangents(const core::MechanicalParams* mparams, Data<OutVecDeriv>& out, const Data<InVecDeriv>& u, const Data<InVecDeriv>& w) override;
+
     const sofa::linearalgebra::BaseMatrix* getJ() override;
 
     virtual const type::vector<sofa::linearalgebra::BaseMatrix*>* getJs() override;
