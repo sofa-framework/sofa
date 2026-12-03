@@ -217,8 +217,12 @@ void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool firstIteration)
                         core::MatricesFactors::K(-getPositionUpdateDerivedFromVelocity() - d_rayleighStiffness.getValue()));
         }
 
+        // The acceleration of mapped states is J a + dJ v. The second term is responsible for
+        // Coriolis and centrifugal effects of mapped masses. It requires the velocity of all
+        // the parents, including mapped parents in a chain of mappings: it is pushed forward first.
+        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_vResult);
         m_mop->mparams.setV(m_acceleration);
-        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_acceleration);
+        simulation::common::DifferentialOperations::pushforwardSecondOrderTangent(m_mappingGraph, m_mop->mparams, m_acceleration, m_vResult);
 
         m_mop->addMBKv(m_mappingGraph, m_r0, core::MatricesFactors::M(-1.0),
                     core::MatricesFactors::B(0),
