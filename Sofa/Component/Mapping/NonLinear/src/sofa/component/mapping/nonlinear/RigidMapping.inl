@@ -343,6 +343,40 @@ void RigidMapping<TIn, TOut>::applyJ(const core::MechanicalParams * /*mparams*/,
 }
 
 template <class TIn, class TOut>
+void RigidMapping<TIn, TOut>::applyHessianToTangents(const core::MechanicalParams* /*mparams*/, Data<OutVecDeriv>& dOut, const Data<InVecDeriv>& dU, const Data<InVecDeriv>& dW)
+{
+    helper::WriteAccessor< Data<OutVecDeriv> > out = dOut;
+    helper::ReadAccessor< Data<InVecDeriv> > u = dU;
+    helper::ReadAccessor< Data<InVecDeriv> > w = dW;
+
+    const OutVecCoord& pts = this->getPoints();
+    if (out.size() < pts.size())
+    {
+        out.resize(pts.size());
+    }
+
+    for (sofa::Index i = 0; i < pts.size(); ++i)
+    {
+        const sofa::Index rigidIndex = getRigidIndex(i);
+
+        // keep only the angular parts: the mapping is linear with respect to the frame origin
+        InDeriv uAngular, wAngular;
+        getVOrientation(uAngular) = getVOrientation(u[rigidIndex]);
+        getVOrientation(wAngular) = getVOrientation(w[rigidIndex]);
+
+        const auto& p = Out::getCPos(m_rotatedPoints[i]);
+
+        // w_u x (w_w x p) and w_w x (w_u x p). In 3D, they differ by (w_u x w_w) x p because
+        // rotations do not commute. Only the symmetric part is kept: it is the one defining
+        // phi''(v, v) and its derivative with respect to v (2 phi''(v, dv)).
+        const auto uwp = velocityAtRotatedPoint(uAngular, velocityAtRotatedPoint(wAngular, p));
+        const auto wup = velocityAtRotatedPoint(wAngular, velocityAtRotatedPoint(uAngular, p));
+
+        Out::setDPos(out[i], Out::getDPos(out[i]) + (uwp + wup) * static_cast<OutReal>(0.5));
+    }
+}
+
+template <class TIn, class TOut>
 void RigidMapping<TIn, TOut>::applyJT(const core::MechanicalParams * /*mparams*/, Data<InVecDeriv>& dOut, const Data<OutVecDeriv>& dIn)
 {
     helper::WriteAccessor< Data<InVecDeriv> > out = dOut;
