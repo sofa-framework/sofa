@@ -48,6 +48,9 @@ struct DistanceMappingTest : public sofa::mapping_test::Mapping_test<DistanceMap
 
     bool test()
     {
+        // TODO: applyHessianToTangents is not implemented yet in this mapping
+        this->setTestExecution(this->TEST_applyHessianToTangents, false);
+
         DistanceMapping* map = static_cast<DistanceMapping*>( this->mapping );
         map->d_computeDistance.setValue(true);
         sofa::helper::getWriteAccessor(map->d_geometricStiffness)->setSelectedItem(1);

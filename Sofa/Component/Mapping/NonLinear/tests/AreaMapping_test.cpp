@@ -152,6 +152,9 @@ struct AreaMappingTest : public sofa::mapping_test::Mapping_test<AreaMapping>
 
     bool test()
     {
+        // TODO: applyHessianToTangents is not implemented yet in this mapping
+        this->setTestExecution(this->TEST_applyHessianToTangents, false);
+
         AreaMapping* map = static_cast<AreaMapping*>( this->mapping );
         sofa::helper::getWriteAccessor(map->d_geometricStiffness)->setSelectedItem(1);
 

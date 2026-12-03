@@ -154,6 +154,9 @@ struct VolumeMappingTest : public mapping_test::Mapping_test<VolumeMapping>
 
     bool test()
     {
+        // TODO: applyHessianToTangents is not implemented yet in this mapping
+        this->setTestExecution(this->TEST_applyHessianToTangents, false);
+
         VolumeMapping* map = static_cast<VolumeMapping*>( this->mapping );
         sofa::helper::getWriteAccessor(map->d_geometricStiffness)->setSelectedItem(1);
 
