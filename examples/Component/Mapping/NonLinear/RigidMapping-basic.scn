@@ -9,7 +9,8 @@
     <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
     <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
     <VisualStyle displayFlags="showBehaviorModels showMapping" />
-    <DefaultAnimationLoop/>
+
+    <NewtonRaphson maxNbIterationsNewton="50" maxNbIterationsLineSearch="10" lineSearchReductionRate="0.3" printLog="true"/>
 
     <Node name="parent node with independent DOFs">
         <StaticEquilibriumIntegrationScheme name="ODE solver" printLog="0" />

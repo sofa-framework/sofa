@@ -19,20 +19,21 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#include <sofa/testing/BaseTest.h>
-#include <sofa/simulation/Node.h>
 #include <sofa/component/integrationscheme/backward/StaticEquilibriumIntegrationScheme.h>
-#include <sofa/simulation/graph/DAGSimulation.h>
 #include <sofa/simpleapi/SimpleApi.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/testing/BaseTest.h>
+#include <sofa/simulation/Simulation.h>
 
-#include <vector>
 #include <algorithm>
+#include <vector>
+
+#include "sofa/simulation/NewtonRaphson.h"
 
 using namespace sofa::simulation;
 using namespace sofa::simpleapi;
 using namespace sofa::helper::logging;
 
-using sofa::simulation::graph::DAGSimulation;
 using sofa::component::integrationscheme::backward::StaticEquilibriumIntegrationScheme;
 
 static constexpr SReal poissonRatio = 0;
@@ -62,7 +63,7 @@ class StaticEquilibriumIntegrationSchemeTest : public sofa::testing::BaseTest
 public:
     void doSetUp() override {
 
-        root = getSimulation()->createNewNode("root");
+        root = MainSimulation::getSimulation()->createNewNode("root");
 
         this->loadPlugins({
             Sofa.Component.Topology.Container.Grid,
@@ -77,9 +78,9 @@ public:
             Sofa.Component.MechanicalLoad
         });
 
-        createObject(root, "DefaultAnimationLoop");
+        const auto nr =createObject(root, "NewtonRaphson", {{"maxNbIterationsNewton", "10"}});
         createObject(root, "RegularGridTopology", {{"name", "grid"}, {"min", "-7.5 -7.5 0"}, {"max", "7.5 7.5 80"}, {"n", "3 3 9"}});
-        const auto s = createObject(root, "StaticEquilibriumIntegrationScheme", {{"maxNbIterationsNewton", "10"}});
+        createObject(root, "StaticEquilibriumIntegrationScheme");
         createObject(root, "SparseLDLSolver", {{"template", "CompressedRowSparseMatrixd"}});
         createObject(root, "MechanicalObject", {{"name", "mo"}, {"src", "@grid"}});
         createObject(root, "TetrahedronSetTopologyContainer", {{"name", "mechanical_topology"}});
@@ -101,7 +102,7 @@ public:
         createObject(root, "BoxROI", {{"name", "base_roi"}, {"box", "-7.5 -7.5 79.9 7.5 7.5 80.1"}, {"triangles", "@mechanical_topology.triangles"}});
         createObject(root, "SurfacePressureForceField", {{"pressure", "100"}, {"mainDirection", "0 -1 0"}, {"triangleIndices", "@base_roi.trianglesInROI"}});
 
-        staticSolver = dynamic_cast<StaticEquilibriumIntegrationScheme *> (s.get());
+        newtonRaphson = dynamic_cast<NewtonRaphson *> (nr.get());
     }
 
     void doTearDown() override {
@@ -112,12 +113,13 @@ public:
     auto execute() -> SReal {
         sofa::simulation::node::initRoot(root.get());
         sofa::simulation::node::animate(root.get(), 1_sreal);
-        return std::sqrt(staticSolver->d_currentResidual.getValue());
+
+        return std::sqrt(newtonRaphson->d_currentResidual.getValue());
     }
 
 
     NodeSPtr root;
-    StaticEquilibriumIntegrationScheme::SPtr staticSolver;
+    NewtonRaphson::SPtr newtonRaphson;
 };
 
 TEST_F(StaticEquilibriumIntegrationSchemeTest, Residuals) {
@@ -125,8 +127,8 @@ TEST_F(StaticEquilibriumIntegrationSchemeTest, Residuals) {
     // threshold disabled so the solve always runs the maximum number of iterations.
     const SReal expected_force_residual_norm = 1.2283305451908398e-05;
 
-    staticSolver->d_maxNbIterationsNewton.setValue(10);
-    staticSolver->d_residualThreshold.setValue(0.0_sreal);
+    newtonRaphson->d_maxNbIterationsNewton.setValue(10);
+    newtonRaphson->d_residualThreshold.setValue(0.0_sreal);
 
     const SReal actual_force_residual_norm = this->execute();
 

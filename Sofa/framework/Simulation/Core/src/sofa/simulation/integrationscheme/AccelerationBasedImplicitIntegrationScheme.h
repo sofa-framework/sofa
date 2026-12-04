@@ -57,14 +57,15 @@ public:
      **/
 
 
-    virtual void computeLHS(bool firstIteration = false) override;
-    virtual void computeRHS(bool firstIteration = false) override;
-    virtual SReal evaluateResidual() override;
+    virtual void computeLHS() override;
+    virtual void computeRHS(bool recomputeResidual) override;
+    virtual SReal evaluateResidual(bool recomputeResidual) override;
     virtual void solveLinearEquation() override;
-    virtual void updateStatesFromLinearSolution(SReal alpha, bool firstIteration = false) override;
+    virtual void updateStatesFromLinearSolution(SReal alpha) override;
 
     virtual SReal getVelocityIntegrationFactor() const override final;
     virtual SReal getPositionIntegrationFactor() const override final;
+    virtual void  doFinalizeIntegrationStep(bool advanceTime) override final;
 
 protected:
     virtual void doSetupIntegrationStep(const core::ExecParams* params, SReal dt, sofa::core::MultiVecCoordId xResult, sofa::core::MultiVecDerivId vResult) override;
@@ -125,6 +126,32 @@ protected:
      * For more information see the documentation : https://sofa-framework.github.io/doc/simulation-principles/system-resolution/integration-scheme/#the-sofa-implementation
      **/
     virtual void computeCurrentVelocityIntegrationError(sofa::simulation::common::VectorOperations & vop, const sofa::core::MultiVecDerivId& result, const sofa::core::MultiVecDerivId& velocity, const sofa::core::MultiVecDerivId& acceleration) = 0;
+
+    /**
+     * Internal method to compute the dynamic related residual vector (the Newtonian residual before
+     * the Schur complement expansion)
+     */
+    void computeG0();
+
+    /**
+     * Internal method to compute the position integration residual vector
+     */
+    void computeG1();
+
+    /**
+     * Internal method to compute the velocity integration residual vector
+     */
+    void computeG2();
+
+    /**
+     * Returns the order of derivation with respect to the coord state (here we solve in acceleration, so we return 2)
+     * This methods is here to allow a generic implementation for Unknown predictors for NewtonRaphson
+     */
+    virtual unsigned getUnknownDerivativeOrder() const override
+    {
+        return 2;
+    }
+
 };
 
 } // namespace sofa::component::integrationscheme

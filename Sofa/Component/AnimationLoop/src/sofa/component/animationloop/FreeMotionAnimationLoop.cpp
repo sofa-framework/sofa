@@ -377,15 +377,6 @@ void FreeMotionAnimationLoop::computeFreeMotion(const sofa::core::ExecParams* pa
 
     mop->projectResponse(freeVel);
     mop->propagateDx(freeVel, true);
-
-    if (cparams.constOrder() == sofa::core::ConstraintOrder::POS ||
-        cparams.constOrder() == sofa::core::ConstraintOrder::POS_AND_VEL)
-    {
-        SCOPED_TIMER("freePosEqPosPlusFreeVelDt");
-        MechanicalVOpVisitor freePosEqPosPlusFreeVelDt(params, freePos, pos, freeVel, dt);
-        freePosEqPosPlusFreeVelDt.setMapped(true);
-        node->executeVisitor(&freePosEqPosPlusFreeVelDt);
-    }
 }
 
 void registerFreeMotionAnimationLoop(sofa::core::ObjectFactory* factory)
