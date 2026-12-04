@@ -162,14 +162,14 @@ public:
     {
     }
 
-    /// ApplyHessianToTangents ///
+    /// AccumulateHessianTangents ///
     /// Accumulate the second derivative of the mapping, contracted with two parent tangent vectors:
-    /// \f$ out += \phi''(u, w) \f$. See BaseMapping::applyHessianToTangents.
-    void applyHessianToTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w) override;
+    /// \f$ out += \phi''(u, w) \f$. See BaseMapping::accumulateHessianTangents.
+    void accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w) override;
 
     /// This method must be reimplemented by nonlinear mappings.
     /// The default implementation does nothing, which is exact for linear mappings.
-    virtual void applyHessianToTangents(const MechanicalParams* /* mparams */, OutDataVecDeriv& /* out */, const InDataVecDeriv& /* u */, const InDataVecDeriv& /* w */)
+    virtual void doAccumulateHessianTangents(const MechanicalParams* /* mparams */, OutDataVecDeriv& /* out */, const InDataVecDeriv& /* u */, const InDataVecDeriv& /* w */)
     {
     }
 

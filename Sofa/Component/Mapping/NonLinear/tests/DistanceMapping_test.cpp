@@ -48,8 +48,8 @@ struct DistanceMappingTest : public sofa::mapping_test::Mapping_test<DistanceMap
 
     bool test()
     {
-        // TODO: applyHessianToTangents is not implemented yet in this mapping
-        this->setTestExecution(this->TEST_applyHessianToTangents, false);
+        // TODO: accumulateHessianTangents is not implemented yet in this mapping
+        this->setTestExecution(this->TEST_accumulateHessianTangents, false);
 
         DistanceMapping* map = static_cast<DistanceMapping*>( this->mapping );
         map->d_computeDistance.setValue(true);

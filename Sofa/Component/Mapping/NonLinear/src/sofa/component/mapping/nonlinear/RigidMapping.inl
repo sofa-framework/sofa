@@ -343,7 +343,7 @@ void RigidMapping<TIn, TOut>::applyJ(const core::MechanicalParams * /*mparams*/,
 }
 
 template <class TIn, class TOut>
-void RigidMapping<TIn, TOut>::applyHessianToTangents(const core::MechanicalParams* /*mparams*/, Data<OutVecDeriv>& dOut, const Data<InVecDeriv>& dU, const Data<InVecDeriv>& dW)
+void RigidMapping<TIn, TOut>::doAccumulateHessianTangents(const core::MechanicalParams* /*mparams*/, Data<OutVecDeriv>& dOut, const Data<InVecDeriv>& dU, const Data<InVecDeriv>& dW)
 {
     helper::WriteAccessor< Data<OutVecDeriv> > out = dOut;
     helper::ReadAccessor< Data<InVecDeriv> > u = dU;

@@ -54,7 +54,7 @@ void DifferentialOperations::pushforwardSecondOrderTangent(
         // y''_child = J y''_parent
         mapping.applyJ(&mparams, secondOrderTangentVectorId, secondOrderTangentVectorId);
         // y''_child += dJ y'_parent = phi''(y'_parent, y'_parent)
-        mapping.applyHessianToTangents(&mparams, secondOrderTangentVectorId, tangentVectorId, tangentVectorId);
+        mapping.accumulateHessianTangents(&mparams, secondOrderTangentVectorId, tangentVectorId, tangentVectorId);
     });
 }
 

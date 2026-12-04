@@ -58,8 +58,8 @@ namespace sofa::mapping_test
   - to validate mapping->getJs, we use it to get the Jacobian, then we check that J.vIn = vOut
   - to validate mapping->applyJT, we apply it after setting the child force fc=vOut, then we check that parent force fp = J^T.fc
   - to validate mapping->applyDJT, we set the child force, and we compare the parent force before and after a small displacement
-  - to validate mapping->applyHessianToTangents, we compare phi''(u, w) with a central finite difference of applyJ with respect to the parent position,
-    using parent vectors u and w of magnitude O(1) and a relative tolerance (see testApplyHessianToTangents)
+  - to validate mapping->accumulateHessianTangents, we compare phi''(u, w) with a central finite difference of applyJ with respect to the parent position,
+    using parent vectors u and w of magnitude O(1) and a relative tolerance (see testAccumulateHessianTangents)
 
   The magnitude of the small random changes applied in finite differences is between deltaRange.first*epsilon and deltaRange.second*epsilon,
   and a failure is issued if the error is greater than errorMax*epsilon,
@@ -94,7 +94,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
     static constexpr unsigned char TEST_applyJT_matrix = 4; ///< testing applyJT on matrices
     static constexpr unsigned char TEST_applyDJT = 8; ///< testing applyDJT
     static constexpr unsigned char TEST_buildGeometricStiffnessMatrix = 16; ///< testing buildGeometricStiffnessMatrix
-    static constexpr unsigned char TEST_applyHessianToTangents = 32; ///< testing applyHessianToTangents (second derivative of the mapping contracted with two parent vectors)
+    static constexpr unsigned char TEST_accumulateHessianTangents = 32; ///< testing accumulateHessianTangents (second derivative of the mapping contracted with two parent vectors)
     static constexpr unsigned char TEST_ASSEMBLY_API = TEST_getJs | TEST_getK; ///< testing functions used in assembly API getJS getKS
     static constexpr unsigned char TEST_GEOMETRIC_STIFFNESS = TEST_applyDJT | TEST_getK | TEST_buildGeometricStiffnessMatrix; ///< testing functions used in assembly API getJS getKS
     unsigned char flags; ///< testing options. (all by default). To be used with precaution. Please implement the missing API in the mapping rather than not testing it.
@@ -123,7 +123,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         : deltaRange(1,1000)
         , errorMax(10)
         , errorFactorDJ(1)
-        , flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_applyHessianToTangents)
+        , flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_accumulateHessianTangents)
     {
         /// Parent node
         root = simpleapi::createRootNode(simulation::MainSimulation::getSimulation(), "root");
@@ -146,7 +146,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         : deltaRange(1, 1000),
           errorMax(100),
           errorFactorDJ(1),
-          flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_applyHessianToTangents)
+          flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_accumulateHessianTangents)
     {
         assert(simulation::MainSimulation::getSimulation());
 
@@ -210,9 +210,9 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
             parentInit, childInit, parentNew, expectedChildNew, errorThreshold,
             mparams);
 
-        if( isTestExecuted(TEST_applyHessianToTangents) )
+        if( isTestExecuted(TEST_accumulateHessianTangents) )
         {
-            succeed &= testApplyHessianToTangents(mparams);
+            succeed &= testAccumulateHessianTangents(mparams);
         }
 
         const std::size_t sizeIn = inDofs->getSize();
@@ -387,7 +387,7 @@ protected:
         msg_warning_when(!isTestExecuted(TEST_applyJT_matrix) , "MappingTest") << "applyJT on matrices is not tested";
         msg_warning_when(!isTestExecuted(TEST_applyDJT)       , "MappingTest") << "applyDJT is not tested";
         msg_warning_when(!isTestExecuted(TEST_buildGeometricStiffnessMatrix) , "MappingTest") << "buildGeometricStiffnessMatrix is not tested";
-        msg_warning_when(!isTestExecuted(TEST_applyHessianToTangents)        , "MappingTest") << "applyHessianToTangents is not tested";
+        msg_warning_when(!isTestExecuted(TEST_accumulateHessianTangents)        , "MappingTest") << "accumulateHessianTangents is not tested";
     }
 
     bool testMappingPositionVelocity(const VecCoord_t<In>& parentInit,
@@ -486,16 +486,16 @@ protected:
         return true;
     }
 
-    /// Returns out + phi''(u, w), computed by mapping->applyHessianToTangents, where out is the given initial
-    /// child vector (applyHessianToTangents must accumulate in its output)
-    VecDeriv_t<Out> applyHessianToTangents(core::MechanicalParams mparams, const VecDeriv_t<In>& u, const VecDeriv_t<In>& w, const VecDeriv_t<Out>& out)
+    /// Returns out + phi''(u, w), computed by mapping->accumulateHessianTangents, where out is the given initial
+    /// child vector (accumulateHessianTangents must accumulate in its output)
+    VecDeriv_t<Out> accumulateHessianTangents(core::MechanicalParams mparams, const VecDeriv_t<In>& u, const VecDeriv_t<In>& w, const VecDeriv_t<Out>& out)
     {
         inDofs->vRealloc( &mparams, core::vec_id::write_access::dx ); // dx is not allocated by default
         inDofs->writeVelocities().wref() = u;
         inDofs->writeDx().wref() = w;
         outDofs->writeForces().wref() = out;
 
-        mapping->applyHessianToTangents( &mparams, core::vec_id::write_access::force,
+        mapping->accumulateHessianTangents( &mparams, core::vec_id::write_access::force,
                           core::vec_id::read_access::velocity, core::vec_id::read_access::dx );
         return outDofs->readForces().ref();
     }
@@ -520,7 +520,7 @@ protected:
     }
 
     /**
-     * Test applyHessianToTangents, which accumulates out += phi''(u, w), the second derivative of the mapping
+     * Test accumulateHessianTangents, which accumulates out += phi''(u, w), the second derivative of the mapping
      * function contracted with two parent vectors u and w.
      *
      * The reference is a central finite difference of applyJ with respect to the parent position,
@@ -534,9 +534,9 @@ protected:
      * negligible otherwise. The step is d = epsilon^(1/3) (optimal for central differences), and
      * the error is relative to the magnitude of phi''(u, w).
      *
-     * Also checks that applyHessianToTangents is symmetric and that it accumulates in its output.
+     * Also checks that accumulateHessianTangents is symmetric and that it accumulates in its output.
      */
-    [[nodiscard]] bool testApplyHessianToTangents(core::MechanicalParams mparams)
+    [[nodiscard]] bool testAccumulateHessianTangents(core::MechanicalParams mparams)
     {
         using Real = Real_t<In>;
         const std::size_t sizeIn = inDofs->getSize();
@@ -549,10 +549,10 @@ protected:
         const VecDeriv_t<Out> zeroOut(sizeOut, Deriv_t<Out>());
         const VecDeriv_t<Out> initialOut = generateRandomVecDeriv<Out>(sizeOut, 0.1, 1.);
 
-        // applyHessianToTangents at the current position
-        const VecDeriv_t<Out> uw = applyHessianToTangents(mparams, u, w, zeroOut);
-        const VecDeriv_t<Out> wu = applyHessianToTangents(mparams, w, u, zeroOut);
-        const VecDeriv_t<Out> uwAccumulated = applyHessianToTangents(mparams, u, w, initialOut);
+        // accumulateHessianTangents at the current position
+        const VecDeriv_t<Out> uw = accumulateHessianTangents(mparams, u, w, zeroOut);
+        const VecDeriv_t<Out> wu = accumulateHessianTangents(mparams, w, u, zeroOut);
+        const VecDeriv_t<Out> uwAccumulated = accumulateHessianTangents(mparams, u, w, initialOut);
 
         // finite differences
         const Real delta = std::cbrt(this->epsilon());
@@ -580,19 +580,19 @@ protected:
 
         if (const Real diff = this->vectorMaxDiff(uw, finiteDifference); diff > finiteDifferenceThreshold)
         {
-            ADD_FAILURE() << "applyHessianToTangents is not consistent with the finite difference of applyJ, difference should be less than "
+            ADD_FAILURE() << "accumulateHessianTangents is not consistent with the finite difference of applyJ, difference should be less than "
                 << finiteDifferenceThreshold << " (" << diff << ")" << std::endl
-                << "applyHessianToTangents(u, w)      = " << uw << std::endl
+                << "accumulateHessianTangents(u, w)      = " << uw << std::endl
                 << "finite differences = " << finiteDifference << std::endl;
             succeed = false;
         }
 
         if (const Real diff = this->vectorMaxDiff(uw, wu); diff > roundOffThreshold)
         {
-            ADD_FAILURE() << "applyHessianToTangents is not symmetric, difference should be less than "
+            ADD_FAILURE() << "accumulateHessianTangents is not symmetric, difference should be less than "
                 << roundOffThreshold << " (" << diff << ")" << std::endl
-                << "applyHessianToTangents(u, w) = " << uw << std::endl
-                << "applyHessianToTangents(w, u) = " << wu << std::endl;
+                << "accumulateHessianTangents(u, w) = " << uw << std::endl
+                << "accumulateHessianTangents(w, u) = " << wu << std::endl;
             succeed = false;
         }
 
@@ -603,9 +603,9 @@ protected:
         }
         if (const Real diff = this->vectorMaxDiff(uwAccumulated, expectedAccumulated); diff > roundOffThreshold)
         {
-            ADD_FAILURE() << "applyHessianToTangents does not accumulate in its output, difference should be less than "
+            ADD_FAILURE() << "accumulateHessianTangents does not accumulate in its output, difference should be less than "
                 << roundOffThreshold << " (" << diff << ")" << std::endl
-                << "out + applyHessianToTangents(u, w)      = " << uwAccumulated << std::endl
+                << "out + accumulateHessianTangents(u, w)      = " << uwAccumulated << std::endl
                 << "expected out + phi''(u,w) = " << expectedAccumulated << std::endl;
             succeed = false;
         }

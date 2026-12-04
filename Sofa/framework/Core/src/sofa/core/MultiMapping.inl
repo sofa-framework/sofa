@@ -166,7 +166,7 @@ void MultiMapping<In,Out>::applyJT(const MechanicalParams* mparams, MultiVecDeri
 }// MultiMapping::applyJT
 
 template <class In, class Out>
-void MultiMapping<In,Out>::applyHessianToTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w)
+void MultiMapping<In,Out>::accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w)
 {
     type::vector<OutDataVecDeriv*> vecOut;
     getVecOutDeriv(out, vecOut);
@@ -174,8 +174,8 @@ void MultiMapping<In,Out>::applyHessianToTangents(const MechanicalParams* mparam
     getConstVecInDeriv(u, vecInU);
     type::vector<const InDataVecDeriv*> vecInW;
     getConstVecInDeriv(w, vecInW);
-    this->applyHessianToTangents(mparams, vecOut, vecInU, vecInW);
-}// MultiMapping::applyHessianToTangents
+    this->doAccumulateHessianTangents(mparams, vecOut, vecInU, vecInW);
+}// MultiMapping::accumulateHessianTangents
 
 template <class In, class Out>
 void MultiMapping<In,Out>::disable()

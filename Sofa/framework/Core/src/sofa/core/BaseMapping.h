@@ -116,7 +116,7 @@ public:
      * @param u First parent tangent vector
      * @param w Second parent tangent vector
      */
-    virtual void applyHessianToTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w);
+    virtual void accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w);
 
     virtual bool areForcesMapped() const;
     virtual bool areConstraintsMapped() const;
