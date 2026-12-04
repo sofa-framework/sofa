@@ -76,6 +76,7 @@ BeamLinearMapping_mt< TIn, TOut>::applyJTask::applyJTask( sofa::simulation::CpuT
     : CpuTask( status )
     , _mapping(0)
     , _in(0)
+    , _x(0)
     , _out(0)
     , _firstPoint(0)
     , _lastPoint(0)
@@ -103,8 +104,11 @@ sofa::simulation::Task::MemoryAlloc BeamLinearMapping_mt< TIn, TOut>::applyJTask
 
         const typename In::Deriv _in0 = (*_in)[in0];
         const typename In::Deriv _in1 = (*_in)[in0+1];
-        Coord& rotatedPoint0 = _mapping->rotatedPoints0[i];
-        Coord& rotatedPoint1 = _mapping->rotatedPoints1[i];
+
+        // the Jacobian is evaluated at the configuration given by the input positions
+        sofa::type::Vec<N, typename In::Real> inpos1 = inpos; inpos1[0] -= 1;
+        const Coord rotatedPoint0 = (*_x)[in0].getOrientation().rotate(inpos) * _mapping->beamLength[in0];
+        const Coord rotatedPoint1 = (*_x)[in0+1].getOrientation().rotate(inpos1) * _mapping->beamLength[in0];
 
         Deriv omega0 = getVOrientation( _in0 );
         Deriv out0 = getVCenter( _in0 ) - cross( rotatedPoint0, omega0);

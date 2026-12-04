@@ -66,20 +66,37 @@ void RigidMapping<gpu::cuda::CudaRigid3fTypes, gpu::cuda::CudaVec3fTypes>::apply
 }
 
 template <>
-void RigidMapping<gpu::cuda::CudaRigid3fTypes, gpu::cuda::CudaVec3fTypes>::applyJ( const core::MechanicalParams* /*mparams*/, OutDataVecDeriv& dOut, const InDataVecDeriv& dIn )
+void RigidMapping<gpu::cuda::CudaRigid3fTypes, gpu::cuda::CudaVec3fTypes>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams, DataVecDeriv_t<Out>& tangentOut, const DataVecDeriv_t<In>& tangentIn, const DataVecCoord_t<In>& positionIn)
 {
-    OutVecDeriv& out = *dOut.beginEdit();
-    const InVecDeriv& in = dIn.getValue();
+    SOFA_UNUSED(mparams);
+
+    OutVecDeriv& out = *tangentOut.beginEdit();
+    const InVecDeriv& in = tangentIn.getValue();
+    const InVecCoord& x = positionIn.getValue();
 
     const auto& points = this->d_points.getValue();
+
+    // the Jacobian is evaluated at the configuration given by positionIn
+    Vec3f translation;
+    Mat rotation;
+    translation = x[d_index.getValue()].getCenter();
+    x[d_index.getValue()].writeRotationMatrix(rotation);
+
+    OutVecCoord mappedPoints;
+    OutVecCoord rotatedPoints;
+    mappedPoints.recreate(points.size());
+    rotatedPoints.recreate(points.size());
+    RigidMappingCuda3f_apply(points.size(), rotation, translation, mappedPoints.deviceWrite(), rotatedPoints.deviceWrite(), points.deviceRead());
+
     gpu::cuda::CudaVec3fTypes::Deriv v, omega;
     out.recreate(points.size());
     v = getVCenter(in[d_index.getValue()]);
     omega = getVOrientation(in[d_index.getValue()]);
 
-    RigidMappingCuda3f_applyJ(points.size(), v, omega, out.deviceWrite(), m_rotatedPoints.deviceRead());
+    RigidMappingCuda3f_applyJ(points.size(), v, omega, out.deviceWrite(), rotatedPoints.deviceRead());
 
-    dOut.endEdit();
+    tangentOut.endEdit();
 }
 
 template <>
@@ -128,20 +145,37 @@ void RigidMapping<defaulttype::Rigid3Types, gpu::cuda::CudaVec3Types>::apply( co
 }
 
 template <>
-void RigidMapping<defaulttype::Rigid3Types, gpu::cuda::CudaVec3Types>::applyJ( const core::MechanicalParams* /*mparams*/, OutDataVecDeriv& dOut, const InDataVecDeriv& dIn )
+void RigidMapping<defaulttype::Rigid3Types, gpu::cuda::CudaVec3Types>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams, DataVecDeriv_t<Out>& tangentOut, const DataVecDeriv_t<In>& tangentIn, const DataVecCoord_t<In>& positionIn)
 {
-    OutVecDeriv& out = *dOut.beginEdit();
-    const InVecDeriv& in = dIn.getValue();
+    SOFA_UNUSED(mparams);
+
+    OutVecDeriv& out = *tangentOut.beginEdit();
+    const InVecDeriv& in = tangentIn.getValue();
+    const InVecCoord& x = positionIn.getValue();
 
     const auto& points = this->d_points.getValue();
+
+    // the Jacobian is evaluated at the configuration given by positionIn
+    type::Vec3 translation;
+    sofa::type::Mat<3,3, defaulttype::Rigid3Types::Real> rotation;
+    translation = x[d_index.getValue()].getCenter();
+    x[d_index.getValue()].writeRotationMatrix(rotation);
+
+    OutVecCoord mappedPoints;
+    OutVecCoord rotatedPoints;
+    mappedPoints.recreate(points.size());
+    rotatedPoints.recreate(points.size());
+    RigidMappingCuda3f_apply(points.size(), rotation, translation, mappedPoints.deviceWrite(), rotatedPoints.deviceWrite(), points.deviceRead());
+
     gpu::cuda::CudaVec3fTypes::Deriv v, omega;
     out.recreate(points.size());
     v = getVCenter(in[d_index.getValue()]);
     omega = getVOrientation(in[d_index.getValue()]);
 
-    RigidMappingCuda3f_applyJ(points.size(), v, omega, out.deviceWrite(), m_rotatedPoints.deviceRead());
+    RigidMappingCuda3f_applyJ(points.size(), v, omega, out.deviceWrite(), rotatedPoints.deviceRead());
 
-    dOut.endEdit();
+    tangentOut.endEdit();
 }
 
 template <>

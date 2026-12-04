@@ -38,7 +38,8 @@ MechanicalPropagateOnlyPositionAndVelocityVisitor::MechanicalPropagateOnlyPositi
 Visitor::Result MechanicalPropagateOnlyPositionAndVelocityVisitor::fwdMechanicalMapping(simulation::Node* /*node*/, core::BaseMapping* map)
 {
     map->apply(mparams, x, x);
-    map->applyJ(mparams, v, v);
+    // the Jacobian is evaluated at the positions which have just been propagated
+    map->applyJacobianVectorProduct(mparams, v, v, x);
 
     return RESULT_CONTINUE;
 }

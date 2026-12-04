@@ -41,7 +41,7 @@ void DifferentialOperations::pushforwardTangent(
 {
     mappingGraph.algorithms.traverseTopDown_([&](core::BaseMapping& mapping)
     {
-        mapping.applyJ(&mparams, tangentVectorId, tangentVectorId);
+        mapping.applyJacobianVectorProduct(&mparams, tangentVectorId, tangentVectorId, mparams.x());
     });
 }
 
