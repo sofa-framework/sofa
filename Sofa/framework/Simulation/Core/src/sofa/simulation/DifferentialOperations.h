@@ -86,7 +86,7 @@ public:
      *                            = \mathbf{J} \ddot{q} + \phi''(\dot{q}, \dot{q})
      * @f]
      * Traverses the mapping graph from top to bottom and computes this quantity for each mapping,
-     * using `applyJ()` followed by `applyHessianToTangents()`. The second term is null for linear
+     * using `applyJ()` followed by `accumulateHessianTangents()`. The second term is null for linear
      * mappings. Since the traversal is top-down, the composition through a chain of mappings is
      * correct (@f$ \ddot{y}_2 = \mathbf{J}_2 \ddot{y}_1 + \phi_2''(\dot{y}_1, \dot{y}_1) @f$).
      *
