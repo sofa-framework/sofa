@@ -208,7 +208,7 @@ struct Multi2Mapping_test : public BaseSimulationTest, NumericTest<typename _Mul
         /// Apply the mapping
         // --- Use of the method apply
         this->mapping->apply(&mparams, core::vec_id::write_access::position, core::vec_id::write_access::position);
-        this->mapping->applyJ(&mparams, core::vec_id::write_access::velocity, core::vec_id::write_access::velocity );
+        this->mapping->applyJacobianVectorProduct(&mparams, core::vec_id::write_access::velocity, core::vec_id::write_access::velocity, core::vec_id::read_access::position );
         // ================ test apply : check if the child positions are the expected ones
         bool succeed = true;
         ReadOutVecCoord xout = this->outDofs->readPositions();
@@ -291,7 +291,7 @@ struct Multi2Mapping_test : public BaseSimulationTest, NumericTest<typename _Mul
             WriteIn2VecDeriv vIn2 = this->in2Dofs[p]->writeVelocities();
             sofa::testing::copyToData(vIn2, vIn2p[p]);
         }
-        this->mapping->applyJ(&mparams, core::vec_id::write_access::velocity, core::vec_id::write_access::velocity );
+        this->mapping->applyJacobianVectorProduct(&mparams, core::vec_id::write_access::velocity, core::vec_id::write_access::velocity, core::vec_id::read_access::position );
         ReadOutVecDeriv vout = this->outDofs->readVelocities();
         sofa::testing::copyFromData(vc, vout);
 
