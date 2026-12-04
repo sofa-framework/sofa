@@ -212,6 +212,127 @@ TYPED_TEST( TransformEngine_test , translationRotationScale )
     this->testOutput(OUTPUT_ROTATION_SCALE_POS + TRANSLATION, OUTPUT_ROTATION_QUAT);
 }
 
+/**
+ * Rigid3 specific tests of the rotation frame. The inputs of the generic tests above all have an identity
+ * orientation, which cannot tell the world frame from the local one: these tests start from a rigid whose
+ * orientation is not the identity.
+ */
+class TransformEngine_Rigid3_test : public TransformEngine_test<defaulttype::Rigid3Types>
+{
+public:
+    static constexpr SReal s = 0.70710678118654752440;
+
+    /// Rotation of 90 degrees around Y, expressed as euler angles in degrees and as a quaternion
+    sofa::type::Vec3 rotY90 { 0, 90, 0 };
+    sofa::type::Quat<SReal> quatY90 { 0, s, 0, s };
+
+    /// Input rigid: not at the origin, rotated by 90 degrees around Z
+    sofa::type::Vec3 inputPos { 1, 0, 0 };
+    sofa::type::Quat<SReal> inputQuat { 0, 0, s, s };
+
+    void setInput(const sofa::type::Vec3& pos, const sofa::type::Quat<SReal>& quat)
+    {
+        VecCoord in;
+        in.push_back(Coord(pos, quat));
+        this->f_inputX.setValue(in);
+    }
+
+    Coord getOutput()
+    {
+        return this->f_outputX.getValue()[0];
+    }
+
+    /// Compare two rotations by their action on the axes: q and -q are the same rotation
+    static void expectSameRotation(const Quat& expected, const Quat& actual)
+    {
+        for (const auto& axis : { Vec3(1, 0, 0), Vec3(0, 1, 0), Vec3(0, 0, 1) })
+        {
+            const Vec3 e = expected.rotate(axis);
+            const Vec3 a = actual.rotate(axis);
+            EXPECT_NEAR(e[0], a[0], 1e-5) << "axis " << axis << " expected " << expected << " actual " << actual;
+            EXPECT_NEAR(e[1], a[1], 1e-5) << "axis " << axis << " expected " << expected << " actual " << actual;
+            EXPECT_NEAR(e[2], a[2], 1e-5) << "axis " << axis << " expected " << expected << " actual " << actual;
+        }
+    }
+
+    static void expectSamePosition(const Vec3& expected, const Vec3& actual)
+    {
+        EXPECT_NEAR(expected[0], actual[0], 1e-5) << "expected " << expected << " actual " << actual;
+        EXPECT_NEAR(expected[1], actual[1], 1e-5) << "expected " << expected << " actual " << actual;
+        EXPECT_NEAR(expected[2], actual[2], 1e-5) << "expected " << expected << " actual " << actual;
+    }
+};
+
+// Default behavior, unchanged: the position is rotated around the world origin, the rotation is applied in the world frame
+TEST_F(TransformEngine_Rigid3_test, rotationWorldFrameByDefault)
+{
+    setInput(inputPos, inputQuat);
+    this->rotation.setValue(rotY90);
+
+    const Coord out = getOutput();
+    // (1,0,0) rotated by 90 degrees around world Y
+    expectSamePosition(Vec3(0, 0, -1), out.getCenter());
+    // Qy90 * Qz90
+    expectSameRotation(Quat(0.5, 0.5, 0.5, 0.5), out.getOrientation());
+}
+
+// Local frame: the position does not move and the rotation is composed after the orientation (orientation * q)
+TEST_F(TransformEngine_Rigid3_test, rotationLocalFrame)
+{
+    setInput(inputPos, inputQuat);
+    this->rotation.setValue(rotY90);
+    this->d_localFrame.setValue(true);
+
+    const Coord out = getOutput();
+    expectSamePosition(inputPos, out.getCenter());
+    // Qz90 * Qy90
+    expectSameRotation(Quat(-0.5, 0.5, 0.5, 0.5), out.getOrientation());
+
+    // The rigid turned around its own Y axis: that axis is unchanged in the world frame
+    const Vec3 localY = inputQuat.rotate(Vec3(0, 1, 0));
+    expectSamePosition(localY, out.getOrientation().rotate(Vec3(0, 1, 0)));
+}
+
+// The local frame also applies to the quaternion Data
+TEST_F(TransformEngine_Rigid3_test, quaternionLocalFrame)
+{
+    setInput(inputPos, inputQuat);
+    this->quaternion.setValue(quatY90);
+    this->d_localFrame.setValue(true);
+
+    const Coord out = getOutput();
+    expectSamePosition(inputPos, out.getCenter());
+    expectSameRotation(Quat(-0.5, 0.5, 0.5, 0.5), out.getOrientation());
+}
+
+// The local frame only concerns the rotation: translation and scale still apply to the position
+TEST_F(TransformEngine_Rigid3_test, localFrameWithTranslationAndScale)
+{
+    setInput(inputPos, inputQuat);
+    this->rotation.setValue(rotY90);
+    this->translation.setValue(Vec3(1, 2, 3));
+    this->scale.setValue(Vec3(5, 10, 20));
+    this->d_localFrame.setValue(true);
+
+    const Coord out = getOutput();
+    expectSamePosition(Vec3(5, 0, 0) + Vec3(1, 2, 3), out.getCenter());
+    expectSameRotation(Quat(-0.5, 0.5, 0.5, 0.5), out.getOrientation());
+}
+
+// The inverse of a local rotation gives the original rigid back
+TEST_F(TransformEngine_Rigid3_test, localFrameInverse)
+{
+    // input: the rigid already rotated locally by the forward test
+    setInput(inputPos, Quat(-0.5, 0.5, 0.5, 0.5));
+    this->rotation.setValue(rotY90);
+    this->d_localFrame.setValue(true);
+    this->inverse.setValue(true);
+
+    const Coord out = getOutput();
+    expectSamePosition(inputPos, out.getCenter());
+    expectSameRotation(inputQuat, out.getOrientation());
+}
+
 }// namespace
 
 }// namespace sofa
