@@ -190,6 +190,49 @@ void AreaMapping<TIn, TOut>::apply(const core::MechanicalParams* mparams,
 }
 
 template <class TIn, class TOut>
+void AreaMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    DataVecDeriv_t<Out>& tangentOut,
+    const DataVecDeriv_t<In>& tangentIn,
+    const DataVecCoord_t<In>& positionIn)
+{
+    SOFA_UNUSED(mparams);
+
+    auto out = sofa::helper::getWriteOnlyAccessor(tangentOut);
+    const auto in = sofa::helper::getReadAccessor(tangentIn);
+    const auto x = sofa::helper::getReadAccessor(positionIn);
+
+    const auto& triangles = l_topology->getTriangles();
+    out.resize(triangles.size());
+
+    for (unsigned int triangleId = 0; triangleId < triangles.size(); ++triangleId)
+    {
+        const auto& triangle = triangles[triangleId];
+
+        const auto& n0 = TIn::getCPos(x[triangle[0]]);
+        const auto& n1 = TIn::getCPos(x[triangle[1]]);
+        const auto& n2 = TIn::getCPos(x[triangle[2]]);
+
+        const auto n01 = n1 - n0;
+        const auto n02 = n2 - n0;
+        const auto N = sofa::type::cross(n01, n02);
+        const auto norm = N.norm();
+
+        const auto k = 1 / (2 * norm);
+
+        const auto dArea_dn0 = k * sofa::type::cross(n1-n2, N);
+        const auto dArea_dn1 = k * sofa::type::cross(n02, N);
+        const auto dArea_dn2 = -k * sofa::type::cross(n01, N);
+
+        out[triangleId] = Deriv_t<Out>();
+        out[triangleId][0] =
+              sofa::type::dot(dArea_dn0, TIn::getDPos(in[triangle[0]]))
+            + sofa::type::dot(dArea_dn1, TIn::getDPos(in[triangle[1]]))
+            + sofa::type::dot(dArea_dn2, TIn::getDPos(in[triangle[2]]));
+    }
+}
+
+template <class TIn, class TOut>
 void AreaMapping<TIn, TOut>::matrixFreeApplyDJT(
     const core::MechanicalParams* mparams, Real kFactor,
     Data<VecDeriv_t<In>>& parentForce,
