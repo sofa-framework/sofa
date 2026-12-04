@@ -188,3 +188,26 @@ SOFA_ATTRIBUTE_DISABLED("v26.12", "v27.06", "Use solveLinearSystem instead of ac
 #define SOFA_CORE_DEPRECATED_GETDATAVECFROMMULTIVECID() \
 SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "")
 #endif
+
+/// Will mark the legacy applyJ methods of the mappings as deprecated
+#define SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+
+/// Disable the deprecation warnings between SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS and
+/// SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS. It is used by the compatibility layers, which must
+/// call deprecated methods without triggering warnings in the code using the compatibility layer.
+#if defined(_MSC_VER)
+#define SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS \
+    __pragma(warning(push)) \
+    __pragma(warning(disable : 4996))
+#define SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS \
+    __pragma(warning(pop))
+#elif defined(__GNUC__) || defined(__clang__)
+#define SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS \
+    _Pragma("GCC diagnostic push") \
+    _Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"")
+#define SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS \
+    _Pragma("GCC diagnostic pop")
+#else
+#define SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+#define SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+#endif

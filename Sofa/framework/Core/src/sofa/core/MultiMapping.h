@@ -113,17 +113,43 @@ public:
     /// The size of OutPos vector is the same as the number of OutModels.
     virtual void apply(const MechanicalParams* mparams, const type::vector<OutDataVecCoord*>& dataVecOutPos, const type::vector<const InDataVecCoord*>& dataVecInPos) = 0;
 
-    /// ApplyJ ///
-    /// Apply the mapping to derived (velocity, displacement) vectors.
-    /// \f$ out = J in \f$
-    /// where \f$ J \f$ is the tangent operator (the linear approximation) of the mapping
-    void applyJ (const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel ) override;
+    /// Compute the product of the Jacobian matrix, evaluated at the input positions
+    /// positionInId, with the input tangent vector tangentInId. The result is written in the
+    /// output tangent vector tangentOutId.
+    /// This method retrieves the vectors and calls doApplyJacobianVectorProduct.
+    void applyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        MultiVecDerivId tangentOutId,
+        ConstMultiVecDerivId tangentInId,
+        ConstMultiVecCoordId positionInId) final;
 
+    /// @deprecated Use applyJacobianVectorProduct instead.
+    /// The Jacobian is evaluated at the input positions mparams->x().
+    /// This method cannot be overridden: implement doApplyJacobianVectorProduct instead.
+    // overriding a deprecated method triggers a deprecation warning on some compilers
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+    void applyJ(const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel) final;
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+
+    /// Compute \f$ tangentOut = J(positionIn) tangentIn \f$
+    /// where \f$ J \f$ is the tangent operator (the linear approximation) of the mapping,
+    /// evaluated at the input positions positionIn.
+    /// The size of the input vectors is the same as the number of fromModels.
+    /// The size of the output vector is the same as the number of toModels.
+    ///
     /// This method must be reimplemented by all mappings.
-    /// InDeriv and OutDeriv by default contains VecIds of type V_DERIV.
-    /// The size of InDeriv vector is the same as the number of fromModels.
-    /// The size of OutDeriv vector is the same as the number of OutModels.
-    virtual void applyJ(const MechanicalParams* mparams, const type::vector<OutDataVecDeriv*>& dataVecOutVel, const type::vector<const InDataVecDeriv*>& dataVecInVel) = 0;
+    /// The default implementation is a compatibility layer for the mappings still implementing the
+    /// deprecated applyJ: it calls applyJ, ignoring the input positions.
+    virtual void doApplyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        const type::vector< DataVecDeriv_t<Out>*>& dataVecTangentOut,
+        const type::vector<const DataVecDeriv_t<In>*>& dataVecTangentIn,
+        const type::vector<const DataVecCoord_t<In>*>& dataVecPositionIn);
+
+    /// @deprecated Implement doApplyJacobianVectorProduct instead.
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+    virtual void applyJ(const MechanicalParams* mparams, const type::vector<OutDataVecDeriv*>& dataVecOutVel, const type::vector<const InDataVecDeriv*>& dataVecInVel);
 
     /// ApplyJT (Force)///
     /// Apply the reverse mapping to force vectors.

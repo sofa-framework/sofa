@@ -23,6 +23,7 @@
 
 #include <sofa/core/MultiMapping.h>
 #include <sofa/core/behavior/BaseMechanicalState.h>
+#include <sofa/core/MechanicalParams.h>
 
 namespace sofa::core
 {
@@ -129,7 +130,7 @@ void MultiMapping<In,Out>::init()
     }
 
     apply(mechanicalparams::defaultInstance() , vec_id::write_access::position, vec_id::read_access::position);
-    applyJ(mechanicalparams::defaultInstance() , vec_id::write_access::velocity, vec_id::read_access::velocity);
+    applyJacobianVectorProduct(mechanicalparams::defaultInstance(), vec_id::write_access::velocity, vec_id::read_access::velocity, vec_id::read_access::position);
     if (f_applyRestPosition.getValue())
         apply(mechanicalparams::defaultInstance(), vec_id::write_access::restPosition, vec_id::read_access::restPosition);
 }
@@ -142,17 +143,63 @@ void MultiMapping<In,Out>::apply(const MechanicalParams* mparams, MultiVecCoordI
     type::vector<const InDataVecCoord*> vecInPos;
     getConstVecInCoord(inPos, vecInPos);
     this->apply(mparams, vecOutPos, vecInPos);
-}// MultiMapping::apply
+}  // MultiMapping::apply
 
-template <class In, class Out>
-void MultiMapping<In,Out>::applyJ(const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel)
+template <class TIn, class TOut>
+void MultiMapping<TIn, TOut>::applyJacobianVectorProduct(const MechanicalParams* mparams,
+                                                         MultiVecDerivId tangentOutId,
+                                                         ConstMultiVecDerivId tangentInId,
+                                                         ConstMultiVecCoordId positionInId)
 {
-    type::vector<OutDataVecDeriv*> vecOutVel;
-    getVecOutDeriv(outVel, vecOutVel);
-    type::vector<const InDataVecDeriv*> vecInVel;
-    getConstVecInDeriv(inVel, vecInVel);
-    this->applyJ(mparams, vecOutVel, vecInVel);
-}// MultiMapping::applyJ
+    type::vector<OutDataVecDeriv*> vecTangentOut;
+    getVecOutDeriv(tangentOutId, vecTangentOut);
+
+    type::vector<const InDataVecDeriv*> vecTangentIn;
+    getConstVecInDeriv(tangentInId, vecTangentIn);
+
+    type::vector<const InDataVecCoord*> vecPositionIn;
+    getConstVecInCoord(positionInId, vecPositionIn);
+
+    this->doApplyJacobianVectorProduct(mparams, vecTangentOut, vecTangentIn, vecPositionIn);
+}
+
+template <class TIn, class TOut>
+void MultiMapping<TIn, TOut>::applyJ(const MechanicalParams* mparams,
+                                     MultiVecDerivId outVel,
+                                     ConstMultiVecDerivId inVel)
+{
+    this->applyJacobianVectorProduct(
+        mparams, outVel, inVel, mparams ? mparams->x() : vec_id::read_access::position);
+}
+
+template <class TIn, class TOut>
+void MultiMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const MechanicalParams* mparams,
+    const type::vector< DataVecDeriv_t<Out>*>& dataVecTangentOut,
+    const type::vector<const DataVecDeriv_t<In>*>& dataVecTangentIn,
+    const type::vector<const DataVecCoord_t<In>*>& dataVecPositionIn)
+{
+    SOFA_UNUSED(dataVecPositionIn);
+
+    this->warnIfNonLinearMappingUsesDeprecatedApplyJ();
+
+    // Compatibility layer: a mapping which has not been updated still implements the deprecated
+    // applyJ instead of doApplyJacobianVectorProduct
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+    this->applyJ(mparams, dataVecTangentOut, dataVecTangentIn);
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+}
+
+template <class TIn, class TOut>
+void MultiMapping<TIn, TOut>::applyJ(const MechanicalParams* mparams,
+                                     const type::vector<OutDataVecDeriv*>& dataVecOutVel,
+                                     const type::vector<const InDataVecDeriv*>& dataVecInVel)
+{
+    SOFA_UNUSED(mparams);
+    SOFA_UNUSED(dataVecOutVel);
+    SOFA_UNUSED(dataVecInVel);
+    msg_error() << "doApplyJacobianVectorProduct is not implemented.";
+}
 
 template <class In, class Out>
 void MultiMapping<In,Out>::applyJT(const MechanicalParams* mparams, MultiVecDerivId inForce, ConstMultiVecDerivId outForce)

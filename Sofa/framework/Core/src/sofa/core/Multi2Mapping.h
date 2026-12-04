@@ -108,16 +108,59 @@ public:
         const type::vector<const DataVecCoord_t<In1>*>& dataVecIn1Pos ,
         const type::vector<const DataVecCoord_t<In2>*>& dataVecIn2Pos) = 0;
 
-    /// ApplyJ ///
-    /// This method computes
-    /// $ out = J in $
-    /// where J is the tangent operator (the linear approximation) of the mapping
-    void applyJ (const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel ) override;
+    /// Compute the product of the Jacobian matrix, evaluated at the input positions
+    /// positionInId, with the input tangent vector tangentInId. The result is written in the
+    /// output tangent vector tangentOutId.
+    /// This method retrieves the vectors and calls doApplyJacobianVectorProduct.
+    void applyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        MultiVecDerivId tangentOutId,
+        ConstMultiVecDerivId tangentInId,
+        ConstMultiVecCoordId positionInId) final;
 
+    /// @deprecated Use applyJacobianVectorProduct instead.
+    /// The Jacobian is evaluated at the input positions mparams->x().
+    /// This method cannot be overridden: implement doApplyJacobianVectorProduct instead.
+    // overriding a deprecated method triggers a deprecation warning on some compilers
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+    void applyJ(const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel) final;
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+
+    /// Compute $ tangentOut = J(positionIn) tangentIn $
+    /// where J is the tangent operator (the linear approximation) of the mapping, evaluated at the
+    /// input positions positionIn.
+    /// The size of the input vectors is the same as the number of fromModels.
+    /// The size of the output vector is the same as the number of toModels.
+    ///
     /// This method must be reimplemented by all mappings.
+    /// The default implementation is a compatibility layer for the mappings still implementing the
+    /// deprecated applyJ: it calls applyJ, ignoring the input positions.
+    virtual void doApplyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        const type::vector< DataVecDeriv_t<Out>*>& dataVecTangentOut,
+        const type::vector<const DataVecDeriv_t<In1>*>& dataVecTangentIn1,
+        const type::vector<const DataVecDeriv_t<In2>*>& dataVecTangentIn2,
+        const type::vector<const DataVecCoord_t<In1>*>& dataVecPositionIn1,
+        const type::vector<const DataVecCoord_t<In2>*>& dataVecPositionIn2)
+    {
+        SOFA_UNUSED(dataVecPositionIn1);
+        SOFA_UNUSED(dataVecPositionIn2);
+
+        this->warnIfNonLinearMappingUsesDeprecatedApplyJ();
+
+        // Compatibility layer: a mapping which has not been updated still implements the
+        // deprecated applyJ instead of doApplyJacobianVectorProduct
+        SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+        this->applyJ(mparams, dataVecTangentOut, dataVecTangentIn1, dataVecTangentIn2);
+        SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+    }
+
+    /// @deprecated Implement doApplyJacobianVectorProduct instead.
     /// InDeriv and OutDeriv by default contains VecIds of type V_DERIV.
     /// The size of InDeriv vector is the same as the number of fromModels.
     /// The size of OutDeriv vector is the same as the number of OutModels.
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
     virtual void applyJ(
         const MechanicalParams*,
         const type::vector< DataVecDeriv_t<Out>*>& dataVecOutVel,
@@ -135,14 +178,18 @@ public:
         type::vector<const VecDeriv_t<In2>*> vecIn2Vel;
         for(unsigned int i=0; i<dataVecIn2Vel.size(); i++)
             vecIn2Vel.push_back(&dataVecIn2Vel[i]->getValue());
+        SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
         this->applyJ(vecOutVel, vecIn1Vel, vecIn2Vel);
+        SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
 
         //Really Not optimized at all...
         for(unsigned int i=0; i<dataVecOutVel.size(); i++)
             dataVecOutVel[i]->endEdit();
     }
+
     /// Compat Method
-    /// @deprecated
+    /// @deprecated Implement doApplyJacobianVectorProduct instead.
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
     virtual void applyJ(const type::vector< VecDeriv_t<Out>*>& /* outDeriv */,
             const type::vector<const VecDeriv_t<In1>*>& /* inDeriv1 */,
             const type::vector<const VecDeriv_t<In2>*>& /* inDeriv2 */) {}
