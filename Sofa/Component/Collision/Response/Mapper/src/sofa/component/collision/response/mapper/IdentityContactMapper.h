@@ -77,7 +77,7 @@ public:
         if (mapping!=nullptr)
         {
             mapping->apply(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::position, core::vec_id::read_access::position);
-            mapping->applyJ(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity);
+            mapping->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity, core::vec_id::read_access::position);
         }
     }
 
@@ -86,7 +86,7 @@ public:
         if (mapping!=nullptr)
         {
             mapping->apply(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::freePosition, core::vec_id::read_access::freePosition);
-            mapping->applyJ(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::freeVelocity, core::vec_id::read_access::freeVelocity);
+            mapping->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::freeVelocity, core::vec_id::read_access::freeVelocity, core::vec_id::read_access::freePosition);
 
         }
     }
