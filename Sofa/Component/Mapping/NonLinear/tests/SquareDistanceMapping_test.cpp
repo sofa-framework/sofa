@@ -49,6 +49,9 @@ struct SquareDistanceMappingTest : public sofa::mapping_test::Mapping_test<Squar
 
     bool test()
     {
+        // TODO: accumulateHessianTangents is not implemented yet in this mapping
+        this->setTestExecution(this->TEST_accumulateHessianTangents, false);
+
         this->errorMax *= 10;
 
         SquareDistanceMapping* map = static_cast<SquareDistanceMapping*>( this->mapping );

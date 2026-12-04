@@ -90,6 +90,34 @@ public:
     virtual void applyJT(const ConstraintParams* mparams, MultiMatrixDerivId inConst, ConstMultiMatrixDerivId outConst) = 0;
     virtual void computeAccFromMapping(const MechanicalParams* mparams, MultiVecDerivId outAcc, ConstMultiVecDerivId inVel, ConstMultiVecDerivId inAcc) = 0;
 
+    /**
+     * @brief Accumulate the second derivative of the mapping function, contracted with two parent
+     * tangent vectors, into a child tangent vector:
+     * @f[
+     *     out \mathrel{+}= \phi''(u, w), \qquad \phi''(u, w)_i = u^T \frac{\partial^2 \phi_i}{\partial q^2} w
+     * @f]
+     *
+     * With @f$ u = w = \dot{q} @f$ (the first time derivative of the parent state), this is the
+     * term @f$ \dot{J} \dot{q} @f$ of the second time derivative of the child state:
+     * @f$ \ddot{y} = J \ddot{q} + \phi''(\dot{q}, \dot{q}) @f$ (see
+     * DifferentialOperations::pushforwardSecondOrderTangent). In mechanics, it is the
+     * velocity-dependent part of the child acceleration, responsible for the Coriolis and
+     * centrifugal effects of masses placed under a nonlinear mapping. The bilinear form
+     * (@f$ u \neq w @f$) is required to linearize this term
+     * (@f$ \partial (\phi''(\dot{q},\dot{q})) / \partial \dot{q} \cdot \delta \dot{q} = 2 \phi''(\dot{q}, \delta \dot{q}) @f$).
+     *
+     * It is the tangent (child-space) counterpart of applyDJT, which is its adjoint:
+     * @f$ f^T \phi''(u, w) = u^T \, \mathrm{applyDJT}(f, w) @f$.
+     *
+     * The default implementation does nothing, which is exact for linear mappings.
+     *
+     * @param mparams Mechanical parameters
+     * @param out Child tangent vector, in which the result is accumulated
+     * @param u First parent tangent vector
+     * @param w Second parent tangent vector
+     */
+    virtual void accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w);
+
     virtual bool areForcesMapped() const;
     virtual bool areConstraintsMapped() const;
     virtual bool areMassesMapped() const;
