@@ -189,8 +189,12 @@ SOFA_ATTRIBUTE_DISABLED("v26.12", "v27.06", "Use solveLinearSystem instead of ac
 SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "")
 #endif
 
-/// Will mark the legacy applyJ methods of the mappings as deprecated
+#ifdef SOFA_BUILD_SOFA_CORE
 #define SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+#else
+#define SOFA_ATTRIBUTE_DEPRECATED__APPLYJ() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.06", "Use applyJacobianVectorProduct (caller) or doApplyJacobianVectorProduct (implementer) instead.")
+#endif
 
 /// Disable the deprecation warnings between SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS and
 /// SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS. It is used by the compatibility layers, which must
