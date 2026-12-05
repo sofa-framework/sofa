@@ -63,10 +63,12 @@ set(HEADER_FILES
     ${SRC_ROOT}/SofaLibrary.h
     ${SRC_ROOT}/sptr.h
     ${SRC_ROOT}/State.h
+    ${SRC_ROOT}/StateType.h
     ${SRC_ROOT}/State.inl
     ${SRC_ROOT}/StateVectorStorage.h
     ${SRC_ROOT}/StateVectorStorage.inl
     ${SRC_ROOT}/VecId.h
+    ${SRC_ROOT}/VecIdConstants.h
     ${SRC_ROOT}/behavior/BaseAnimationLoop.h
     ${SRC_ROOT}/behavior/BaseConstraint.h
     ${SRC_ROOT}/behavior/BaseConstraintCorrection.h
