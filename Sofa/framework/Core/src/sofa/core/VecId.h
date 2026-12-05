@@ -64,10 +64,14 @@ enum class VecAccess : uint8_t
 static constexpr inline VecAccess V_READ = VecAccess::V_READ;
 static constexpr inline VecAccess V_WRITE = VecAccess::V_WRITE;
 
-/// Standard (statically allocated) vectors of each type. DYNAMIC_INDEX is the
-/// first index used for dynamically allocated vectors.
-/// The names and groups of the standard vectors are in VecId.cpp, in the same order.
-enum class CoordState : uint8_t
+namespace vec_id
+{
+
+/// Indices of the vectors that every State provides, for each type of vector.
+/// DYNAMIC_INDEX is the first index used for dynamically allocated vectors.
+/// Their names and groups are in VecId.cpp, in the same order.
+/// The ids of these vectors are in VecIdConstants.h, e.g. vec_id::write_access::position.
+enum class Coord : uint8_t
 {
     NULL_STATE,
     POSITION,
@@ -77,7 +81,7 @@ enum class CoordState : uint8_t
     DYNAMIC_INDEX
 };
 
-enum class DerivState : uint8_t
+enum class Deriv : uint8_t
 {
     NULL_STATE,
     VELOCITY,
@@ -91,7 +95,7 @@ enum class DerivState : uint8_t
     DYNAMIC_INDEX
 };
 
-enum class MatrixDerivState : uint8_t
+enum class MatrixDeriv : uint8_t
 {
     NULL_STATE,
     CONSTRAINT_JACOBIAN,
@@ -99,20 +103,26 @@ enum class MatrixDerivState : uint8_t
     DYNAMIC_INDEX
 };
 
-/// Type of vectors whose standard vectors are listed in the enum State (V_ALL if it is not such an enum)
-template <class State> inline constexpr VecType StandardVecType = V_ALL;
-template <> inline constexpr VecType StandardVecType<CoordState> = V_COORD;
-template <> inline constexpr VecType StandardVecType<DerivState> = V_DERIV;
-template <> inline constexpr VecType StandardVecType<MatrixDerivState> = V_MATDERIV;
+/// Type of vectors listed in the enum (V_ALL if it is not one of the enums above)
+template <class Enum> inline constexpr VecType VecTypeOf = V_ALL;
+template <> inline constexpr VecType VecTypeOf<Coord> = V_COORD;
+template <> inline constexpr VecType VecTypeOf<Deriv> = V_DERIV;
+template <> inline constexpr VecType VecTypeOf<MatrixDeriv> = V_MATDERIV;
+
+} // namespace vec_id
+
+using CoordState SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() = vec_id::Coord;
+using DerivState SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() = vec_id::Deriv;
+using MatrixDerivState SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() = vec_id::MatrixDeriv;
 
 /// First index used for dynamically allocated vectors of the given type (0 for V_ALL)
 constexpr unsigned int getFirstDynamicIndex(VecType t)
 {
     switch (t)
     {
-        case V_COORD:    return static_cast<unsigned int>(CoordState::DYNAMIC_INDEX);
-        case V_DERIV:    return static_cast<unsigned int>(DerivState::DYNAMIC_INDEX);
-        case V_MATDERIV: return static_cast<unsigned int>(MatrixDerivState::DYNAMIC_INDEX);
+        case V_COORD:    return static_cast<unsigned int>(vec_id::Coord::DYNAMIC_INDEX);
+        case V_DERIV:    return static_cast<unsigned int>(vec_id::Deriv::DYNAMIC_INDEX);
+        case V_MATDERIV: return static_cast<unsigned int>(vec_id::MatrixDeriv::DYNAMIC_INDEX);
         default:         return 0;
     }
 }
@@ -184,12 +194,19 @@ public:
     constexpr TVecId(VecType t, unsigned int i) requires (vtype == V_ALL)
         : BaseVecId(t, i) { }
 
-    /// Id of a standard vector, e.g. VecCoordId::state<CoordState::POSITION>()
-    template<auto v_state>
-        requires (vtype != V_ALL && StandardVecType<decltype(v_state)> == vtype)
+    /// Id of a vector that every State provides, e.g. VecCoordId(vec_id::Coord::POSITION).
+    /// The enum must match the type of vector: VecCoordId(vec_id::Deriv::FORCE) does not compile.
+    template<class Enum>
+        requires (vtype != V_ALL && vec_id::VecTypeOf<Enum> == vtype)
+    explicit constexpr TVecId(Enum v)
+        : BaseVecId(vtype, static_cast<unsigned int>(v)) { }
+
+    template<auto v>
+        requires (vtype != V_ALL && vec_id::VecTypeOf<decltype(v)> == vtype)
+    SOFA_CORE_DEPRECATED_VECID_STATE()
     static constexpr TVecId state()
     {
-        return TVecId(static_cast<unsigned int>(v_state));
+        return TVecId(v);
     }
 
     /// Copy from another VecId, possibly with another type and access, with the constraints:

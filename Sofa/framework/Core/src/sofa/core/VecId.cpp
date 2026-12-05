@@ -36,14 +36,14 @@ SOFA_CORE_API const std::unordered_map<VecType, std::string> VecTypeLabels {
 namespace
 {
 
-struct StandardVecInfo
+struct VecInfo
 {
     const char* name;
     const char* group;
 };
 
-/// Indexed by CoordState
-constexpr StandardVecInfo coordInfo[] = {
+/// Indexed by vec_id::Coord
+constexpr VecInfo coordInfo[] = {
     {"null", ""},
     {"position", "States"},
     {"restPosition", "Rest States"},
@@ -51,8 +51,8 @@ constexpr StandardVecInfo coordInfo[] = {
     {"resetPosition", "States"},
 };
 
-/// Indexed by DerivState
-constexpr StandardVecInfo derivInfo[] = {
+/// Indexed by vec_id::Deriv
+constexpr VecInfo derivInfo[] = {
     {"null", ""},
     {"velocity", "States"},
     {"resetVelocity", "States"},
@@ -64,8 +64,8 @@ constexpr StandardVecInfo derivInfo[] = {
     {"dforce", "Force"},
 };
 
-/// Indexed by MatrixDerivState
-constexpr StandardVecInfo matrixDerivInfo[] = {
+/// Indexed by vec_id::MatrixDeriv
+constexpr VecInfo matrixDerivInfo[] = {
     {"null", ""},
     {"holonomic", "Jacobian"},
     {"nonHolonomic", "Jacobian"},
@@ -75,8 +75,8 @@ static_assert(std::size(coordInfo) == getFirstDynamicIndex(V_COORD));
 static_assert(std::size(derivInfo) == getFirstDynamicIndex(V_DERIV));
 static_assert(std::size(matrixDerivInfo) == getFirstDynamicIndex(V_MATDERIV));
 
-/// Names and groups of the standard vectors of a type: empty for V_ALL
-std::span<const StandardVecInfo> standardVecInfo(VecType t)
+/// Names and groups of the vectors that every State provides: empty for V_ALL
+std::span<const VecInfo> vecInfo(VecType t)
 {
     switch (t)
     {
@@ -91,14 +91,14 @@ std::span<const StandardVecInfo> standardVecInfo(VecType t)
 
 std::string BaseVecId::getName() const
 {
-    const auto info = standardVecInfo(type);
+    const auto info = vecInfo(type);
     std::string name = index < info.size() ? info[index].name : std::to_string(index);
     return name + VecTypeLabels.at(type);
 }
 
 std::string BaseVecId::getGroup() const
 {
-    const auto info = standardVecInfo(type);
+    const auto info = vecInfo(type);
     return index < info.size() ? info[index].group : std::string{};
 }
 
