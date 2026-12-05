@@ -188,3 +188,17 @@ SOFA_ATTRIBUTE_DISABLED("v26.12", "v27.06", "Use solveLinearSystem instead of ac
 #define SOFA_CORE_DEPRECATED_GETDATAVECFROMMULTIVECID() \
 SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "")
 #endif
+
+#ifdef SOFA_BUILD_SOFA_CORE
+#define SOFA_CORE_DEPRECATED_VECID_STATE()
+#else
+#define SOFA_CORE_DEPRECATED_VECID_STATE() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.06", "Use the constructor taking a vec_id enum instead, e.g. VecCoordId(vec_id::Coord::POSITION).")
+#endif
+
+#ifdef SOFA_BUILD_SOFA_CORE
+#define SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS()
+#else
+#define SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.06", "CoordState, DerivState and MatrixDerivState have been renamed to vec_id::Coord, vec_id::Deriv and vec_id::MatrixDeriv.")
+#endif

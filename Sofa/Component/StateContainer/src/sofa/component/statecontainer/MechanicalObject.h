@@ -24,6 +24,7 @@
 
 #include <sofa/core/fwd.h>
 #include <sofa/core/behavior/MechanicalState.h>
+#include <sofa/core/StateType.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 
 #include <sofa/linearalgebra/BaseVector.h>
