@@ -241,19 +241,19 @@ TEST(TVecId, DynamicIndex)
 {
     using namespace sofa::core;
 
-    EXPECT_EQ((TStandardVec<VecType::V_COORD, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_COORD, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_COORD, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_COORD, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
 
-    EXPECT_EQ((TStandardVec<VecType::V_DERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_DERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_DERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_DERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
 
-    EXPECT_EQ((TStandardVec<VecType::V_MATDERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_MATDERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_MATDERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_MATDERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
 
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_COORD)), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_DERIV)), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_MATDERIV)), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_ALL)), 0u);
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_COORD), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_DERIV), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_MATDERIV), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_ALL), 0u);
 }
 
 TEST(TVecId, CopyConstructorsAllCombinations)
