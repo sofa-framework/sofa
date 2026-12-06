@@ -11,9 +11,9 @@
     for the same scene with TetrahedronHyperelasticityFEMForceField.
     In inverted configurations, the Stable Neo-Hookean Hessian is indefinite. Its negative eigenvalues are clamped
     (materialEigenvaluesFilter="ClampNegative") so that the linear system stays positive definite. Without it, this
-    scene diverges with dt = 1e-3 s.
+    scene diverges.
 -->
-<Node name="root" dt="1e-3" gravity="0 0 0">
+<Node name="root" dt="1e-2" gravity="0 0 0">
     <Node name="plugins">
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI] -->
@@ -34,11 +34,10 @@
     <DefaultAnimationLoop/>
 
     <Node name="StableNeoHookean">
-        <!-- Mass-proportional Rayleigh damping (1/s) dissipates the energy released by the inverted configuration,
-             so that the beam settles in its rest configuration instead of vibrating for a long time. It also prevents
-             the beam from buckling (without it, the beam recovers sideways).
-             Stiffness-proportional damping slows down the recovery so much that the beam remains partially inverted. -->
-        <EulerImplicitIntegrationScheme name="odesolver" rayleighMass="10"/>
+        <!-- No Rayleigh damping: with dt = 1e-2 s, the numerical damping of the implicit Euler scheme dissipates the
+             high-frequency vibrations released by the inverted configuration, while the low-frequency modes of the beam
+             are barely affected. With a smaller time step (e.g. dt = 1e-3 s), the beam vibrates for a long time. -->
+        <EulerImplicitIntegrationScheme name="odesolver"/>
         <ConstantSparsityPatternSystem template="CompressedRowSparseMatrixd" name="A"/>
         <SparseLDLSolver template="CompressedRowSparseMatrixd"/>
 
