@@ -6,7 +6,11 @@
 find_package(Sofa.Config QUIET REQUIRED)
 
 sofa_find_package(Sofa.Simulation.Core QUIET REQUIRED)
-sofa_find_package(Sofa.Compoment.LinearSolver.Direct QUIET REQUIRED)
+sofa_find_package(Sofa.Component.LinearSolver.Direct QUIET REQUIRED)
 sofa_find_package(CHOLMOD QUIET REQUIRED)
 
-check_required_components(SofaCHOLMOD)
+if(NOT TARGET @PROJECT_NAME@)
+    include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Targets.cmake")
+endif()
+
+check_required_components(@PROJECT_NAME@)

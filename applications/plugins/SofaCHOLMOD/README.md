@@ -84,6 +84,21 @@ Enable the plugin when configuring SOFA:
 cmake -DPLUGIN_SOFACHOLMOD=ON <path-to-sofa>
 ```
 
+## Packaging
+
+When building a release package (`SOFA_BUILD_RELEASE_PACKAGE=ON`, and always on
+Windows), CHOLMOD and the libraries it links (`SuiteSparse_config`, `AMD`,
+`CAMD`, `COLAMD`, `CCOLAMD`, BLAS/LAPACK, OpenMP runtime) are installed along
+with the plugin, in `plugins/SofaCHOLMOD/lib` (`plugins/SofaCHOLMOD/bin` on
+Windows), through `sofa_install_libraries(RECURSIVE ...)`.
+
+The run-time only dependencies of those libraries (Fortran/OpenMP runtimes,
+`libblas.so.3 -> libopenblas.so.0` symbolic link chains) are then collected by
+the post-install scripts in `tools/postinstall-fixup`, which also set the
+RPATH (Linux) and rewrite the install names to `@rpath/...` (macOS). On Windows,
+the usual BLAS/LAPACK backend DLLs found next to the CHOLMOD DLL are installed
+by CMake, and the post-install script copies every plugin DLL into `bin/`.
+
 ## Performance
 
 CHOLMOD's supernodal factorization delegates almost all of its work to dense

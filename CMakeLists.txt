@@ -107,6 +107,7 @@ install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/FindZSTD.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/FindZLIB.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/FindQGLViewer.cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/FindCHOLMOD.cmake"
     DESTINATION lib/cmake/Modules
     COMPONENT headers
     )
