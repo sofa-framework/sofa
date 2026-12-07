@@ -234,6 +234,10 @@
         "PLUGIN_SOFAIMPLICITFIELD": {
           "type": "BOOL",
           "value": "ON"
+        },
+        "PLUGIN_SOFACHOLMOD": {
+          "type": "BOOL",
+          "value": "ON"
         }
       }
     },
