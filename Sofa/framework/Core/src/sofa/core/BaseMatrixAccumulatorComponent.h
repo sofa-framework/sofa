@@ -50,7 +50,11 @@ public:
         l_associatedComponent.set(object);
     }
 
-    SingleLink<MyType, ComponentType, BaseLink::FLAG_STOREPATH | BaseLink::FLAG_STRONGLINK> l_associatedComponent;
+    /// Not a strong link: the associated component owns this accumulator (it
+    /// is one of its slaves). A strong link back to the owner would make a
+    /// reference cycle, and both objects would never be destroyed unless
+    /// cleanup() is called on the owner.
+    SingleLink<MyType, ComponentType, BaseLink::FLAG_STOREPATH> l_associatedComponent;
 };
 
 
