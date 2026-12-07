@@ -47,7 +47,7 @@ void TaskSchedulerUser::initTaskScheduler(bool forceInit)
         if (nbThreads <= 0)
         {
             const auto nbCPUCores = static_cast<int>(sofa::simulation::TaskScheduler::GetHardwareThreadsCount());
-            nbThreads.wref() = nbCPUCores - nbThreads;
+            nbThreads.wref() = nbCPUCores + nbThreads;
             nbThreads.wref() = std::max(0, nbThreads.ref());
         }
 
@@ -84,8 +84,8 @@ void TaskSchedulerUser::stopTaskSchduler()
 TaskSchedulerUser::TaskSchedulerUser()
     : d_nbThreads(initData(&d_nbThreads, 0, "nbThreads",
 "If not yet initialized, the main task scheduler is initialized with this number of threads. "
-    "0 corresponds to the number of available cores on the CPU. "
-    "-n (minus) corresponds to the number of available cores on the CPU minus the provided number."))
+    "0 corresponds to half the number of logical CPUs (hardware threads). "
+    "A negative value -n subtracts n from that number."))
     , d_taskSchedulerType(initData(&d_taskSchedulerType, sofa::simulation::MainTaskSchedulerFactory::defaultTaskSchedulerType(), "taskSchedulerType", "Type of task scheduler to use."))
 {
 }
