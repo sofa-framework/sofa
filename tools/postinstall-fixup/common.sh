@@ -69,3 +69,45 @@ function move_metis()
   echo " - moving $(find ~+ -type f -name "metis.h" | head -n 1) into $INSTALL_DIR/include/"
   mv $(find ~+ -type f -name "metis.h" | head -n 1) $INSTALL_DIR/include/ || true
 }
+
+# copy_lib_with_links <library> <destination dir>
+# Copy a library file into a directory together with the chain of symbolic links it is made of,
+# so that the copied link is neither dangling nor pointing outside the package:
+#   libblas.so.3 -> libopenblas.so.0 -> libopenblasp-r0.3.34.so   (conda-forge)
+#   libblas.so.3 -> /etc/alternatives/libblas.so.3-x86_64-linux-gnu -> .../openblas-pthread/libblas.so.3   (apt)
+# Links are re-created relative to their target (same directory) and the final file is copied.
+# When the chain ends on a file of the same name (apt alternatives), the file is simply copied.
+function copy_lib_with_links()
+{
+  local lib="$1"
+  local dest_dir="$2"
+  local name target final
+  # resolve the final file of the chain (portable readlink -f)
+  final="$lib"
+  while [ -L "$final" ]; do
+    target="$(readlink "$final")"
+    if [[ "$target" != /* ]]; then
+      target="$(dirname "$final")/$target"
+    fi
+    final="$target"
+  done
+  name="$(basename "$lib")"
+  rm -f "$dest_dir/$name"
+  if [[ "$(basename "$final")" == "$name" ]]; then
+    cp -f "$final" "$dest_dir/$name"
+    return
+  fi
+  while [ -L "$lib" ]; do
+    target="$(readlink "$lib")"
+    if [[ "$target" != /* ]]; then
+      target="$(dirname "$lib")/$target"
+    fi
+    name="$(basename "$lib")"
+    rm -f "$dest_dir/$name"
+    ln -s "$(basename "$target")" "$dest_dir/$name"
+    lib="$target"
+  done
+  name="$(basename "$lib")"
+  rm -f "$dest_dir/$name"
+  cp -f "$lib" "$dest_dir/$name"
+}

@@ -92,6 +92,20 @@ get-lib-deps-assoc() {
             echo "      $libname was not found"
         fi
     done
+
+    # Prefer the library found at build time (the one actually linked against) over the one
+    # resolved from the install tree, where RPATHs may fall back to a system library of the
+    # same name (e.g. a reference BLAS instead of the OpenBLAS CHOLMOD was built with)
+    if [[ -n "$build_deps_file" ]]; then
+        grep -v "not found" "$output" | while read line; do
+            libname="$(echo $line | sed -e 's/ => .*//g')"
+            libpath="$(grep "^$libname => " "$build_deps_file" | head -n 1 | sed -e 's/.* => //g')"
+            if [ -e "$libpath" ]; then
+                echo_debug "      $libname taken from build tree at $libpath"
+                sed -i 's:^'"$libname"' => .*:'"$libname"' => '"$libpath"':g' "$output"
+            fi
+        done
+    fi
 }
 
 
@@ -121,6 +135,11 @@ for deps_file in postinstall_deps_SOFA.tmp postinstall_deps_plugin_*.tmp; do
     echo_debug "target = $target"
 
     groups="libpng libicu libmng libxcb libxkb libpcre2 libjbig libwebp libjpeg libsnappy libtiff"
+    # Third-party libraries shipped in a plugin directory (plugins/<plugin>/lib) by CMake, e.g.
+    # SuiteSparse/CHOLMOD and its BLAS/LAPACK backend for SofaCHOLMOD, and their run-time only
+    # dependencies (Fortran and OpenMP runtimes), which CMake cannot know about
+    groups="$groups libcholmod libamd\.so libcamd libcolamd libccolamd libsuitesparseconfig"
+    groups="$groups libblas liblapack libopenblas libgfortran libquadmath libgomp libomp"
     for group in $groups; do
         echo_debug "    group = $group"
 
@@ -152,6 +171,9 @@ for deps_file in postinstall_deps_SOFA.tmp postinstall_deps_plugin_*.tmp; do
             if [[ -e "$lib_path_to_copy" ]]; then
                 echo "  Copying $lib_basename from $lib_path_to_copy to $target"
                 cp -Rf "$lib_path_to_copy"* "$INSTALL_DIR/$target"
+                # complete symbolic link chains crossing library names (libblas.so.3 -> libopenblas.so.0)
+                # or pointing outside the package (/etc/alternatives/...), see common.sh
+                copy_lib_with_links "$lib_path_to_copy" "$INSTALL_DIR/$target"
             fi
         done
     done
@@ -160,6 +182,9 @@ done
 move_metis "$INSTALL_DIR"
 
 # Fixup RPATH/RUNPATH
+# Third-party libraries shipped in plugins/<plugin>/lib (e.g. CHOLMOD for SofaCHOLMOD) resolve
+# each other with the same default RPATH: $ORIGIN/../lib is their own directory, which the
+# plugin library reaches through its own RPATH ($ORIGIN/../lib) as well.
 echo "  Fixing RPATH..."
 if [ -x "$(command -v patchelf)" ]; then
     defaultRPATH='$ORIGIN/../lib:$$ORIGIN/../lib'

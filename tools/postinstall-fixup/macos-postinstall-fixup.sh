@@ -39,6 +39,56 @@ move_metis "$INSTALL_DIR"
 
 echo "Fixing up libs manually ..."
 
+# Libraries to ship in the package and to reference through @rpath/<name>: each entry is the
+# beginning of a library file name, matched as "/<prefix>[^/]*.dylib" in the dependencies
+# listed by otool.
+FIXUP_LIB_PREFIXES="libboost_ libicu libGLEW libjpeg libpng libtinyxml2 libtiff libzstd liblzma"
+# Third-party libraries shipped in a plugin directory (plugins/<plugin>/lib) by CMake, e.g.
+# SuiteSparse/CHOLMOD and its BLAS/LAPACK backend for SofaCHOLMOD, and their run-time only
+# dependencies (Fortran and OpenMP runtimes), which CMake cannot know about.
+FIXUP_LIB_PREFIXES="$FIXUP_LIB_PREFIXES libcholmod libamd libcamd libcolamd libccolamd libsuitesparseconfig"
+FIXUP_LIB_PREFIXES="$FIXUP_LIB_PREFIXES libblas liblapack libopenblas libgfortran libquadmath libgcc_s libomp libgomp"
+
+# Directories where the original file of a library referenced as @rpath/<name> is looked up
+# (conda-forge/pixi libraries reference each other through @rpath, Homebrew ones by absolute path)
+LIB_SEARCH_DIRS="$INSTALL_DIR/lib"
+if [ -n "$CONDA_PREFIX" ]; then
+    LIB_SEARCH_DIRS="$LIB_SEARCH_DIRS $CONDA_PREFIX/lib"
+fi
+LIB_SEARCH_DIRS="$LIB_SEARCH_DIRS ${DYLD_LIBRARY_PATH//:/ } ${DYLD_FALLBACK_LIBRARY_PATH//:/ } /usr/local/lib /opt/homebrew/lib"
+
+# Print the file name of the library to fixup if the dependency matches one of FIXUP_LIB_PREFIXES
+fixup-lib-name() {
+    local dep="$1"
+    local prefix name
+    for prefix in $FIXUP_LIB_PREFIXES; do
+        name="$(echo "$dep" | egrep -o "/${prefix}[^/]*\.dylib$" | cut -c2-)"
+        if [ -n "$name" ]; then
+            echo "$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Print the original file of a dependency: its absolute path, or <dir>/<name> for @rpath/<name>
+find-lib-origin() {
+    local dep="$1"
+    local name="$2"
+    local dir
+    if [[ "$dep" == /* ]] && [ -e "$dep" ]; then
+        echo "$dep"
+        return 0
+    fi
+    for dir in $LIB_SEARCH_DIRS; do
+        if [ -e "$dir/$name" ]; then
+            echo "$dir/$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
 check-all-deps() {
     mode="$1"
     pass="$2"
@@ -50,56 +100,25 @@ check-all-deps() {
     ) | while read lib; do
         echo "  Checking (pass $pass) $lib"
 
-        libpython=""
-        libboost=""
-        libicu=""
-        libglew=""
-        libjpeg=""
-        libpng=""
-        libtinyxml2=""
-        libtiff=""
-        libzstd=""
-        liblzma=""
         dependencies="$( otool -L $lib | tail -n +2 | perl -p -e 's/^[\t ]+(.*) \(.*$/\1/g' )"
 
-        is_fixup_needed="false"
-        if echo "$dependencies" | grep --quiet "/Python" ||
-           echo "$dependencies" | grep --quiet "/libboost" ||
-           echo "$dependencies" | grep --quiet "/libicu"   ||
-           echo "$dependencies" | grep --quiet "/libGLEW"  ||
-           echo "$dependencies" | grep --quiet "/libjpeg"  ||
-           echo "$dependencies" | grep --quiet "/libpng"   ||
-           echo "$dependencies" | grep --quiet "/libtinyxml2"  ||
-           echo "$dependencies" | grep --quiet "/libtiff"  ||
-           echo "$dependencies" | grep --quiet "/libzstd"  ||
-           echo "$dependencies" | grep --quiet "/liblzma"  ; then
-            is_fixup_needed="true"
-        fi
-        if [[ "$is_fixup_needed" == "false" ]]; then
-            continue # skip this lib
+        # The dependencies of a plugin library are copied next to it (plugins/<plugin>/lib),
+        # which its RPATH (@loader_path/../lib) resolves; the others go to $INSTALL_DIR/lib.
+        # At run time, dyld resolves @rpath/<name> with the RPATHs of the whole chain of
+        # libraries that led to the load (runSofa, plugin library, ...).
+        libdir="$(dirname "$lib")"
+        destdir="$INSTALL_DIR/lib"
+        if [[ "$libdir" == "$INSTALL_DIR/plugins/"*"/lib" ]]; then
+            destdir="$libdir"
         fi
 
         (echo "$dependencies") | while read dep; do
+            libpython=""
+            libname=""
             if libpython="$(echo $dep | egrep -o "/Python.framework.*"  | cut -c2-)" && [ -n "$libpython" ]; then
                 libname="$libpython"
-            elif libboost="$(echo $dep | egrep -o "/libboost_[^\/]*?\.dylib" | cut -c2-)" && [ -n "$libboost" ]; then
-                libname="$libboost"
-            elif libicu="$(echo $dep | egrep -o "/libicu[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libicu" ]; then
-                libname="$libicu"
-            elif libglew="$(echo $dep | egrep -o "/libGLEW[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libglew" ]; then
-                libname="$libglew"
-            elif libjpeg="$(echo $dep | egrep -o "/libjpeg[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libjpeg" ]; then
-                libname="$libjpeg"
-            elif libpng="$(echo $dep | egrep -o "/libpng[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libpng" ]; then
-                libname="$libpng"
-            elif libtinyxml2="$(echo $dep | egrep -o "/libtinyxml2[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libtinyxml2" ]; then
-                libname="$libtinyxml2"
-            elif libtiff="$(echo $dep | egrep -o "/libtiff[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libtiff" ]; then
-                libname="$libtiff"
-            elif libzstd="$(echo $dep | egrep -o "/libzstd[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$libzstd" ]; then
-                libname="$libzstd"
-            elif liblzma="$(echo $dep | egrep -o "/liblzma[^\/]*?\.dylib$" | cut -c2-)" && [ -n "$liblzma" ]; then
-                libname="$liblzma"
+            elif libname="$(fixup-lib-name "$dep")" && [ -n "$libname" ]; then
+                : # third-party library to ship and to reference through @rpath
             else
                 if [[ "$dep" == "/usr/local/"* ]]; then
                     echo "WARNING: no fixup rule set for: $dep"
@@ -109,12 +128,18 @@ check-all-deps() {
             fi
 
             if [[ "$mode" == "copy" ]]; then
-
-                originlib="$dep"
-                destlib="$INSTALL_DIR/lib/$libname"
-                if [ -e $originlib ] && [ ! -e $destlib ] && [ -z "$libpython" ]; then
-                    echo "    cp -Rf $dep $INSTALL_DIR/lib"
-                    cp -Rf $originlib $INSTALL_DIR/lib
+                if [ -n "$libpython" ]; then
+                    continue # the Python framework is not shipped
+                fi
+                if [ -e "$destdir/$libname" ] || [ -e "$INSTALL_DIR/lib/$libname" ]; then
+                    continue # already shipped (e.g. installed by CMake with sofa_install_libraries)
+                fi
+                originlib="$(find-lib-origin "$dep" "$libname")"
+                if [ -n "$originlib" ]; then
+                    echo "    copying $originlib to $destdir"
+                    copy_lib_with_links "$originlib" "$destdir"
+                else
+                    echo "    WARNING: $dep (needed by $lib) not found, it will not be shipped"
                 fi
             elif [[ "$mode" == "fixup" ]]; then
                 if [  -n "$libpython" ]; then
@@ -123,8 +148,10 @@ check-all-deps() {
                     rpathlib="$libname"
                 fi
                 libbasename="$(basename $lib)"
-                echo "install_name_tool -change $dep @rpath/$rpathlib $libbasename"
-                install_name_tool -change $dep @rpath/$rpathlib $lib
+                if [[ "$dep" != "@rpath/$rpathlib" ]]; then
+                    echo "install_name_tool -change $dep @rpath/$rpathlib $libbasename"
+                    install_name_tool -change $dep @rpath/$rpathlib $lib
+                fi
 
                 if [  -n "$libpython" ]; then
                     echo "install_name_tool -add_rpath \"/usr/local/Frameworks/\" $libbasename"
@@ -159,6 +186,7 @@ else
     check-all-deps "copy" "2/4"
     check-all-deps "copy" "3/4"
     chmod -R 755 $INSTALL_DIR/lib
+    chmod -R u+w "$INSTALL_DIR"/plugins/*/lib 2> /dev/null || true # third-party libs shipped in plugins
     check-all-deps "fixup" "4/4"
 fi
 
