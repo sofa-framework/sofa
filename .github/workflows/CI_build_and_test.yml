@@ -106,7 +106,7 @@ jobs:
             echo "Workspace folder for this build will be $WORKSPACE"
 
 
-      - uses: ./.github/actions/git-auth
+      - uses: sofa-framework/sofa/.github/actions/git-auth@master
         with:
           token: ${{ github.token }}
 

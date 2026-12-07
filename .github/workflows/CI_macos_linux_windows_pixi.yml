@@ -95,7 +95,7 @@ jobs:
           ref: ${{ inputs.sofa-branch-name }}
           path: sofa
 
-      - uses: ./.github/actions/git-auth
+      - uses: sofa-framework/sofa/.github/actions/git-auth@master
         with:
           token: ${{ github.token }}
 
