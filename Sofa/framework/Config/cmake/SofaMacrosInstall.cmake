@@ -874,9 +874,94 @@ function(first_target_property out target)
 endfunction()
 
 
-# Get path of all library versions (involving symbolic links) for a specified library
+# sofa_get_runtime_libraries(<out_targets> <out_paths> <libs>...)
+#
+# Collect the third-party libraries to package from a list of libraries, as
+# found in a XXX_LIBRARIES variable or in a target INTERFACE_LINK_LIBRARIES:
+# imported targets, interface targets, library paths, link flags...
+#   <out_targets>: imported targets carrying a library location
+#   <out_paths>: absolute paths to existing library files
+# Imported and interface targets are followed recursively through their
+# INTERFACE_LINK_LIBRARIES (including the $<LINK_ONLY:...> private
+# dependencies exported by shared libraries), so that the run-time
+# dependencies of a third-party library are collected too, e.g.
+# SuiteSparse::CHOLMOD -> SuiteSparse::AMD, BLAS::BLAS -> libopenblas.so, ...
+# Targets built in the current project are not followed: they are installed by
+# their own rules. Bare library names (m, dl, pthread), link flags, static
+# libraries (already linked in their dependent) and generator expressions that
+# cannot be evaluated at configure time are ignored.
+function(sofa_get_runtime_libraries OUT_TARGETS OUT_PATHS)
+    set(worklist ${ARGN})
+    set(visited "")
+    set(out_targets "")
+    set(out_paths "")
+    while(worklist)
+        list(POP_FRONT worklist item)
+        # $<LINK_ONLY:X> (PRIVATE dependency exported by a shared library) -> X
+        string(REGEX REPLACE "^\\$<LINK_ONLY:(.*)>$" "\\1" item "${item}")
+        if("${item}" MATCHES "\\$<")
+            continue() # other generator expressions cannot be evaluated here
+        endif()
+        if(TARGET "${item}")
+            get_target_property(aliased_item ${item} ALIASED_TARGET)
+            if(aliased_item)
+                set(item ${aliased_item})
+            endif()
+            if(item IN_LIST visited)
+                continue()
+            endif()
+            list(APPEND visited ${item})
+            get_target_property(is_imported ${item} IMPORTED)
+            get_target_property(item_type ${item} TYPE)
+            if(NOT is_imported AND NOT "${item_type}" STREQUAL "INTERFACE_LIBRARY")
+                continue() # built here: installed by its own rules
+            endif()
+            if(is_imported AND NOT "${item_type}" STREQUAL "INTERFACE_LIBRARY")
+                set(location_properties IMPORTED_LOCATION IMPORTED_IMPLIB)
+                get_target_property(imported_configs ${item} IMPORTED_CONFIGURATIONS)
+                if(imported_configs)
+                    foreach(config ${imported_configs})
+                        string(TOUPPER "${config}" config)
+                        list(APPEND location_properties IMPORTED_LOCATION_${config} IMPORTED_IMPLIB_${config})
+                    endforeach()
+                endif()
+                first_target_property(item_location ${item} ${location_properties})
+                if(item_location)
+                    list(APPEND out_targets ${item})
+                endif()
+            endif()
+            get_target_property(item_deps ${item} INTERFACE_LINK_LIBRARIES)
+            if(item_deps)
+                list(APPEND worklist ${item_deps})
+            endif()
+        elseif(IS_ABSOLUTE "${item}" AND EXISTS "${item}" AND NOT IS_DIRECTORY "${item}")
+            if(NOT WIN32 AND "${item}" MATCHES "\\${CMAKE_STATIC_LIBRARY_SUFFIX}$")
+                continue() # static library: already linked in its dependent
+            endif()
+            list(APPEND out_paths "${item}")
+        endif()
+        # anything else (-l flags, bare library names, debug/optimized keywords) is ignored
+    endwhile()
+    list(REMOVE_DUPLICATES out_targets)
+    list(REMOVE_DUPLICATES out_paths)
+    set(${OUT_TARGETS} ${out_targets} PARENT_SCOPE)
+    set(${OUT_PATHS} ${out_paths} PARENT_SCOPE)
+endfunction()
+
+
+# sofa_install_libraries([NO_COPY] [RECURSIVE] [TARGETS <imported targets>...] [PATHS <library paths>...])
+#
+# Install third-party libraries (all versions and symbolic links of each
+# library) in the "lib" directory of the current install prefix ("bin" for
+# Windows DLLs, which are also copied in the build directory unless NO_COPY).
+# When called from a relocatable plugin, the libraries end up in the plugin's
+# own directory (plugins/<plugin>/lib or plugins/<plugin>/bin).
+#   TARGETS: imported targets (e.g. ZLIB::ZLIB)
+#   PATHS: library paths (e.g. ${OPENGL_glu_LIBRARY})
+#   RECURSIVE: also install the libraries linked by the given ones, following
+#     INTERFACE_LINK_LIBRARIES (see sofa_get_runtime_libraries)
 function(sofa_install_libraries)
-    set(options NO_COPY)
+    set(options NO_COPY RECURSIVE)
     set(multiValueArgs TARGETS LIBRARIES PATHS)
     cmake_parse_arguments("sofa_install_libraries" "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
     set(no_copy ${sofa_install_libraries_NO_COPY})
@@ -885,6 +970,9 @@ function(sofa_install_libraries)
     if(sofa_install_libraries_LIBRARIES)
         message(WARNING "sofa_install_libraries: LIBRARIES parameter is deprecated, use PATHS instead.")
         list(APPEND lib_paths "${sofa_install_libraries_LIBRARIES}")
+    endif()
+    if(sofa_install_libraries_RECURSIVE)
+        sofa_get_runtime_libraries(targets lib_paths ${targets} ${lib_paths})
     endif()
 
     set(runtime_output_dir ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
@@ -963,6 +1051,14 @@ function(sofa_install_libraries)
                     "${LIBREAL_PATH}/${LIBREAL_NAME}[0-9][0-9]${CMAKE_STATIC_LIBRARY_SUFFIX}*"
                     "${LIBREAL_PATH}/${LIBREAL_NAME}.*${CMAKE_STATIC_LIBRARY_SUFFIX}*"
             )
+            if(WIN32 AND "${LIBREAL}" MATCHES "\\${CMAKE_STATIC_LIBRARY_SUFFIX}$" AND NOT SHARED_LIBS)
+                # Import library given as path (e.g. from BLAS_LIBRARIES):
+                # the DLL usually lives in the sibling bin directory
+                file(GLOB SHARED_LIBS
+                        "${LIBREAL_PATH}/../bin/${LIBREAL_NAME}${CMAKE_SHARED_LIBRARY_SUFFIX}*"
+                        "${LIBREAL_PATH}/../bin/lib${LIBREAL_NAME}${CMAKE_SHARED_LIBRARY_SUFFIX}*"
+                )
+            endif()
 
             # Install the libs
             if(WIN32)
