@@ -93,6 +93,9 @@ activation = { env = { SOFA_PLUGIN_SOFACUDA_ARGS = "-DPLUGIN_SOFACUDA=OFF -DPLUG
 [feature.plugin-cimg]
 dependencies = { zstd = "*", libtiff = "*", libjpeg-turbo = "*", libpng = "*" }
 
+[feature.plugin-cholmod]
+dependencies = { suitesparse = "*", libblas="*", liblapack="*"}
+
 [feature.presets-defaultGUI]
 dependencies = { glew = "*", glfw = "*", nativefiledialog-extended = "*"}
 [feature.presets-defaultGUI.target.linux]
@@ -381,6 +384,7 @@ release-package-full = { features = [
   "plugin-cuda",
   "plugin-cimg",
   "presets-defaultGUI",
+  "plugin-cholmod",
   "python-supported"] }
 supported-plugins = { features = [
   "presets-supported-plugins",
@@ -389,6 +393,7 @@ supported-plugins = { features = [
   "plugin-cimg",
   "presets-defaultGUI",
   "python-supported",
+  "plugin-cholmod",
   "extended-dependencies"]}
 supported-plugins-dev = { features = [
   "presets-supported-plugins-dev",
@@ -397,6 +402,7 @@ supported-plugins-dev = { features = [
   "plugin-cimg",
   "presets-defaultGUI",
   "python-supported",
+  "plugin-cholmod",
   "extended-dependencies"]}
 full = { features = [
   "presets-full",
@@ -405,6 +411,7 @@ full = { features = [
   "plugin-cimg",
   "presets-defaultGUI",
   "python-supported",
+  "plugin-cholmod",
   "extended-dependencies"]}
 full-dev = { features = [
   "presets-full-dev",
@@ -413,4 +420,5 @@ full-dev = { features = [
   "plugin-cimg",
   "presets-defaultGUI",
   "python-supported",
+  "plugin-cholmod",
   "extended-dependencies"]}
