@@ -98,6 +98,10 @@ jobs:
       - run: git config --global user.email "<>"
       - run: git config --global user.name "SOFA Bot"
 
+      - uses: sofa-framework/sofa/.github/actions/git-auth@master
+        with:
+          token: ${{ github.token }}
+
       - name: Setup SOFA and clone CI
         id: clone
         shell: bash -el {0}

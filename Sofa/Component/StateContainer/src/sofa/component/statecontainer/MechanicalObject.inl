@@ -320,9 +320,9 @@ void MechanicalObject<DataTypes>::parse ( sofa::core::objectmodel::BaseObjectDes
 
     if (arg->getAttribute("dx") != nullptr || arg->getAttribute("dy") != nullptr || arg->getAttribute("dz") != nullptr)
     {
-        translation.setValue(type::Vec3((Real)arg->getAttributeAsFloat("dx",0.0),
-                                     (Real)arg->getAttributeAsFloat("dy",0.0),
-                                     (Real)arg->getAttributeAsFloat("dz",0.0)));
+        translation.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("dx",0.0),
+                                     (SReal)arg->getAttributeAsFloat("dy",0.0),
+                                     (SReal)arg->getAttributeAsFloat("dz",0.0)));
     }
 
     if (arg->getAttribute("rx2") != nullptr || arg->getAttribute("ry2") != nullptr || arg->getAttribute("rz2") != nullptr)
@@ -334,9 +334,9 @@ void MechanicalObject<DataTypes>::parse ( sofa::core::objectmodel::BaseObjectDes
 
     if (arg->getAttribute("dx2") != nullptr || arg->getAttribute("dy2") != nullptr || arg->getAttribute("dz2") != nullptr)
     {
-        translation2.setValue(type::Vec3((Real)arg->getAttributeAsFloat("dx2",0.0),
-                                      (Real)arg->getAttributeAsFloat("dy2",0.0),
-                                      (Real)arg->getAttributeAsFloat("dz2",0.0)));
+        translation2.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("dx2",0.0),
+                                      (SReal)arg->getAttributeAsFloat("dy2",0.0),
+                                      (SReal)arg->getAttributeAsFloat("dz2",0.0)));
     }
 }
 
@@ -688,7 +688,10 @@ void MechanicalObject<DataTypes>::getIndicesInSpace(sofa::type::vector<sofa::Ind
 {
     helper::ReadAccessor< Data<VecCoord> > x_rA = this->readPositions();
 
-    type::BoundingBox box(xmin, xmax, ymin, ymax, zmin, zmax);
+    type::BoundingBox box(
+        static_cast<SReal>(xmin), static_cast<SReal>(xmax),
+        static_cast<SReal>(ymin), static_cast<SReal>(ymax),
+        static_cast<SReal>(zmin), static_cast<SReal>(zmax));
 
     for (unsigned i = 0; i < x_rA.size(); ++i)
     {
@@ -1241,7 +1244,7 @@ SReal MechanicalObject<DataTypes>::compareVec(core::ConstVecId vecId, std::istre
     unsigned int count=0;
     while (compare_ref >> value_ref && compare_cur >> value_cur )
     {
-        error += fabs(value_ref-value_cur);
+        error += abs(static_cast<SReal>(value_ref)-static_cast<SReal>(value_cur));
         count ++;
     }
     if( count == 0 ) return 0; //both vector are empty, so we return 0;
@@ -1602,7 +1605,8 @@ bool vOp_vf(MechanicalObject<DataTypes>& self, core::VecId v, Real_t<DataTypes> 
 {
     if constexpr (requires(core::StateVecType_t<DataTypes, vtype> vc, Real_t<DataTypes> fc){vc[0] *= fc;})
     {
-        auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
+        // write accessor (instead of write-only accessor) because content must be updated if dirty before the multiplication
+        auto vv = helper::getWriteAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
         for (unsigned int i = 0; i < vv.size(); ++i)
         {
             vv[i] *= k;
@@ -1619,9 +1623,14 @@ bool vOp_vbf(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstVecId 
     {
         // Read accessors are created before the write-only accessor on purpose: see vOp_va.
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
+        if (vb.empty())
+            return true;
+
+        // write-only accessor (instead of write-accessor) because content is irrelevant and will be overwritten
         auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
-        vv.resize(vb.size());
-        for (unsigned int i = 0; i < vv.size(); ++i)
+        if (vv.size() < vb.size())
+            vv.resize(vb.size());
+        for (unsigned int i = 0; i < vb.size(); ++i)
         {
             vv[i] = vb[i] * k;
         }
@@ -1641,6 +1650,8 @@ bool vOp_va(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstVecId b
         // copy-on-write shared_ptr and would free the buffer captured by a write accessor
         // opened earlier. This matters in particular when v == b (self-copy of a linked Data).
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
+
+        // write-only accessor (instead of write-accessor) because content is irrelevant and will be overwritten
         auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
         vv.wref() = vb.ref();
         return true;
@@ -1659,9 +1670,14 @@ bool vOp_vb(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstVecId b
     {
         // Read accessors are created before the write-only accessor on purpose: see vOp_va.
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
-        auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
-        vv.resize(vb.size());
-        for (unsigned int i = 0; i < vv.size(); ++i)
+        if (vb.empty())
+            return true;
+
+        // write accessor (instead of write-only accessor) because content must be updated if dirty before the accumulation
+        auto vv = helper::getWriteAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
+        if (vv.size() < vb.size())
+            vv.resize(vb.size());
+        for (unsigned int i = 0; i < vb.size(); ++i)
         {
             vv[i] += vb[i];
         }
@@ -1677,9 +1693,12 @@ bool vOp_avf(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstVecId 
     {
         // Read accessors are created before the write-only accessor on purpose: see vOp_va.
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
-        auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
-        vv.resize(vb.size());
-        for (unsigned int i = 0; i < vv.size(); ++i)
+
+        // write accessor (instead of write-only accessor) because content must be updated if dirty before the accumulation
+        auto vv = helper::getWriteAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
+        if (vv.size() < vb.size())
+            vv.resize(vb.size());
+        for (unsigned int i = 0; i < vb.size(); ++i)
         {
             vv[i] *= k;
             vv[i] += vb[i];
@@ -1696,9 +1715,14 @@ bool vOp_v_inc_bf(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstV
     {
         // Read accessors are created before the write-only accessor on purpose: see vOp_va.
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
-        auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
-        vv.resize(vb.size());
-        for (unsigned int i = 0; i < vv.size(); ++i)
+        if (vb.empty())
+            return true;
+
+        // write accessor (instead of write-only accessor) because content must be updated if dirty before the accumulation
+        auto vv = helper::getWriteAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
+        if (vv.size() < vb.size())
+            vv.resize(vb.size());
+        for (unsigned int i = 0; i < vb.size(); ++i)
         {
             vv[i] += vb[i] * k;
         }
@@ -1716,10 +1740,19 @@ bool vOp_vab(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstVecId 
     {
         // Read accessors are created before the write-only accessor on purpose: see vOp_va.
         auto va = helper::getReadAccessor(*self.read(core::TVecId<atype, core::V_READ>(a)));
+        if (va.empty())
+            return true;
+
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
+        if (vb.empty())
+            return true;
+
+        // write-only accessor (instead of write-accessor) because content is irrelevant and will be overwritten
         auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
-        vv.resize(vb.size());
-        for (unsigned int i = 0; i < vv.size(); ++i)
+        const auto size = std::min(va.size(), vb.size());
+        if (vv.size() < size)
+            vv.resize(size);
+        for (unsigned int i = 0; i < size; ++i)
         {
             vv[i] = va[i] + vb[i];
         }
@@ -1735,10 +1768,19 @@ bool vOp_vabf(MechanicalObject<DataTypes>& self, core::VecId v, core::ConstVecId
     {
         // Read accessors are created before the write-only accessor on purpose: see vOp_va.
         auto va = helper::getReadAccessor(*self.read(core::TVecId<atype, core::V_READ>(a)));
+        if (va.empty())
+            return true;
+
         auto vb = helper::getReadAccessor(*self.read(core::TVecId<btype, core::V_READ>(b)));
+        if (vb.empty())
+            return true;
+
+        // write-only accessor (instead of write-accessor) because content is irrelevant and will be overwritten
         auto vv = helper::getWriteOnlyAccessor(*self.write(core::TVecId<vtype, core::V_WRITE>(v)));
-        vv.resize(vb.size());
-        for (unsigned int i = 0; i < vv.size(); ++i)
+        const auto size = std::min(va.size(), vb.size());
+        if (vv.size() < size)
+            vv.resize(size);
+        for (unsigned int i = 0; i < size; ++i)
         {
             vv[i] = va[i] + vb[i] * k;
         }
@@ -2536,8 +2578,8 @@ bool MechanicalObject<DataTypes>::addBBox(SReal* minBBox, SReal* maxBBox)
 
         for (unsigned int j = 0; j < spatial_dimensions; ++j)
         {
-            if (p[j] < minBBox[j]) minBBox[j] = p[j];
-            if (p[j] > maxBBox[j]) maxBBox[j] = p[j];
+            if (p[j] < minBBox[j]) minBBox[j] = static_cast<SReal>(p[j]);
+            if (p[j] > maxBBox[j]) maxBBox[j] = static_cast<SReal>(p[j]);
         }
     }
     return true;
