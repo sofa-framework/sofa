@@ -19,7 +19,8 @@
         <BDFIntegrationScheme order="1" printLog="false" rayleighMass="0.01" rayleighStiffness="0.01"/>
         <EigenSimplicialLDLT template="CompressedRowSparseMatrix"/>
 
-        <MechanicalObject name="dofs" template="Vec1" position="1 " rest_position="0" showObject="true" showObjectScale="20"/>
+        <MechanicalObject name="dofs" template="Vec1" position="1 " rest_position="0"/>
+        <VisualPointCloud template="Vec1" name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="20"/>
         <PointSetTopologyContainer name="topologyContainer" position="1"/>
         <UniformMass totalMass="1" topology="@topologyContainer"/>
         <RestShapeSpringsForceField points="0"/>
@@ -30,7 +31,8 @@
         <BDFIntegrationScheme order="2" printLog="false" rayleighMass="0.01" rayleighStiffness="0.01"/>
         <EigenSimplicialLDLT template="CompressedRowSparseMatrix"/>
 
-        <MechanicalObject name="dofs" template="Vec1" position="1 " rest_position="0" showObject="true" showObjectScale="20"/>
+        <MechanicalObject name="dofs" template="Vec1" position="1 " rest_position="0"/>
+        <VisualPointCloud template="Vec1" position="@dofs.position" drawMode="Point" pointSize="20"/>
         <PointSetTopologyContainer name="topologyContainer" position="1"/>
         <UniformMass totalMass="1" topology="@topologyContainer"/>
         <RestShapeSpringsForceField points="0"/>
@@ -41,7 +43,8 @@
         <BDFIntegrationScheme order="3" printLog="false" rayleighMass="0.01" rayleighStiffness="0.01"/>
         <EigenSimplicialLDLT template="CompressedRowSparseMatrix"/>
 
-        <MechanicalObject name="dofs" template="Vec1" position="1 " rest_position="0" showObject="true" showObjectScale="20"/>
+        <MechanicalObject name="dofs" template="Vec1" position="1 " rest_position="0"/>
+        <VisualPointCloud template="Vec1" position="@dofs.position" drawMode="Point" pointSize="20"/>
         <PointSetTopologyContainer name="topologyContainer" position="1"/>
         <UniformMass totalMass="1" topology="@topologyContainer"/>
         <RestShapeSpringsForceField points="0"/>

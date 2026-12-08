@@ -20,7 +20,8 @@
     <Node name="ClassicEulerImplicit" gravity="0 -9.81 0">
     	<EulerImplicitIntegrationScheme/>
     	<SparseLDLSolver template="CompressedRowSparseMatrixMat3x3d"/>
-        <MechanicalObject template="Vec3" name="Particles" restScale="1" position="0 0 0 1 0 0" showObject="1" showObjectScale="10"/>
+        <MechanicalObject template="Vec3" name="Particles" restScale="1" position="0 0 0 1 0 0"/>
+        <VisualPointCloud template="Vec3" name="Particles_visual" position="@Particles.position" drawMode="Point" pointSize="10"/>
         <UniformMass template="Vec3" name="Mass" totalMass="1.0"/>
         <FixedProjectiveConstraint template="Vec3" name="Fix Particle" indices="0" />
         <SpringForceField template="Vec3" name="Internal Spring" spring="0 1 100 0.1 1" />
@@ -30,7 +31,8 @@
     <Node name="TrapezoidalRule" gravity="0 -9.81 0">
     	<TrapezoidalIntegrationScheme/>
     	<SparseLDLSolver template="CompressedRowSparseMatrixMat3x3d"/>
-        <MechanicalObject template="Vec3" name="Particles" restScale="1" position="0 2 0 1 2 0" showObject="1" showObjectScale="10"/>
+        <MechanicalObject template="Vec3" name="Particles" restScale="1" position="0 2 0 1 2 0"/>
+        <VisualPointCloud template="Vec3" position="@Particles.position" drawMode="Point" pointSize="10"/>
         <UniformMass template="Vec3" name="Mass" totalMass="1.0"/>
         <FixedProjectiveConstraint template="Vec3" name="Fix Particle" indices="0" />
         <SpringForceField template="Vec3" name="Internal Spring" spring="0 1 100 0.1 1" />

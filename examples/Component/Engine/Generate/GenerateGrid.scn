@@ -10,6 +10,7 @@
     <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [FastTetrahedralCorotationalForceField HexahedronFEMForceField] -->
     <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
     <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [HexahedronSetGeometryAlgorithms HexahedronSetTopologyContainer TetrahedronSetGeometryAlgorithms TetrahedronSetTopologyContainer] -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
     <DefaultAnimationLoop/>
 
     <GenerateGrid template="Vec3" name="Slab" max="0.5 1.5 1" resolution="5 3 4" />
@@ -18,7 +19,8 @@
         <EulerImplicitIntegrationScheme name="default12" rayleighStiffness="0.01"  rayleighMass="0.1" />
         <TetrahedronSetTopologyContainer name="Container1" tetrahedra="@../Slab.tetrahedra" position="@../Slab.output_position" createTriangleArray="1"/>
         <TetrahedronSetGeometryAlgorithms  drawTriangles="1"/>
-        <MechanicalObject name="dofs" showObject="1"/>
+        <MechanicalObject name="dofs"/>
+        <VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1"/>
         <MeshMatrixMass name="mass" lumping="1" printMass="0" massDensity="1" />	
         <BoxROI box="-0.01 -0.01 -0.01 0.01 0.01 0.01" drawBoxes="1" name="fixedPoint"  />
         <FixedProjectiveConstraint indices="@fixedPoint.indices" />
@@ -33,7 +35,8 @@
         <EulerImplicitIntegrationScheme name="default12" rayleighStiffness="0.01" />
         <HexahedronSetTopologyContainer name="Container1" hexahedra="@../Slab.hexahedra" position="@../Slab.output_position" createQuadArray="1"/>
         <HexahedronSetGeometryAlgorithms  drawQuads="1"/>
-        <MechanicalObject name="dofs" translation="5 0 0" showObject="1"/>
+        <MechanicalObject name="dofs" translation="5 0 0"/>
+        <VisualPointCloud position="@dofs.position" drawMode="Point" pointSize="0.1"/>
         <MeshMatrixMass name="mass" lumping="1" printMass="0" massDensity="1" />	
         <BoxROI box="-4.99 -0.01 -0.01 5.01 0.01 0.01" drawBoxes="1" name="fixedPointHexa"  />
         <FixedProjectiveConstraint indices="@fixedPointHexa.indices" />

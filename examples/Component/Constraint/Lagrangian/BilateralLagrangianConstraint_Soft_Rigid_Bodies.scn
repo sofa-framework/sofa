@@ -60,7 +60,8 @@
 
             <!-- Interface (of soft body) between both bodies -->
             <Node name="MappedInterface" >
-                <MechanicalObject template="Vec3d" name="MappedDoFs" position="@../box_roi.pointsInROI" showObject="1" showObjectScale="0"/>
+                <MechanicalObject template="Vec3d" name="MappedDoFs" position="@../box_roi.pointsInROI"/>
+                <VisualPointCloud template="Vec3d" name="MappedDoFs_visual" position="@MappedDoFs.position" drawMode="Point" pointSize="0"/>
                 <BarycentricMapping input="@../DeformableDoFs" output="@MappedDoFs" />
             </Node>
 
@@ -83,7 +84,8 @@
     <Node name="RigidBody" >
         <EulerImplicitIntegrationScheme name="EulerImplicit" />
         <CGLinearSolver template="GraphScattered" name="CG-LinearSolver" iterations="25" tolerance="1e-09" threshold="1e-09" />
-        <MechanicalObject template="Rigid3d" name="rigidDofs" position="0 -15 0 0 0 0 1" showObject="1" showObjectScale="5"/>
+        <MechanicalObject template="Rigid3d" name="rigidDofs" position="0 -15 0 0 0 0 1"/>
+        <VisualPointCloud template="Rigid3d" name="rigidDofs_visual" position="@rigidDofs.position" drawMode="Frame" pointSize="5"/>
         <UniformMass name="NodalMass" totalMass="1" />
         <LinearMovementProjectiveConstraint template="Rigid3" name="MotionConstraint" keyTimes="0 1 2 10 15 9999" movements="0 0 0   0 0 0
                                               0 -5 0   0 0 0
@@ -95,7 +97,8 @@
         
         <!-- Interface (of rigid body) between both bodies -->
         <Node name="MappedRigidInterface" >
-            <MechanicalObject template="Vec3d" name="MappedDoFs" position="@DeformableGrid/DeformableCube/box_roi.pointsInROI"  showObject="1" showObjectScale="10" />
+            <MechanicalObject template="Vec3d" name="MappedDoFs" position="@DeformableGrid/DeformableCube/box_roi.pointsInROI" />
+            <VisualPointCloud template="Vec3d" position="@MappedDoFs.position" drawMode="Point" pointSize="10"/>
             <RigidMapping input="@../rigidDofs" output="@MappedDoFs" globalToLocalCoords="1"/>
         </Node>
     </Node>

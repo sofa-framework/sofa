@@ -12,13 +12,15 @@
     <DefaultAnimationLoop/>
 
     <Node name="Object1">
-        <MechanicalObject name="object1MO" template="Rigid3d" position="0 0 0 0 0 0 1" showObject="true"/>
+        <MechanicalObject name="object1MO" template="Rigid3d" position="0 0 0 0 0 0 1"/>
+        <VisualPointCloud template="Rigid3d" name="object1MO_visual" position="@object1MO.position" drawMode="Frame" pointSize="0.1"/>
     </Node>
 
     <Node name="Object2">
         <EulerImplicitIntegrationScheme rayleighMass="0" rayleighStiffness="0"/>
         <EigenSparseLU name="LULinearSolver" template="CompressedRowSparseMatrixMat3x3d"/>
-        <MechanicalObject name="object2MO" template="Rigid3d" position="0.5 0.5 0 0.2705980500730985 0.2705980500730985 0 0.9238795325112867" showObject="true"/>
+        <MechanicalObject name="object2MO" template="Rigid3d" position="0.5 0.5 0 0.2705980500730985 0.2705980500730985 0 0.9238795325112867"/>
+        <VisualPointCloud template="Rigid3d" name="object2MO_visual" position="@object2MO.position" drawMode="Frame" pointSize="0.1"/>
         <RestShapeSpringsForceField stiffness="11" angularStiffness="12"
                                     external_rest_shape="@../Object1/object1MO"
                                     points="0" external_points="0"

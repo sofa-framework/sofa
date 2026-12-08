@@ -20,7 +20,8 @@
     <Node name="Langrangian-Bileateral">
         <EulerImplicitIntegrationScheme />
         <SparseLDLSolver />
-        <MechanicalObject name="mstate" template="Vec3d" position="4 2 5  1 5 -8  0 1 -5  5 6 8" showObject="true" showObjectScale="0.2" drawMode="2" />
+        <MechanicalObject name="mstate" template="Vec3d" position="4 2 5  1 5 -8  0 1 -5  5 6 8" />
+        <VisualPointCloud template="Vec3d" name="mstate_visual" position="@mstate.position" drawMode="Sphere" sphereRadius="0.2" color="1 0 0 1"/>
         <UniformMass vertexMass="1" />
         <Node name="DistanceToPlane">
             <MechanicalObject name="distance" template="Vec1" rest_position="0 0 0 0"/>
@@ -32,7 +33,8 @@
     <Node name="Springs">
         <EulerImplicitIntegrationScheme rayleighMass="0.1" />
         <SparseLDLSolver />
-        <MechanicalObject name="mstate" template="Vec3d" position="4 2 5  1 5 -8  0 1 -5  5 6 8" showColor="0 1 0 1" showObject="true" showObjectScale="0.2" drawMode="1" />
+        <MechanicalObject name="mstate" template="Vec3d" position="4 2 5  1 5 -8  0 1 -5  5 6 8" />
+        <VisualPointCloud template="Vec3d" position="@mstate.position" drawMode="Sphere" sphereRadius="0.2" color="0 1 0 1"/>
         <UniformMass vertexMass="1" />
         <Node name="DistanceToPlane">
             <MechanicalObject name="distance" template="Vec1" rest_position="0 0 0 0"/>

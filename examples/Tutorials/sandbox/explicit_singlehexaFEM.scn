@@ -15,7 +15,8 @@
 	<DefaultAnimationLoop/>
 	<Node >
 		<RegularGridTopology  />
-		<MechanicalObject showIndices="1"  showIndicesScale="0.0004" />
+		<MechanicalObject name="dofs" />
+		<VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1" showIndices="true" indicesScale="0.0004"/>
 		<HexahedronFEMForceField  poissonRatio="0"  youngModulus="1000" />
 		<BoxROI box="0 0.75 0 1 1 1"  position="@[-2].rest_position"   />
 		<FixedProjectiveConstraint indices="@[-1].indices" />

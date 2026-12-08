@@ -4,6 +4,7 @@
     <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
     <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TriangleSetGeometryAlgorithms TriangleSetTopologyContainer TriangleSetTopologyModifier] -->
     <RequiredPlugin pluginName="Sofa.Component.Topology.Utility"/> <!-- Needed to use components [TopologicalChangeProcessor] -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
     <DefaultAnimationLoop/>
     
     <TriangleSetTopologyContainer name="mesh" 
@@ -11,7 +12,8 @@
                                 triangles="0 1 4 1 2 4 0 4 3" />
     <TriangleSetTopologyModifier name="Modifier" />
     <TriangleSetGeometryAlgorithms template="Vec3" name="GeomAlgo"  drawTriangles="1" />
-    <MechanicalObject position="@mesh.position" showIndices="true" showIndicesScale="0.0002" />
+    <MechanicalObject name="dofs" position="@mesh.position" />
+    <VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1" showIndices="true" indicesScale="0.0002"/>
     <TriangularFEMForceField template="Vec3" name="FEM" method="large" poissonRatio="0.3" youngModulus="60" />
     <UniformMass totalMass="1.0"/>
     <TopologicalChangeProcessor listening="1" filename="AddingPointInTriangleProcess.txt" />
