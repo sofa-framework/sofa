@@ -1,0 +1,37 @@
+name: PR check - ci-depends-on
+
+# ===============================================================
+# ===============================================================
+
+on:
+  pull_request:
+    types: [opened, edited]
+
+jobs:
+  post-status:
+    runs-on: launcher
+    if: github.repository_owner == 'sofa-framework' && (github.event.action == 'opened' || github.event.changes.body != null)
+    permissions:
+      contents: read
+      pull-requests: write   # for publish_github_message()
+      statuses: write        # for update_action_status()
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+        with:
+          repository: sofa-framework/ci
+          ref: master
+          path: ./ci
+
+      - name: Run when PR is opened or a commit is pushed in a PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          OWNER_NAME: ${{ github.event.pull_request.head.repo.owner.login }}
+          PR_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "This step runs only when a PR is opened or its body is modified."
+
+          # Trigger the ci-depends-on check
+          python3 ci/scripts/checkCIDependsOnStatus.py
