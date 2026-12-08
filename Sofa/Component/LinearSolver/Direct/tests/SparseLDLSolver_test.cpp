@@ -643,19 +643,21 @@ TEST_P(SparseLDLSolverBlockVsScalar, AddJMInvJt)
         J.add(1, systemSize - 1, 1.); // the last DOF (possibly in an incomplete block)
     }
 
-    const auto compute = [&]<class MatrixType>()
+    // FullMatrix must not be copied (its implicit copy constructor is shallow): the result is an
+    // output parameter instead of a returned value
+    const auto compute = [&]<class MatrixType>(sofa::linearalgebra::FullMatrix<SReal>& result)
     {
         auto solver = createSolver<MatrixType>();
         MatrixType A = buildMatrix<MatrixType>(system);
         solver->invert(A);
-        sofa::linearalgebra::FullMatrix<SReal> result(nbConstraints, nbConstraints);
+        result.resize(nbConstraints, nbConstraints);
         result.clear();
         solver->addJMInvJtLocal(&A, &result, &J, 2.);
-        return result;
     };
 
-    const auto resScalar = compute.template operator()<ScalarMatrix>();
-    const auto resBlock = compute.template operator()<BlockMatrix>();
+    sofa::linearalgebra::FullMatrix<SReal> resScalar, resBlock;
+    compute.template operator()<ScalarMatrix>(resScalar);
+    compute.template operator()<BlockMatrix>(resBlock);
 
     SReal maxDiff = 0, maxValue = 0;
     for (int i = 0; i < nbConstraints; ++i)
