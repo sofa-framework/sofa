@@ -163,8 +163,8 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v5
         with:
-          repository: bakpaul/ci
-          ref: 26_12_fix_github_posting
+          repository: sofa-framework/ci
+          ref: master
           path: ./ci
 
       - name: Check push on master case (e.g. merge)
