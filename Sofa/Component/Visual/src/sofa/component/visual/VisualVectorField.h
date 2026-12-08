@@ -40,8 +40,13 @@ public:
     SOFA_CLASS(VisualVectorField, core::visual::VisualModel);
 
 private:
+    using Coord = Coord_t<DataTypes>;
+    using Deriv = Deriv_t<DataTypes>;
     using VecCoord = VecCoord_t<DataTypes>;
     using VecDeriv = VecDeriv_t<DataTypes>;
+
+    static type::Vec3 toVec3Position(const Coord& coord);
+    static type::Vec3 toVec3Vector(const Deriv& deriv);
 
 public:
     Data<VecCoord> d_position;

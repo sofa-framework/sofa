@@ -32,6 +32,7 @@ void registerVisualPointCloud(sofa::core::ObjectFactory* factory)
         .add<VisualPointCloud<defaulttype::Vec1Types>>()
         .add<VisualPointCloud<defaulttype::Vec2Types>>()
         .add<VisualPointCloud<defaulttype::Vec3Types>>(true)
+        .add<VisualPointCloud<defaulttype::Vec6Types>>()
         .add<VisualPointCloud<defaulttype::Rigid2Types>>()
         .add<VisualPointCloud<defaulttype::Rigid3Types>>()
     );
@@ -40,6 +41,7 @@ void registerVisualPointCloud(sofa::core::ObjectFactory* factory)
 template class SOFA_COMPONENT_VISUAL_API VisualPointCloud<defaulttype::Vec1Types>;
 template class SOFA_COMPONENT_VISUAL_API VisualPointCloud<defaulttype::Vec2Types>;
 template class SOFA_COMPONENT_VISUAL_API VisualPointCloud<defaulttype::Vec3Types>;
+template class SOFA_COMPONENT_VISUAL_API VisualPointCloud<defaulttype::Vec6Types>;
 template class SOFA_COMPONENT_VISUAL_API VisualPointCloud<defaulttype::Rigid2Types>;
 template class SOFA_COMPONENT_VISUAL_API VisualPointCloud<defaulttype::Rigid3Types>;
 

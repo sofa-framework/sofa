@@ -103,14 +103,29 @@ public:
 
     Data< bool >  d_useTopology; ///< Shall this object rely on any active topology to initialize its size and positions
 
+    /// @name Deprecated visualization data
+    /// The rendering of the degrees of freedom has been moved out of MechanicalObject.
+    /// Use VisualPointCloud (positions, indices) and VisualVectorField (velocities) instead.
+    /// For backward compatibility, those components are automatically added to the scene when
+    /// the following data are set from a scene file (see createVisualComponentsFromDeprecatedData).
+    /// @{
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_POINTCLOUD()
     Data< bool >  showObject; ///< Show objects. (default=false)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_POINTCLOUD()
     Data< float > showObjectScale; ///< Scale for object display. (default=0.1)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_POINTCLOUD()
     Data< bool >  showIndices; ///< Show indices. (default=false)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_POINTCLOUD()
     Data< float > showIndicesScale; ///< Scale for indices display. (default=0.02)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_VECTORFIELD()
     Data< bool >  showVectors; ///< Show velocity. (default=false)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_VECTORFIELD()
     Data< float > showVectorsScale; ///< Scale for vectors display. (default=0.0001)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_DRAWSTYLE()
     Data< int > drawMode; ///< The way vectors will be drawn: - 0: Line - 1:Cylinder - 2: Arrow.  The DOFS will be drawn: - 0: point - >1: sphere. (default=0)
+    SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_DRAWSTYLE()
     Data< type::RGBAColor > d_color; ///< Color for object display. (default=[1 1 1 1])
+    /// @}
 
     void init() override;
     void reinit() override;
@@ -317,8 +332,6 @@ public:
     void printDOF(core::ConstVecId, std::ostream& =std::cerr, int firstIndex=0, int range=-1 ) const override;
     unsigned printDOFWithElapsedTime(core::ConstVecId, unsigned =0, unsigned =0, std::ostream& =std::cerr ) override;
 
-    void draw(const core::visual::VisualParams* vparams) override;
-
     /// @}
 
     // handle state changes
@@ -407,14 +420,21 @@ protected :
         getReadAccessor(core::ConstVecId v);
 
     /**
-    * @brief Internal function : Draw indices in 3d coordinates.
+    * @brief Backward compatibility for the deprecated visualization data.
+    *
+    * When the deprecated visualization data are set (from a scene file), a deprecation message
+    * is emitted and the equivalent VisualPointCloud and/or VisualVectorField components are
+    * created in the context of this object, with their inputs linked to this object.
     */
-    void drawIndices(const core::visual::VisualParams* vparams);
+    void createVisualComponentsFromDeprecatedData();
 
     /**
-    * @brief Internal function : Draw vectors
+    * @brief Create, through the ObjectFactory, a visual component templated on the same type
+    * as this object. Returns nullptr and emits a warning if it cannot be created.
     */
-    void drawVectors(const core::visual::VisualParams* vparams);
+    sofa::core::objectmodel::BaseComponent::SPtr createVisualComponent(
+        const std::string& className,
+        const std::map<std::string, std::string>& attributes);
 
     /// Given the number of a constraint Equation, find the index in the MatrixDeriv C, where the constraint is actually stored
     // unsigned int getIdxConstraintFromId(unsigned int id) const;
@@ -440,10 +460,6 @@ void MechanicalObject<defaulttype::Rigid3Types>::addFromBaseVectorSameSize(core:
 
 template<> SOFA_COMPONENT_STATECONTAINER_API
 void MechanicalObject<defaulttype::Rigid3Types>::addFromBaseVectorDifferentSize(core::VecId dest, const linearalgebra::BaseVector* src, unsigned int &offset );
-
-
-template<> SOFA_COMPONENT_STATECONTAINER_API
-void MechanicalObject<defaulttype::Rigid3Types>::draw(const core::visual::VisualParams* vparams);
 
 
 
