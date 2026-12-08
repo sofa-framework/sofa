@@ -42,7 +42,7 @@ namespace sofa::simulation
 {
 
 /**
- *  \brief Component responsible of integrating the time for the full simulation base don a Newton-Raphson algorithm.
+ *  \brief Component responsible of integrating the time for the full simulation based on a Newton-Raphson algorithm.
  */
 class SOFA_SIMULATION_CORE_API NewtonRaphson : public CollisionAnimationLoop,
                                                public TaskSchedulerUser,
