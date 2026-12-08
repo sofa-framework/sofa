@@ -17,7 +17,7 @@
     <BlockGaussSeidelConstraintSolver maxIt="1000" tolerance="1e-10" printLog="false" />
 
     <Node name="Object1">
-        <MechanicalObject name="ms" template="Rigid3" position="0 0 0 0 0 0 0 1" showObject="false"/>
+        <MechanicalObject name="ms" template="Rigid3" position="0 0 0 0 0 0 0 1"/>
         <SphereCollisionModel radius="0.01" color="0 1 0 1" />
     </Node>
 

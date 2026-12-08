@@ -28,7 +28,8 @@
     <GenericConstraintCorrection />
 
     <EdgeSetTopologyContainer position="@translate.output_position" edges="@loader.edges" />
-    <MechanicalObject name="defoDOF" template="Vec3d" showObject="1" />
+    <MechanicalObject name="defoDOF" template="Vec3d" />
+    <VisualPointCloud template="Vec3d" name="defoDOF_visual" position="@defoDOF.position" drawMode="Point" pointSize="0.1"/>
     <EdgeSetGeometryAlgorithms drawEdges="true" />
     <FixedProjectiveConstraint indices="0" />
     <DiagonalMass  name="mass" totalMass="1e-3"/>

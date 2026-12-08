@@ -27,7 +27,8 @@
         <EulerImplicitIntegrationScheme name="cg_odesolver" printLog="false"  rayleighStiffness="0.1" rayleighMass="0.1" />
         <CGLinearSolver iterations="25" name="linear solver" tolerance="1.0e-9" threshold="1.0e-9" />
         <MeshOBJLoader name="loader" filename="mesh/cubeQuad.obj" />
-        <MechanicalObject template="Vec3" src="@loader" name="Quads" showObject="1" />
+        <MechanicalObject template="Vec3" src="@loader" name="Quads" />
+        <VisualPointCloud template="Vec3" name="Quads_visual" position="@Quads.position" drawMode="Point" pointSize="0.1"/>
         <QuadSetTopologyContainer src="@loader" name="Quad_topo" listening="1" />
         <QuadSetTopologyModifier name="Modifier" />
         <QuadSetGeometryAlgorithms />

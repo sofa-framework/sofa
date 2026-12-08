@@ -27,7 +27,8 @@
     <EulerImplicitIntegrationScheme name="backward_Euler" rayleighStiffness="0.1" rayleighMass="0.1" />
 
     <RegularGridTopology name="grid" min="-0.05 -0.01 -0.01" max="0.05 0.01 0.01" n="20 5 5"/>
-    <MechanicalObject template="Vec3" name="state" showObject="true"/>
+    <MechanicalObject template="Vec3" name="state"/>
+    <VisualPointCloud template="Vec3" name="state_visual" position="@state.position" drawMode="Point" pointSize="0.1"/>
 
     <NodalMassDensity property="1100"/>
     <FEMMass template="Vec3,Hexahedron"/>

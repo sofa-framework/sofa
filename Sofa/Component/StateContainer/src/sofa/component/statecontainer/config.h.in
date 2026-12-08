@@ -36,3 +36,24 @@ namespace sofa::component::statecontainer
 	constexpr const char* MODULE_NAME = "@PROJECT_NAME@";
 	constexpr const char* MODULE_VERSION = "@PROJECT_VERSION@";
 } // namespace sofa::component::statecontainer
+
+#ifdef SOFA_BUILD_SOFA_COMPONENT_STATECONTAINER
+#define SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_POINTCLOUD()
+#else
+#define SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_POINTCLOUD() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.06", "MechanicalObject no longer renders its degrees of freedom. Use the component VisualPointCloud (Sofa.Component.Visual) instead, linking its position to the position of the MechanicalObject.")
+#endif
+
+#ifdef SOFA_BUILD_SOFA_COMPONENT_STATECONTAINER
+#define SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_VECTORFIELD()
+#else
+#define SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_VECTORFIELD() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.06", "MechanicalObject no longer renders its velocities. Use the component VisualVectorField (Sofa.Component.Visual) instead, linking its position and vector to the position and velocity of the MechanicalObject.")
+#endif
+
+#ifdef SOFA_BUILD_SOFA_COMPONENT_STATECONTAINER
+#define SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_DRAWSTYLE()
+#else
+#define SOFA_ATTRIBUTE_DEPRECATED__MECHANICALOBJECT_DRAWSTYLE() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.06", "MechanicalObject no longer renders its degrees of freedom and velocities. Use the components VisualPointCloud and VisualVectorField (Sofa.Component.Visual) instead.")
+#endif
