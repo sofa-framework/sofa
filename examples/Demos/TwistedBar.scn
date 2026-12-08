@@ -1,0 +1,110 @@
+<?xml version="1.0"?>
+<!--
+    Twisted bar: supercoiling of a hyperelastic bar.
+
+    A rubber bar (generated hexahedral grid, Neo-Hookean material) is clamped at its left end.
+    Its right end is attached to a rigid frame which:
+      1. rotates 3 full turns around the bar axis (t = 0 to 6 s),
+      2. then moves towards the clamped end (t = 6 to 9 s).
+    The twisted bar first takes a helical shape, then the axial compression releases the
+    stored torsion into bending: the bar buckles and coils on itself (plectoneme), as a
+    phone cord or a twisted rubber band does.
+
+    Large rotations and large strains: this scene cannot be reproduced with linear elasticity.
+
+    The motion of the right end is driven by a Rigid3 frame animated with
+    LinearMovementProjectiveConstraint. The rotation is given as quarter-turn keyframes,
+    because the orientation is interpolated with a slerp (shortest path between two keyframes).
+    The end face of the bar is attached to points rigidly mapped on the frame using stiff springs.
+-->
+<Node name="root" dt="0.01" gravity="0 -9.81 0">
+
+    <Node name="plugins">
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint,LinearMovementProjectiveConstraint] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI] -->
+        <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [SparseLDLSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Ordering"/> <!-- Needed to use components [NaturalOrderingMethod] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSystem"/> <!-- Needed to use components [ConstantSparsityPatternSystem] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [FEMMass,NodalMassDensity,UniformMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [VonMisesStress] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.HyperElastic"/> <!-- Needed to use components [HyperelasticityFEMForceField,NeoHookeanMaterial] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [RestShapeSpringsForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/> <!-- Needed to use components [RegularGridTopology] -->
+        <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [LineAxis,VisualGrid,VisualStyle] -->
+        <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglSceneFrame] -->
+    </Node>
+
+    <DefaultAnimationLoop/>
+    <VisualStyle displayFlags="hideBehaviorModels showForceFields" />
+
+    <Node name="bar">
+        <!-- Low stiffness damping: Rayleigh damping also acts on the attachment springs and would make the end lag behind the frame -->
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0.1"/>
+        <ConstantSparsityPatternSystem template="CompressedRowSparseMatrix" name="A" checkIndices="false"/>
+        <NaturalOrderingMethod/>
+        <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrix"/>
+
+        <!-- 30 cm x 3 cm x 3 cm rubber bar -->
+        <RegularGridTopology name="grid" min="-0.15 -0.015 -0.015" max="0.15 0.015 0.015" n="33 5 5"/>
+        <MechanicalObject template="Vec3" name="state"/>
+
+        <NodalMassDensity property="1100"/>
+        <FEMMass template="Vec3,Hexahedron"/>
+
+        <NeoHookeanMaterial name="material" youngModulus="1e6" poissonRatio="0.45"/>
+        <HyperelasticityFEMForceField name="FEM" template="Vec3,Hexahedron" topology="@grid"
+                                      computeForceStrategy="parallel" computeForceDerivStrategy="parallel"/>
+        <VonMisesStress template="Vec3,Hexahedron" name="stress" topology="@grid" stressEvaluator="@material"
+                        colorMap="green yellow orange red purple #221C35"/>
+
+        <!-- Left end: clamped -->
+        <BoxROI template="Vec3" name="left_roi" box="-0.151 -0.016 -0.016   -0.149 0.016 0.016" drawBoxes="1"/>
+        <FixedProjectiveConstraint template="Vec3" indices="@left_roi.indices"/>
+
+        <!-- Right end: follows the driving frame -->
+        <BoxROI template="Vec3" name="right_roi" box="0.149 -0.016 -0.016   0.151 0.016 0.016" drawBoxes="1"/>
+        <RestShapeSpringsForceField template="Vec3" points="@right_roi.indices"
+                                    external_rest_shape="@/driver/attachment/points" stiffness="1e7"/>
+    </Node>
+
+    <!-- Kinematic frame driving the right end of the bar.
+         Declared after the bar so that the BoxROI of the bar is initialized before the attachment points. -->
+    <Node name="driver">
+        <EulerImplicitIntegrationScheme/>
+        <CGLinearSolver iterations="10" tolerance="1e-12" threshold="1e-12"/>
+
+        <MechanicalObject template="Rigid3" name="frame" position="0.15 0 0  0 0 0 1" showObject="true" showObjectScale="0.03"/>
+        <UniformMass template="Rigid3" totalMass="1"/>
+
+        <!-- Movements: dx dy dz  rx ry rz (relative to the initial pose, angles in radians) -->
+        <!-- 3 turns in quarter-turn steps of 0.5 s, then a translation of -0.12 along x -->
+        <LinearMovementProjectiveConstraint template="Rigid3" indices="0"
+            keyTimes="0 0.5 1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 9 1e12"
+            movements="0 0 0  0.000000 0 0
+                       0 0 0  1.570796 0 0
+                       0 0 0  3.141593 0 0
+                       0 0 0  4.712389 0 0
+                       0 0 0  6.283185 0 0
+                       0 0 0  7.853982 0 0
+                       0 0 0  9.424778 0 0
+                       0 0 0  10.995574 0 0
+                       0 0 0  12.566371 0 0
+                       0 0 0  14.137167 0 0
+                       0 0 0  15.707963 0 0
+                       0 0 0  17.278760 0 0
+                       0 0 0  18.849556 0 0
+                       -0.12 0 0  18.849556 0 0
+                       -0.12 0 0  18.849556 0 0"/>
+
+        <!-- Points of the right end face of the bar, rigidly attached to the frame -->
+        <Node name="attachment">
+            <MechanicalObject template="Vec3" name="points" position="@/bar/right_roi.pointsInROI"/>
+            <RigidMapping globalToLocalCoords="true"/>
+        </Node>
+    </Node>
+
+</Node>
