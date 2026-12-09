@@ -135,7 +135,7 @@ struct DrawSurfaceElementColoredMesh
     : public BaseDrawColoredMesh<DrawSurfaceElementColoredMesh<TElementType>>
 {
     using ElementType = TElementType;
-    friend BaseDrawColoredMesh;
+    friend BaseDrawColoredMesh<DrawSurfaceElementColoredMesh<TElementType>>;
 
     template<class PositionContainer, class IndicesContainer, class ColorContainer>
     void doDraw(
