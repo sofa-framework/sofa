@@ -485,10 +485,8 @@ void NewtonRaphson::solveConstraints(const core::MechanicalParams* mparams, cons
 
 void registerNewtonRaphson(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("Component responsible of integrating the time for the full simulation base don a Newton-Raphson algorithm")
-        .add<NewtonRaphson>()
-        .addDocumentationURL(std::string(sofa::SOFA_DOCUMENTATION_URL) + std::string("TODO"))
-        .addDescription(R"(Component responsible of integrating the time for the full simulation base don a Newton-Raphson algorithm)"));
+    factory->registerObjects(core::ObjectRegistrationData("Component responsible of integrating the time for the full simulation based on a Newton-Raphson algorithm")
+        .add<NewtonRaphson>());
 }
 
 } // namespace sofa
