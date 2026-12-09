@@ -48,7 +48,7 @@ void TaskSchedulerUser::initTaskScheduler(bool forceInit)
         {
             const auto nbCPUCores = static_cast<int>(sofa::simulation::TaskScheduler::GetHardwareThreadsCount());
             nbThreads.wref() = nbCPUCores + nbThreads;
-            nbThreads.wref() = std::max(0, nbThreads.ref());
+            nbThreads.wref() = std::max(1, nbThreads.ref());
         }
 
         m_taskScheduler->init(nbThreads);
