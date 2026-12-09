@@ -105,7 +105,6 @@ jobs:
 
             echo "Workspace folder for this build will be $WORKSPACE"
 
-<<<<<<< HEAD
             ## Setup github
             # Git config (needed by CMake ExternalProject)
             if ! git config --get user.name; then
@@ -127,9 +126,6 @@ jobs:
           token: ${{ github.token }}
 
       - name: Clone SOFA and CI
-=======
-      - name: Clone SOFA, CI and Regression
->>>>>>> 906e17ff98 (Use the python scripts instead of the bash-based scripts)
         id: clone
         shell: bash
         run: |
@@ -495,11 +491,11 @@ jobs:
 
           if [[ "${{ inputs.generate-binaries }}" == "false" ]]; then
             if [[  "${{ steps.unit-tests-step.outcome }}" == "failure"          || "${{ steps.scene-tests-step.outcome }}" == "failure"           || "${{ steps.regression-tests-step.outcome }}" == "failure" ]] &&
-               [[ -f "${{ env.SOFA_BUILD_DIR }}/tests_results/unit/summary.txt" ]]  &&
-               [[ "${{ inputs.with-all-tests }}" == "false" || -f "${{ env.SOFA_BUILD_DIR }}/tests_results/scene/summary.txt" && -f "${{ env.SOFA_BUILD_DIR }}/tests_results/regression/summary.txt"  ]]; then
+               [[ -f "${{ env.BUILD_DIR }}/tests_results/unit/summary.txt" ]]  &&
+               [[ "${{ inputs.with-all-tests }}" == "false" || -f "${{ env.BUILD_DIR }}/tests_results/scene/summary.txt" && -f "${{ env.BUILD_DIR }}/tests_results/regression/summary.txt"  ]]; then
               echo "❌ Tests have resulted in : "
               echo ""
-              python3 ${{ env.CI_DIR }}/scripts/tests/generate-tests-table.py "${{ env.SOFA_BUILD_DIR }}/tests_results/"
+              python3 ${{ env.CI_DIR }}/scripts/tests/generate-tests-table.py "${{ env.BUILD_DIR }}/tests_results/"
               echo ""
               echo "#----------------------------------------#"
               echo "#---------------Quick Logs---------------#"
@@ -508,12 +504,12 @@ jobs:
                 do
                   for errorType in 'errors' 'crashes' 'failures';
                   do
-                    if [ -f "${{ env.SOFA_BUILD_DIR }}/tests_results/${testType}/${testType}_${errorType}.txt" ]; then
+                    if [ -f "${{ env.BUILD_DIR }}/tests_results/${testType}/${testType}_${errorType}.txt" ]; then
                       capitalized="$(echo "${testType:0:1}" | tr '[:lower:]' '[:upper:]')${testType:1}"
                       echo ""
                       echo -e "${bold}${capitalized} ${errorType}:${normal}"
                       echo ""
-                      cat "${{ env.SOFA_BUILD_DIR }}/tests_results/${testType}/${testType}_${errorType}.txt"
+                      cat "${{ env.BUILD_DIR }}/tests_results/${testType}/${testType}_${errorType}.txt"
                       echo ""
                       echo "#----------------------------------------#"
                     fi
@@ -528,7 +524,7 @@ jobs:
             else
               echo "✅ Tests were successful : "
               echo ""
-              python3 ${{ env.CI_DIR }}/scripts/tests/generate-tests-table.py "${{ env.SOFA_BUILD_DIR }}/tests_results/"
+              python3 ${{ env.CI_DIR }}/scripts/tests/generate-tests-table.py "${{ env.BUILD_DIR }}/tests_results/"
               echo ""
             fi
           fi
