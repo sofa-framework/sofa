@@ -193,33 +193,6 @@ jobs:
 
           cd $WORKSPACE
 
-          ## Clone Regression and use ci-depends-on structure
-          regression_branch=${{ inputs.sofa-branch-name }}
-          regression_repo_url="https://www.github.com/sofa-framework/Regression"
-
-
-          # check if ci has a ci-depends-on
-          regression_ci_depends_on=$(echo "${{ inputs.ci-depends-on }}" | jq .Regression)
-          if [ -n "${{ inputs.ci-depends-on }}" ] && [ "$regression_ci_depends_on" != "null" ]; then
-              echo "ci-depends-on for Regression repository detected."
-              regression_repo_url=$(echo "${{ inputs.ci-depends-on }}" | jq .Regression.repo_url)
-              regression_branch=$(echo "${{ inputs.ci-depends-on }}" | jq .Regression.branch_name)
-          fi
-          echo "REGRESSION_BRANCH=$regression_branch" >> $GITHUB_ENV
-
-
-          echo "Cloning Regression from remote ${regression_repo_url}, selecting branch ${regression_branch}"
-
-          if [ -d  $WORKSPACE/Regression ]; then
-              rm -rf $WORKSPACE/Regression
-          fi
-          REGRESSION_DIR=$WORKSPACE/Regression
-          echo "REGRESSION_DIR=$REGRESSION_DIR" >> $GITHUB_ENV
-
-          git clone -b ${regression_branch//\"} --single-branch ${regression_repo_url//\"}
-
-          cd $WORKSPACE
-
           ## Setup build folder
           if [ "${{ inputs.force-full-build }}" == "true" ] && [ -d  $WORKSPACE/build ]; then
               rm -rf $WORKSPACE/build
@@ -420,6 +393,7 @@ jobs:
               fi
           fi
 
+
       - name: Regression tests
         id: regression-tests-step
         if: always() && steps.build-step.outcome == 'success' && inputs.generate-binaries == false && inputs.with-all-tests == true
@@ -433,21 +407,37 @@ jobs:
               docker run --rm \
                   --user 1000:1000 --network=host -v $WORKSPACE:/workspace \
                   ${DOCKER_IMAGE} \
-                  /bin/bash -c "export REGRESSION_DIR="$DOCKER_REGRESSION_DIR"; cd /workspace;. ${DOCKER_CI_DIR}/scripts/tests/setup-test-env.sh \"${DOCKER_BUILD_DIR}\" \"${DOCKER_CI_DIR}/scripts/\" \"${NODE_NAME}\" \"${{ inputs.python-version }}\";  env ; \${VM_PYTHON3_EXECUTABLE} ${DOCKER_REGRESSION_DIR}/SofaRegressionProgram/SofaRegressionProgram.py --input "${DOCKER_SRC_DIR}/examples" --input "${DOCKER_SRC_DIR}/applications"  --input "${DOCKER_BUILD_DIR}/external_directories/fetched" --output-logs-errors "\${RESULTS_DIR}/regression"  --jobs \${VM_MAX_PARALLEL_TESTS} "
+                  /bin/bash -c "env ; cd /workspace; /bin/bash $DOCKER_CI_DIR/scripts/test.sh $DOCKER_BUILD_DIR $DOCKER_SRC_DIR $DOCKER_CI_DIR/scripts/ ${NODE_NAME} ${{ inputs.python-version }} REGRESSION"
           else
               echo "Launching regression test suite"
 
-              . ${CI_DIR}/scripts/tests/setup-test-env.sh "${BUILD_DIR}" "${CI_DIR}/scripts/" "${NODE_NAME}" "${{ inputs.python-version }}"
-              env
-              ${VM_PYTHON3_EXECUTABLE} ${REGRESSION_DIR}/SofaRegressionProgram/SofaRegressionProgram.py --input "${SRC_DIR}/examples" --input "${SRC_DIR}/applications"  --input "${BUILD_DIR}/external_directories/fetched" --output-logs-errors "${RESULTS_DIR}/regression"  -j ${VM_MAX_PARALLEL_TESTS}
+              bash ${CI_DIR}/scripts/test.sh "${BUILD_DIR}" "${SRC_DIR}" "${CI_DIR}/scripts/" "${NODE_NAME}" "${{ inputs.python-version }}" "REGRESSION"
           fi
 
-          if [[ ! "$(cd "${{ env.BUILD_DIR }}/tests_results/regression" && find . -maxdepth 1 -type f)" == *"summary"* ]]; then
+          if [[ "$(cd "${{ env.BUILD_DIR }}/tests_results/" && find . -maxdepth 1 -type f)" == *"regression-tests_"* ]]; then
+            exit 1
+          fi
+
+          ########## BEGIN of handmade fixup
+          ##### Create expected output file from new regressions script to enable 'quick summary computing' in later stage
+          ##### This will be removed once the new regression tests scripts are enabled on unix
+
+          sed -i.bak \
+            -e 's/regressions_suites/test_suite/g' \
+            -e 's/regressions_total/test_total/g' \
+            -e 's/regressions_disabled/disabled_tests/g' \
+            -e 's/regressions_failures/failures/g' \
+            -e 's/regressions_errors/crashes/g' \
+            -e 's/regressions_duration/duration/g' \
+            "${{ env.BUILD_DIR }}/tests_results/regression-tests/regression-tests_results.txt"
+
+          mkdir -p "${{ env.BUILD_DIR }}/tests_results/regression"
+          cp  "${{ env.BUILD_DIR }}/tests_results/regression-tests/regression-tests_results.txt" "${{ env.BUILD_DIR }}/tests_results/regression/summary.txt"
+
+          ########## END of handmade fixup
+
+          if [[ "$(awk -F= '$1=="crashes" {print $2}' ${{ env.BUILD_DIR }}/tests_results/regression/summary.txt)" != '0' || "$(awk -F= '$1=="failures" {print $2}' ${{ env.BUILD_DIR }}/tests_results/regression/summary.txt)" != "0" ]]; then
               exit 1
-          else
-              if [[ "$(awk -F= '$1=="crashes" {print $2}' ${{ env.BUILD_DIR }}/tests_results/regression/summary.txt)" != '0' || "$(awk -F= '$1=="failures" {print $2}' ${{ env.BUILD_DIR }}/tests_results/regression/summary.txt)" != "0" ]]; then
-                  exit 1
-              fi
           fi
 
 
@@ -505,7 +495,8 @@ jobs:
 
           if [[ "${{ inputs.generate-binaries }}" == "false" ]]; then
             if [[  "${{ steps.unit-tests-step.outcome }}" == "failure"          || "${{ steps.scene-tests-step.outcome }}" == "failure"           || "${{ steps.regression-tests-step.outcome }}" == "failure" ]] &&
-               [[ -f "${{ env.SOFA_BUILD_DIR }}/tests_results/unit/summary.txt" && -f "${{ env.SOFA_BUILD_DIR }}/tests_results/scene/summary.txt" && -f "${{ env.SOFA_BUILD_DIR }}/tests_results/regression/summary.txt"  ]]; then
+               [[ -f "${{ env.SOFA_BUILD_DIR }}/tests_results/unit/summary.txt" ]]  &&
+               [[ "${{ inputs.with-all-tests }}" == "false" || -f "${{ env.SOFA_BUILD_DIR }}/tests_results/scene/summary.txt" && -f "${{ env.SOFA_BUILD_DIR }}/tests_results/regression/summary.txt"  ]]; then
               echo "❌ Tests have resulted in : "
               echo ""
               python3 ${{ env.CI_DIR }}/scripts/tests/generate-tests-table.py "${{ env.SOFA_BUILD_DIR }}/tests_results/"
