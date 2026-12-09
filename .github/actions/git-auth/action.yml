@@ -1,0 +1,78 @@
+name: Git auth
+description: Make every git HTTPS request to github.com authenticated
+inputs:
+  token:
+    description: Token to use (defaults to the job's GITHUB_TOKEN)
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    # ---------- Linux / macOS ----------
+    - name: Configure git auth (bash)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+        echo "::add-mask::$AUTH"
+        {
+          echo "GIT_CONFIG_COUNT=1"
+          echo "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader"
+          echo "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $AUTH"
+        } >> "$GITHUB_ENV"
+
+    - name: Check git credentials (bash)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        out=$(GIT_TRACE_CURL=1 git ls-remote https://github.com/sofa-framework/sofa.git HEAD 2>&1 >/dev/null) \
+          || { echo "$out" | tail -n 15; echo "::error::git ls-remote failed"; exit 1; }
+
+        if grep -qi 'send header: authorization' <<<"$out"; then
+          echo "git credentials OK"
+        else
+          echo "$out" | grep -i 'send header' || true
+          echo "::error::git is not sending credentials"
+          exit 1
+        fi
+
+    # ---------- Windows ----------
+    - name: Configure git auth (pwsh)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN"))
+        Write-Host "::add-mask::$auth"
+        Add-Content -Path $env:GITHUB_ENV -Encoding utf8 -Value @(
+          "GIT_CONFIG_COUNT=1",
+          "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader",
+          "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+        )
+
+    - name: Check git credentials (pwsh)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        # Git writes its trace to stderr; don't let that abort the script
+        $ErrorActionPreference = 'Continue'
+        $env:GIT_TRACE_CURL = '1'
+        $out = (git ls-remote https://github.com/sofa-framework/sofa.git HEAD 2>&1 | Out-String)
+        $code = $LASTEXITCODE
+        Remove-Item Env:GIT_TRACE_CURL
+
+        if ($code -ne 0) {
+          ($out -split "`r?`n" | Select-Object -Last 15) -join "`n" | Write-Host
+          Write-Host "::error::git ls-remote failed (exit code $code)"
+          exit 1
+        }
+
+        if ($out -match '(?i)send header: authorization') {
+          Write-Host "git credentials OK"
+        } else {
+          ($out -split "`r?`n" | Select-String -Pattern 'send header' -SimpleMatch:$false) | Write-Host
+          Write-Host "::error::git is not sending credentials"
+          exit 1
+        }
