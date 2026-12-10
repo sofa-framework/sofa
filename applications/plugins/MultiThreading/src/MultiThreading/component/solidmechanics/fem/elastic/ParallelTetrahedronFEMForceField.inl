@@ -26,7 +26,6 @@
 #include <sofa/simulation/task/TaskScheduler.h>
 #include <sofa/simulation/task/MainTaskSchedulerFactory.h>
 #include <sofa/simulation/task/ParallelForEach.h>
-#include <cassert>
 
 namespace multithreading::component::forcefield::solidmechanics::fem::elastic
 {
@@ -69,43 +68,43 @@ template <class Function>
 void ParallelTetrahedronFEMForceField<DataTypes>::addDForceGeneric(VecDeriv& df, const VecDeriv& dx,
     Real kFactor, const VecElement& indexedElements, Function f)
 {
-    std::mutex mutex;
-    sofa::simulation::parallelForEachRange(*m_taskScheduler, indexedElements.begin(), indexedElements.end(),
-           [&indexedElements, this, kFactor, &dx, &df, &f, &mutex](const auto& range)
-           {
-               auto elementId = std::distance(indexedElements.begin(), range.start);
+    // One accumulation buffer per range of elements: each task writes only to its own
+    // buffer, so no lock is needed. The buffers are then summed in parallel over the
+    // nodes, always in the same order, which also makes the result deterministic.
+    const auto ranges = sofa::simulation::makeRangesForLoop(
+        indexedElements.begin(), indexedElements.end(), m_taskScheduler->getThreadCount());
+    m_rangeDf.resize(ranges.size());
 
-               // std::map::operator[] may insert and rebalance the tree: it must not run
-               // concurrently on several threads.
-               VecDeriv* threadLocal_dfPtr = nullptr;
-               {
-                   std::lock_guard guard(mutex);
-                   threadLocal_dfPtr = &m_threadLocal_df[std::this_thread::get_id()];
-               }
-               // never null: operator[] returns a reference to an element or throws
-               assert(threadLocal_dfPtr != nullptr);
-               VecDeriv& threadLocal_df = *threadLocal_dfPtr;
-               threadLocal_df.clear();
-               threadLocal_df.resize(df.size());
+    sofa::simulation::parallelForEach(*m_taskScheduler, std::size_t{0}, ranges.size(),
+        [&](const std::size_t rangeId)
+        {
+            const auto& range = ranges[rangeId];
+            VecDeriv& rangeDf = m_rangeDf[rangeId];
+            rangeDf.assign(df.size(), Deriv());
 
-               for (auto it = range.start; it != range.end; ++it, ++elementId)
-               {
-                   sofa::Index a = (*it)[0];
-                   sofa::Index b = (*it)[1];
-                   sofa::Index c = (*it)[2];
-                   sofa::Index d = (*it)[3];
+            auto elementId = std::distance(indexedElements.begin(), range.start);
+            for (auto it = range.start; it != range.end; ++it, ++elementId)
+            {
+                sofa::Index a = (*it)[0];
+                sofa::Index b = (*it)[1];
+                sofa::Index c = (*it)[2];
+                sofa::Index d = (*it)[3];
 
-                   f( threadLocal_df, dx, elementId, a,b,c,d, kFactor );
-               }
+                f(rangeDf, dx, elementId, a, b, c, d, kFactor);
+            }
+        });
 
-               std::lock_guard guard(mutex);
-
-               auto it = df.begin();
-               for (const auto& d : threadLocal_df)
-               {
-                   *it++ += d;
-               }
-           });
+    sofa::simulation::parallelForEachRange(*m_taskScheduler, std::size_t{0}, df.size(),
+        [&df, this](const sofa::simulation::Range<std::size_t>& nodes)
+        {
+            for (const VecDeriv& rangeDf : m_rangeDf)
+            {
+                for (auto i = nodes.start; i != nodes.end; ++i)
+                {
+                    df[i] += rangeDf[i];
+                }
+            }
+        });
 }
 
 template <class DataTypes>

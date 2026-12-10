@@ -97,7 +97,8 @@ protected:
                                      Real maxVM,
                                      sofa::helper::ReadAccessor<sofa::Data<sofa::type::vector<Real>>> vM) override;
 
-    std::map<std::thread::id, VecDeriv> m_threadLocal_df;
+    /// Accumulation buffers of addDForce, one per range of elements processed in parallel
+    sofa::type::vector<VecDeriv> m_rangeDf;
 
 };
 
