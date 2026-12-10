@@ -273,7 +273,7 @@ template <class TMatrix>
 std::vector<unsigned> MatrixProjectionMethod<TMatrix>::identifyAffectedDoFs(
     core::behavior::BaseMechanicalState* mstate, TMatrix* crs, AffectedSide side)
 {
-    const auto blockSize = mstate->getMatrixBlockSize();
+    const auto blockSize = static_cast<sofa::SignedIndex>(mstate->getMatrixBlockSize());
     const auto nbDofs = static_cast<sofa::SignedIndex>(mstate->getSize());
 
     const bool useRows    = (side == AffectedSide::Rows    || side == AffectedSide::Both);
@@ -284,7 +284,7 @@ std::vector<unsigned> MatrixProjectionMethod<TMatrix>::identifyAffectedDoFs(
     const auto insertDof = [&](sofa::SignedIndex index, const char* what)
     {
         const sofa::SignedIndex dofId = index / blockSize;
-        if (dofId < 0 || dofId >= nbDofs)
+        if (index < 0 || dofId >= nbDofs)
         {
             msg_error() << "Matrix " << what << " index " << index << " maps to DoF " << dofId
                         << ", which is out of range for state '" << mstate->getPathName()
