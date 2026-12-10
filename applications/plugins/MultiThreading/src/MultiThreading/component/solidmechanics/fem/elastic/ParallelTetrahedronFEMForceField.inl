@@ -26,6 +26,7 @@
 #include <sofa/simulation/task/TaskScheduler.h>
 #include <sofa/simulation/task/MainTaskSchedulerFactory.h>
 #include <sofa/simulation/task/ParallelForEach.h>
+#include <cassert>
 
 namespace multithreading::component::forcefield::solidmechanics::fem::elastic
 {
@@ -74,7 +75,16 @@ void ParallelTetrahedronFEMForceField<DataTypes>::addDForceGeneric(VecDeriv& df,
            {
                auto elementId = std::distance(indexedElements.begin(), range.start);
 
-               VecDeriv& threadLocal_df = m_threadLocal_df[std::this_thread::get_id()];
+               // std::map::operator[] may insert and rebalance the tree: it must not run
+               // concurrently on several threads.
+               VecDeriv* threadLocal_dfPtr = nullptr;
+               {
+                   std::lock_guard guard(mutex);
+                   threadLocal_dfPtr = &m_threadLocal_df[std::this_thread::get_id()];
+               }
+               // never null: operator[] returns a reference to an element or throws
+               assert(threadLocal_dfPtr != nullptr);
+               VecDeriv& threadLocal_df = *threadLocal_dfPtr;
                threadLocal_df.clear();
                threadLocal_df.resize(df.size());
 
