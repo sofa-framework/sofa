@@ -117,6 +117,9 @@ public:
     /// positionInId, with the input tangent vector tangentInId. The result is written in the
     /// output tangent vector tangentOutId.
     /// This method retrieves the vectors and calls doApplyJacobianVectorProduct.
+    /// Nothing is computed if a state does not hold the tangent vectors. The input positions are
+    /// required, even if the Jacobian does not depend on them: an error is emitted if an input state
+    /// does not hold them.
     void applyJacobianVectorProduct(
         const MechanicalParams* mparams,
         MultiVecDerivId tangentOutId,
@@ -150,6 +153,7 @@ public:
     /// @deprecated Implement doApplyJacobianVectorProduct instead.
     SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
     virtual void applyJ(const MechanicalParams* mparams, const type::vector<OutDataVecDeriv*>& dataVecOutVel, const type::vector<const InDataVecDeriv*>& dataVecInVel);
+
 
     /// ApplyJT (Force)///
     /// Apply the reverse mapping to force vectors.

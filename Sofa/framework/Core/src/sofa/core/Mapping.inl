@@ -157,17 +157,27 @@ void Mapping<TIn, TOut>::applyJacobianVectorProduct(const MechanicalParams* mpar
 {
     State<In>* from = this->fromModel.get();
     State<Out>* to = this->toModel.get();
-    if (from && to)
+    if (!from || !to)
     {
-        OutDataVecDeriv* tangentOut = tangentOutId[to].write();
-        const InDataVecDeriv* tangentIn = tangentInId[from].read();
-        const InDataVecCoord* positionIn = positionInId[from].read();
-
-        if (tangentOut && tangentIn && positionIn)
-        {
-            this->doApplyJacobianVectorProduct(mparams, *tangentOut, *tangentIn, *positionIn);
-        }
+        return;
     }
+
+    OutDataVecDeriv* tangentOut = tangentOutId[to].write();
+    const InDataVecDeriv* tangentIn = tangentInId[from].read();
+    const InDataVecCoord* positionIn = positionInId[from].read();
+
+    if (!tangentOut || !tangentIn)
+    {
+        // the states do not track this quantity: there is nothing to propagate
+        return;
+    }
+    if (!positionIn)
+    {
+        this->errorMissingInputPositions(from, positionInId);
+        return;
+    }
+
+    this->doApplyJacobianVectorProduct(mparams, *tangentOut, *tangentIn, *positionIn);
 }
 
 template <class TIn, class TOut>

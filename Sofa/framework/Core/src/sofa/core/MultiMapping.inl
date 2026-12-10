@@ -24,6 +24,7 @@
 #include <sofa/core/MultiMapping.h>
 #include <sofa/core/behavior/BaseMechanicalState.h>
 #include <sofa/core/MechanicalParams.h>
+#include <algorithm>
 
 namespace sofa::core
 {
@@ -159,6 +160,22 @@ void MultiMapping<TIn, TOut>::applyJacobianVectorProduct(const MechanicalParams*
 
     type::vector<const InDataVecCoord*> vecPositionIn;
     getConstVecInCoord(positionInId, vecPositionIn);
+
+    // the states do not track this quantity: there is nothing to propagate
+    if (std::ranges::find(vecTangentOut, nullptr) != vecTangentOut.end()
+        || std::ranges::find(vecTangentIn, nullptr) != vecTangentIn.end())
+    {
+        return;
+    }
+
+    for (unsigned int i = 0; i < fromModels.size(); ++i)
+    {
+        if (!vecPositionIn[i])
+        {
+            this->errorMissingInputPositions(fromModels.get(i), positionInId);
+            return;
+        }
+    }
 
     this->doApplyJacobianVectorProduct(mparams, vecTangentOut, vecTangentIn, vecPositionIn);
 }

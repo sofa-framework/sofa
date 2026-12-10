@@ -23,6 +23,10 @@
 #include <gtest/gtest.h>
 #include <sofa/component/mapping/testing/MappingTestCreation.h>
 #include <sofa/testing/LinearCongruentialRandomGenerator.h>
+#include <sofa/component/statecontainer/MappedObject.h>
+#include <sofa/component/statecontainer/MechanicalObject.h>
+#include <sofa/core/MechanicalParams.h>
+#include <sofa/testing/TestMessageHandler.h>
 
 
 namespace sofa
@@ -94,6 +98,89 @@ TYPED_TEST( IdentityMappingTest , test )
     this->flags |= TestFixture::TEST_applyJT_matrix;
     this->errorMax = 1e2;
     ASSERT_TRUE(this->test());
+}
+
+namespace
+{
+
+using Vec3Mapping = IdentityMapping<defaulttype::Vec3Types, defaulttype::Vec3Types>;
+
+struct MappingFromMappedObject
+{
+    MappingFromMappedObject()
+    {
+        from->resize(2);
+        to->resize(2);
+        mapping->setModels(from.get(), to.get());
+
+        auto velocity = sofa::helper::getWriteOnlyAccessor(*from->write(core::vec_id::write_access::velocity));
+        velocity[0] = {1, 2, 3};
+        velocity[1] = {4, 5, 6};
+    }
+
+    void applyJacobianVectorProduct(core::ConstMultiVecDerivId tangentInId,
+                                    core::ConstMultiVecCoordId positionInId) const
+    {
+        mapping->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(),
+                                            core::vec_id::write_access::velocity, tangentInId,
+                                            positionInId);
+    }
+
+    void expectUnchangedOutputVelocity() const
+    {
+        const auto& out = to->read(core::vec_id::read_access::velocity)->getValue();
+        ASSERT_EQ(out.size(), 2);
+        EXPECT_EQ(out[0], defaulttype::Vec3Types::Deriv());
+        EXPECT_EQ(out[1], defaulttype::Vec3Types::Deriv());
+    }
+
+    // a MappedObject holds only the positions and velocities
+    component::statecontainer::MappedObject<defaulttype::Vec3Types>::SPtr from =
+        core::objectmodel::New<component::statecontainer::MappedObject<defaulttype::Vec3Types>>();
+    component::statecontainer::MechanicalObject<defaulttype::Vec3Types>::SPtr to =
+        core::objectmodel::New<component::statecontainer::MechanicalObject<defaulttype::Vec3Types>>();
+    Vec3Mapping::SPtr mapping = core::objectmodel::New<Vec3Mapping>();
+};
+
+}
+
+/// The input state does not hold the requested positions: an error is emitted, once, even if the
+/// Jacobian of the mapping does not depend on the positions, and the output is left unchanged
+TEST(IdentityMapping, applyJacobianVectorProductWithMissingInputPositions)
+{
+    helper::logging::MessageDispatcher::addHandler(testing::MainGtestMessageHandler::getInstance());
+
+    const MappingFromMappedObject fixture;
+
+    {
+        EXPECT_MSG_EMIT(Error);
+        fixture.applyJacobianVectorProduct(core::vec_id::read_access::velocity,
+                                           core::vec_id::read_access::freePosition);
+    }
+    {
+        EXPECT_MSG_NOEMIT(Error);
+        fixture.applyJacobianVectorProduct(core::vec_id::read_access::velocity,
+                                           core::vec_id::read_access::freePosition);
+    }
+
+    fixture.expectUnchangedOutputVelocity();
+}
+
+/// The input state does not hold the requested tangent vector: it does not track this quantity, so
+/// there is nothing to propagate. No error is emitted, and the output is left unchanged
+TEST(IdentityMapping, applyJacobianVectorProductWithMissingInputTangent)
+{
+    helper::logging::MessageDispatcher::addHandler(testing::MainGtestMessageHandler::getInstance());
+
+    const MappingFromMappedObject fixture;
+
+    {
+        EXPECT_MSG_NOEMIT(Error);
+        fixture.applyJacobianVectorProduct(core::vec_id::read_access::freeVelocity,
+                                           core::vec_id::read_access::position);
+    }
+
+    fixture.expectUnchangedOutputVelocity();
 }
 
 }

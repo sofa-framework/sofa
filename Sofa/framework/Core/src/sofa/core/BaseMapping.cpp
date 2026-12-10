@@ -81,6 +81,14 @@ void BaseMapping::applyJacobianVectorProduct(
     this->applyJ(mparams, tangentOutId, tangentInId);
 }
 
+void BaseMapping::errorMissingInputPositions(const BaseState* state,
+                                             ConstMultiVecCoordId positionInId) const
+{
+    msg_error_once() << "Cannot compute the Jacobian-vector product: the input state '"
+                     << (state ? state->getPathName() : std::string("null"))
+                     << "' does not hold the positions " << positionInId;
+}
+
 void BaseMapping::warnIfNonLinearMappingUsesDeprecatedApplyJ()
 {
     if (!this->isLinear())

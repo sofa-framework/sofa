@@ -89,6 +89,11 @@ public:
      *                    which serves as the multiplication operand.
      * @param positionInId The identifier for the coordinates of the input model ($x_{in}$).
      *                     The Jacobian $J$ must be evaluated at this specific configuration.
+     *                     It is required, even if the Jacobian does not depend on it.
+     *
+     * Nothing is computed if a model does not hold the tangent vectors: it does not track this
+     * quantity (a visual model has no velocity, for instance). A mapping emits an error if an
+     * input model holds the tangent vector but not the positions.
      *
      * The default implementation is a compatibility layer for the mappings still implementing
      * the deprecated applyJ instead of this method: it calls applyJ, ignoring positionInId.
@@ -217,6 +222,10 @@ public:
 
 protected:
     bool testMechanicalState(BaseState* state);
+
+    /// Emit an error, once per mapping: the input state does not hold the positions positionInId,
+    /// required by the Jacobian-vector product.
+    void errorMissingInputPositions(const BaseState* state, ConstMultiVecCoordId positionInId) const;
 
     /// Emits a warning (once per mapping) if this mapping is not linear while it implements the
     /// deprecated applyJ instead of the Jacobian-vector product: the input positions at which

@@ -188,22 +188,49 @@ void Multi2Mapping<TIn1, TIn2, TOut>::applyJacobianVectorProduct(const Mechanica
                                                                  ConstMultiVecDerivId tangentInId,
                                                                  ConstMultiVecCoordId positionInId)
 {
+    // Retrieve the vector id of each state of links. Return the first state which does not hold
+    // it, or nullptr if they all hold it.
+    const auto getVectors = [](const auto& links, const auto& id, auto& v) -> const BaseState*
+    {
+        v.reserve(links.size());
+        for (unsigned int i = 0; i < links.size(); ++i)
+        {
+            auto* data = GetData(id[links[i]]);
+            if (!data)
+            {
+                return links[i];
+            }
+            v.push_back(data);
+        }
+        return nullptr;
+    };
+
     type::vector<DataVecDeriv_t<Out>*> vecTangentOut;
-    getDataVecFromMultiVecId(this, toModels, tangentOutId, vecTangentOut);
-
     type::vector<const DataVecDeriv_t<In1>*> vecTangentIn1;
-    getDataVecFromMultiVecId(this, fromModels1, tangentInId, vecTangentIn1);
-
     type::vector<const DataVecDeriv_t<In2>*> vecTangentIn2;
-    getDataVecFromMultiVecId(this, fromModels2, tangentInId, vecTangentIn2);
+    if (getVectors(toModels, tangentOutId, vecTangentOut)
+        || getVectors(fromModels1, tangentInId, vecTangentIn1)
+        || getVectors(fromModels2, tangentInId, vecTangentIn2))
+    {
+        // the states do not track this quantity: there is nothing to propagate
+        return;
+    }
 
     type::vector<const DataVecCoord_t<In1>*> vecPositionIn1;
-    getDataVecFromMultiVecId(this, fromModels1, positionInId, vecPositionIn1);
-
     type::vector<const DataVecCoord_t<In2>*> vecPositionIn2;
-    getDataVecFromMultiVecId(this, fromModels2, positionInId, vecPositionIn2);
+    const BaseState* missing = getVectors(fromModels1, positionInId, vecPositionIn1);
+    if (!missing)
+    {
+        missing = getVectors(fromModels2, positionInId, vecPositionIn2);
+    }
+    if (missing)
+    {
+        this->errorMissingInputPositions(missing, positionInId);
+        return;
+    }
 
-    this->doApplyJacobianVectorProduct(mparams, vecTangentOut, vecTangentIn1, vecTangentIn2, vecPositionIn1, vecPositionIn2);
+    this->doApplyJacobianVectorProduct(mparams, vecTangentOut, vecTangentIn1, vecTangentIn2,
+                                       vecPositionIn1, vecPositionIn2);
 }
 
 template <class TIn1, class TIn2, class TOut>
