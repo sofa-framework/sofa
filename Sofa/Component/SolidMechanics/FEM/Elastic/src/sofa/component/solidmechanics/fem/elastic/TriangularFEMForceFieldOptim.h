@@ -248,6 +248,37 @@ public:
 protected:
 
     static std::pair<Real, Real> computeMuGamma(Real youngModulus, Real poissonRatio);
+
+    /// Gives (mu, gamma) of each element, as computeMuGamma computes them from
+    /// getYoungModulusInElement and getPoissonRatioInElement. The Young modulus and Poisson ratio
+    /// Data are read once, when the object is built, instead of twice per element: build one before
+    /// a loop over the elements. With a single value of each (the same material in all the
+    /// elements), (mu, gamma) is computed only once.
+    class ElementMuGamma
+    {
+    public:
+        explicit ElementMuGamma(const TriangularFEMForceFieldOptim& forceField);
+
+        std::pair<Real, Real> operator()(Index elementId) const
+        {
+            if (m_isUniform)
+            {
+                return m_uniformMuGamma;
+            }
+            return computeMuGamma(
+                elementId < m_youngModulus.size() ? m_youngModulus[elementId] : m_youngModulusOutOfRange,
+                elementId < m_poissonRatio.size() ? m_poissonRatio[elementId] : m_poissonRatioOutOfRange);
+        }
+
+    private:
+        const VecReal& m_youngModulus;
+        const VecReal& m_poissonRatio;
+        /// Values of the elements beyond the end of the vectors: their first value, or the default if they are empty
+        Real m_youngModulusOutOfRange;
+        Real m_poissonRatioOutOfRange;
+        bool m_isUniform;
+        std::pair<Real, Real> m_uniformMuGamma;
+    };
 };
 
 
