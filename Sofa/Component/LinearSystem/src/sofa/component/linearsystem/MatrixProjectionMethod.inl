@@ -294,20 +294,19 @@ std::vector<unsigned> MatrixProjectionMethod<TMatrix>::identifyAffectedDoFs(
         setAffectedDoFs.insert(static_cast<unsigned int>(dofId));
     };
 
-    for (std::size_t it_rows_k = 0; it_rows_k < crs->rowIndex.size(); it_rows_k++)
+    // after compression, rowIndex and colsIndex list every non-empty row and column
+    if (useRows)
     {
-        if (useRows)
+        for (const auto r : crs->rowIndex)
         {
-            insertDof(crs->rowIndex[it_rows_k], "row");
+            insertDof(r, "row");
         }
-
-        if (useColumns)
+    }
+    if (useColumns)
+    {
+        for (const auto c : crs->colsIndex)
         {
-            typename TMatrix::Range rowRange(crs->rowBegin[it_rows_k], crs->rowBegin[it_rows_k + 1]);
-            for (auto xj = rowRange.begin(); xj < rowRange.end(); ++xj) // for each non-null block
-            {
-                insertDof(crs->colsIndex[xj], "column");
-            }
+            insertDof(c, "column");
         }
     }
 
