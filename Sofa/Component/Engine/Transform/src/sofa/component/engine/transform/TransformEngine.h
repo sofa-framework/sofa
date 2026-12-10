@@ -37,6 +37,11 @@ namespace sofa::component::engine::transform
 /**
  * This class transforms the positions of one DataFields into new positions after applying a transformation
 This transformation can be either translation, rotation, scale
+
+ For rigid types (Rigid3Types), the rotation is by default expressed in the world frame: the position is rotated
+ around the world origin and the orientation is left-multiplied (q * orientation).
+ Setting localFrame=true instead rotates each rigid on itself: the position is left untouched and the rotation
+ is composed in the local frame (orientation * q).
  */
 template <class DataTypes>
 class TransformEngine : public core::DataEngine
@@ -66,6 +71,7 @@ protected:
     Data<type::Quat<SReal>> quaternion; ///< rotation quaternion (qx,qy,qz,qw)
     Data<type::Vec3> scale; ///< scale factor
     Data<bool> inverse; ///< true to apply inverse transformation
+    Data<bool> d_localFrame; ///< Rigid3 only: apply the rotation in the local frame of each rigid (position left untouched, orientation = orientation * q) instead of the world frame
 };
 
 #if !defined(SOFA_COMPONENT_ENGINE_TRANSFORMENGINE_CPP)
