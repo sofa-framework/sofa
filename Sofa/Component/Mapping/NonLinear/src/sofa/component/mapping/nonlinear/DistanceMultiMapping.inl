@@ -288,31 +288,6 @@ void DistanceMultiMapping<TIn, TOut>::doApplyJacobianVectorProduct(
 }
 
 template <class TIn, class TOut>
-void DistanceMultiMapping<TIn, TOut>::applyJ(const type::vector<OutVecDeriv*>& outDeriv, const type::vector<const  InVecDeriv*>& inDeriv)
-{
-    const unsigned n = baseMatrices.size();
-    unsigned i = 0;
-
-    // let the first valid jacobian set its contribution    out = J_0 * in_0
-    for( ; i < n ; ++i ) {
-        const SparseMatrixEigen& J = *static_cast<SparseMatrixEigen*>(baseMatrices[i]);
-        if( J.rowSize() > 0 ) {
-            J.mult(*outDeriv[0], *inDeriv[i]);
-            break;
-        }
-    }
-
-    ++i;
-
-    // the next valid jacobians will add their contributions    out += J_i * in_i
-    for( ; i < n ; ++i ) {
-        const SparseMatrixEigen& J = *static_cast<SparseMatrixEigen*>(baseMatrices[i]);
-        if( J.rowSize() > 0 )
-            J.addMult(*outDeriv[0], *inDeriv[i]);
-    }
-}
-
-template <class TIn, class TOut>
 void DistanceMultiMapping<TIn, TOut>::applyJT(const type::vector< InVecDeriv*>& outDeriv, const type::vector<const OutVecDeriv*>& inDeriv)
 {
     for( unsigned i = 0, n = baseMatrices.size(); i < n; ++i) {
