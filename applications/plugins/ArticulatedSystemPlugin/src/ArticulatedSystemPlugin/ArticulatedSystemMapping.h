@@ -120,10 +120,14 @@ public:
 
     //ApplyJ
     void applyJ( OutVecDeriv& out, const InVecDeriv& in, const InRootVecDeriv* inroot );
-    void applyJ(
+    /// The Jacobian is evaluated at the configuration of the last apply, not at the input
+    /// positions: it depends on the articulation axes and on the output positions computed in apply.
+    void doApplyJacobianVectorProduct(
         const core::MechanicalParams* /* mparams */, const type::vector< OutDataVecDeriv*>& dataVecOutVel,
         const type::vector<const InDataVecDeriv*>& dataVecInVel,
-        const type::vector<const InRootDataVecDeriv*>& dataVecInRootVel) override
+        const type::vector<const InRootDataVecDeriv*>& dataVecInRootVel,
+        const type::vector<const InDataVecCoord*>& /* dataVecPositionIn */,
+        const type::vector<const InRootDataVecCoord*>& /* dataVecInRootPosition */) override
     {
         if (d_componentState.getValue() == sofa::core::objectmodel::ComponentState::Invalid)
             return;
