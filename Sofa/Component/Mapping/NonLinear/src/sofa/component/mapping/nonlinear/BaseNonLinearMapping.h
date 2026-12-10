@@ -36,6 +36,7 @@ public:
     SOFA_CLASS(
         SOFA_TEMPLATE3(BaseNonLinearMapping,TIn,TOut, HasStabilizedGeometricStiffness),
         SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     using In = TIn;
     using Out = TOut;

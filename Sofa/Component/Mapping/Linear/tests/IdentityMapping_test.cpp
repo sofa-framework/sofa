@@ -183,4 +183,24 @@ TEST(IdentityMapping, applyJacobianVectorProductWithMissingInputTangent)
     fixture.expectUnchangedOutputVelocity();
 }
 
+/// The deprecated Data-level applyJ, made final in IdentityMapping, is not supported anymore: it
+/// emits an error and leaves the output unchanged
+TEST(IdentityMapping, deprecatedApplyJ)
+{
+    helper::logging::MessageDispatcher::addHandler(testing::MainGtestMessageHandler::getInstance());
+
+    const MappingFromMappedObject fixture;
+
+    {
+        EXPECT_MSG_EMIT(Error);
+        SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+        fixture.mapping->applyJ(core::mechanicalparams::defaultInstance(),
+                                *fixture.to->write(core::vec_id::write_access::velocity),
+                                *fixture.from->read(core::vec_id::read_access::velocity));
+        SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+    }
+
+    fixture.expectUnchangedOutputVelocity();
+}
+
 }

@@ -37,6 +37,7 @@ class SubsetMultiMapping : public LinearMultiMapping<TIn, TOut>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(SubsetMultiMapping, TIn, TOut), SOFA_TEMPLATE2(LinearMultiMapping, TIn, TOut));
+    SOFA_MULTIMAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMultiMapping<TIn, TOut> Inherit;
     typedef TIn In;

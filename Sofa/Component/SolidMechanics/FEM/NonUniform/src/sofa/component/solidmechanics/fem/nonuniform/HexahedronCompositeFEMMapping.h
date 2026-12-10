@@ -41,6 +41,7 @@ class HexahedronCompositeFEMMapping : public BasicMapping
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE(HexahedronCompositeFEMMapping,BasicMapping), BasicMapping);
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
     typedef BasicMapping Inherit;
     typedef typename Inherit::In            In;
     typedef sofa::core::State<In>*  ptrStateIn;

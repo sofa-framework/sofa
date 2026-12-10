@@ -46,6 +46,7 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
  public:
     SOFA_CLASS(SOFA_TEMPLATE3(DeformableOnRigidFrameMapping, TIn, TInRoot, TOut),
         SOFA_TEMPLATE3(LinearMulti2Mapping, TIn, TInRoot, TOut) );
+    SOFA_MULTI2MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMulti2Mapping<TIn, TInRoot, TOut> Inherit;
 
@@ -115,7 +116,6 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
     bool sameTopology() const override { return true; }
 
     using Inherit::apply;
-    using Inherit::applyJ;
     using Inherit::applyJT;
 
     //Apply

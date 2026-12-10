@@ -290,6 +290,24 @@ protected:
     {   for (unsigned int i=0; i<toModels.size(); ++i)  v.push_back(id[toModels.get(i)].read());  }
 };
 
+/// To be placed in the declaration of a mapping deriving from MultiMapping and implementing
+/// doApplyJacobianVectorProduct, with its base class as argument.
+/// It makes the deprecated applyJ final: a class deriving from this mapping and still overriding
+/// applyJ would be silently bypassed, since applyJacobianVectorProduct calls
+/// doApplyJacobianVectorProduct. It is a compilation error instead.
+/// A call to applyJ emits an error: call applyJacobianVectorProduct instead.
+#define SOFA_MULTIMAPPING_FINAL_DEPRECATED_APPLYJ(...) \
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS \
+    using __VA_ARGS__::applyJ; \
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ() \
+    void applyJ(const sofa::core::MechanicalParams*, \
+                const sofa::type::vector<typename __VA_ARGS__::OutDataVecDeriv*>&, \
+                const sofa::type::vector<const typename __VA_ARGS__::InDataVecDeriv*>&) final \
+    { \
+        msg_error() << "applyJ is not supported: use applyJacobianVectorProduct instead."; \
+    } \
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+
 
 #if !defined(SOFA_CORE_MULTIMAPPING_CPP)
 

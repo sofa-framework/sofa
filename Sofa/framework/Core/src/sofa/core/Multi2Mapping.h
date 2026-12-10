@@ -324,6 +324,32 @@ protected:
 
 };
 
+/// To be placed in the declaration of a mapping deriving from Multi2Mapping and implementing
+/// doApplyJacobianVectorProduct, with its base class as argument.
+/// It makes the deprecated applyJ final: a class deriving from this mapping and still overriding
+/// applyJ would be silently bypassed, since applyJacobianVectorProduct calls
+/// doApplyJacobianVectorProduct. It is a compilation error instead.
+/// A call to applyJ emits an error: call applyJacobianVectorProduct instead.
+#define SOFA_MULTI2MAPPING_FINAL_DEPRECATED_APPLYJ(...) \
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS \
+    using __VA_ARGS__::applyJ; \
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ() \
+    void applyJ(const sofa::core::MechanicalParams*, \
+                const sofa::type::vector<sofa::DataVecDeriv_t<typename __VA_ARGS__::Out>*>&, \
+                const sofa::type::vector<const sofa::DataVecDeriv_t<typename __VA_ARGS__::In1>*>&, \
+                const sofa::type::vector<const sofa::DataVecDeriv_t<typename __VA_ARGS__::In2>*>&) final \
+    { \
+        msg_error() << "applyJ is not supported: use applyJacobianVectorProduct instead."; \
+    } \
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ() \
+    void applyJ(const sofa::type::vector<sofa::VecDeriv_t<typename __VA_ARGS__::Out>*>&, \
+                const sofa::type::vector<const sofa::VecDeriv_t<typename __VA_ARGS__::In1>*>&, \
+                const sofa::type::vector<const sofa::VecDeriv_t<typename __VA_ARGS__::In2>*>&) final \
+    { \
+        msg_error() << "applyJ is not supported: use applyJacobianVectorProduct instead."; \
+    } \
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+
 
 #if !defined(SOFA_CORE_MULTI2MAPPING_CPP)
 

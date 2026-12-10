@@ -39,6 +39,7 @@ class DistanceToPlaneMapping : public LinearMapping<TIn, defaulttype::Vec1Types>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE(DistanceToPlaneMapping,TIn), SOFA_TEMPLATE2(LinearMapping,TIn, defaulttype::Vec1Types));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
     typedef LinearMapping<TIn,  defaulttype::Vec1Types> Inherit;
     typedef  defaulttype::Vec1Types TOut;
 

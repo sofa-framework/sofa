@@ -40,6 +40,7 @@ class CenterOfMassMulti2Mapping : public LinearMulti2Mapping<TIn1, TIn2, TOut>
 public:
     SOFA_CLASS(SOFA_TEMPLATE3(CenterOfMassMulti2Mapping, TIn1, TIn2, TOut),
         SOFA_TEMPLATE3(LinearMulti2Mapping, TIn1, TIn2, TOut) );
+    SOFA_MULTI2MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMulti2Mapping<TIn1, TIn2, TOut> Inherit;
     typedef TIn1 In1;

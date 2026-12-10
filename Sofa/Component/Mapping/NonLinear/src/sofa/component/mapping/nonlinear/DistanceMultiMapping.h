@@ -45,6 +45,7 @@ class DistanceMultiMapping : public core::MultiMapping<TIn, TOut>, public Stabil
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(DistanceMultiMapping,TIn,TOut), SOFA_TEMPLATE2(core::MultiMapping,TIn,TOut));
+    SOFA_MULTIMAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef core::MultiMapping<TIn, TOut> Inherit;
     typedef TIn In;

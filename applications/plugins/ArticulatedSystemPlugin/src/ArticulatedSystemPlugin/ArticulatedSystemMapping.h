@@ -39,6 +39,7 @@ class ArticulatedSystemMapping : public core::Multi2Mapping<TIn, TInRoot, TOut>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE3(ArticulatedSystemMapping, TIn, TInRoot, TOut), SOFA_TEMPLATE3(core::Multi2Mapping, TIn, TInRoot, TOut));
+    SOFA_MULTI2MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef core::Multi2Mapping<TIn, TInRoot, TOut> Inherit;
     typedef TIn In;
@@ -88,7 +89,6 @@ public:
     void reset() override;
 
     using Inherit::apply;
-    using Inherit::applyJ;
     using Inherit::applyJT;
 
     //Apply

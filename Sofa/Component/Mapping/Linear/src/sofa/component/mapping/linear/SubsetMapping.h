@@ -51,6 +51,7 @@ class SubsetMapping : public LinearMapping<TIn, TOut>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(SubsetMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMapping<TIn, TOut> Inherit;
     typedef TIn In;

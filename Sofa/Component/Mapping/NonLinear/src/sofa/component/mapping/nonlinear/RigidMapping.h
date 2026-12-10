@@ -49,6 +49,7 @@ class RigidMapping : public core::Mapping<TIn, TOut>, public NonLinearMappingDat
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(RigidMapping,TIn,TOut), SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef core::Mapping<TIn, TOut> Inherit;
     typedef TIn In;
