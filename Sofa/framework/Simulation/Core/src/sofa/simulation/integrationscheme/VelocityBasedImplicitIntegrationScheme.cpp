@@ -218,7 +218,11 @@ void VelocityBasedImplicitIntegrationScheme::computeRHS(bool firstIteration)
             computeAccelerationFromVelocity(*m_vop, m_acceleration, m_vResult);
 
             // Again, as for m_r1, this propagation is needed for Mapped mass.
-            simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_acceleration);
+            // The acceleration of mapped states is J a + dJ v. The second term is responsible for
+            // Coriolis and centrifugal effects of mapped masses. It requires the velocity of all
+            // the parents, including mapped parents in a chain of mappings: it is pushed forward first.
+            simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_vResult);
+            simulation::common::DifferentialOperations::pushforwardSecondOrderTangent(m_mappingGraph, m_mop->mparams, m_acceleration, m_vResult);
 
             m_mop->mparams.setV(m_acceleration);
             m_mop->addMBKv(m_mappingGraph,m_r0, core::MatricesFactors::M(-1.0),
@@ -303,7 +307,9 @@ void VelocityBasedImplicitIntegrationScheme::finalizeIntegrationStep()
     if (d_computeFinalAcceleration.getValue())
     {
         computeAccelerationFromVelocity(*m_vop, m_acceleration, m_vResult);
-        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_acceleration);
+        // The acceleration of mapped states is J a + dJ v: the velocity is pushed forward first
+        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_vResult);
+        simulation::common::DifferentialOperations::pushforwardSecondOrderTangent(m_mappingGraph, m_mop->mparams, m_acceleration, m_vResult);
     }
 }
 
