@@ -98,7 +98,7 @@ public:
      * of the linear system combined with the integration errors snapshotted in
      * solveLinearEquation. It is not necessary to share the result with the Newton-Raphson method.
      */
-    virtual void updateStatesFromLinearSolution(SReal alpha) = 0;
+    virtual void updateStatesFromLinearSolution(SReal alpha, bool pushForwardStates = true) = 0;
 
     /**
      * This method is called after the integration step is completed.
@@ -202,5 +202,3 @@ protected:
 
 };
 } // namespace sofa::component::integrationscheme
-
-
