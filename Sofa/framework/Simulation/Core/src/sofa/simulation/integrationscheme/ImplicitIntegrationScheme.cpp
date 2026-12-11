@@ -94,7 +94,7 @@ void ImplicitIntegrationScheme::integrate(const core::ExecParams* params, SReal 
     computeRHS(true);
     computeLHS();
     solveLinearEquation();
-    updateStatesFromLinearSolution(1.0);
+    updateStatesFromLinearSolution(1.0, false);
     finalizeIntegrationStep(true);
 }
 

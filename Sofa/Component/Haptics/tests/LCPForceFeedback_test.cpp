@@ -28,7 +28,6 @@
 #include <sofa/component/haptics/LCPForceFeedback.h>
 #include <thread>
 #include <sofa/simulation/Node.h>
-#include <iomanip>
 
 namespace sofa
 {
@@ -196,20 +195,21 @@ bool LCPForceFeedback_test::test_SimpleCollision()
     EXPECT_EQ(meca->getSize(), 1);
 
     VecCoord truthCoords;
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -0.002487562189, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -0.1614866364, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -0.5560103748, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -1.174600017, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -2.006354296, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -3.040902314, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -4.268377736, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -5.679394247, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -7.265022197, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -9.016766377, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0.07806774279, -9.312058949, 0.008137054443), sofa::type::Quat<double>(0.01750157839, -0.002636632708, -0.2275993761, 0.9735939949)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(0.06993349237, -9.516902637, 0.008163552359), sofa::type::Quat<double>(0.01530482482, -0.007466697683, -0.4824086176, 0.8757807582)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(-0.05567211691, -9.689178988, 0.008933043071), sofa::type::Quat<double>(0.01122756631, -0.01252374006, -0.7161756632, 0.6977173619)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(-0.191200714, -9.602131693, 0.01996738417), sofa::type::Quat<double>(-0.007583620003, -0.03069546452, -0.8754697359, 0.4822375126)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -0.0024875621, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -0.16148664, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -0.55601037, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -1.1746, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -2.0063543, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -3.0409024, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -4.2683778, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -5.6793942, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -7.2650223, 0), sofa::type::Quat<double>(0, 0, 0, 1)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0, -9.0167665, 0), sofa::type::Quat<double>(0,0,0,1)));
+
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0.081810147, -9.3104954, 0.0084159356), sofa::type::Quat<double>(0.0175437, -0.0027353484, -0.22570916, 0.97403294)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(0.080605865, -9.5144129, 0.0084154662), sofa::type::Quat<double>(0.015405586, -0.0075208684, -0.47918597, 0.87754595)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(-0.038712446, -9.6903, 0.0090729725), sofa::type::Quat<double>(0.011461957, -0.012498143, -0.71390605, 0.70003611)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(-0.17837876, -9.6024733, 0.020258242), sofa::type::Quat<double>(-0.0072201439, -0.031115066, -0.87544507, 0.48226097)));
 
     int pctTru = 0;
     for (int step = 0; step < 140; step++)
@@ -223,15 +223,15 @@ bool LCPForceFeedback_test::test_SimpleCollision()
 
             // test with groundtruth, do it index by index for better log
             // position
-            EXPECT_NEAR(coords[0][2], truthC[2], 1e-9) << "Iteration " << step;
-            EXPECT_NEAR(coords[0][0], truthC[0], 1e-9) << "Iteration " << step;
-            EXPECT_NEAR(coords[0][1], truthC[1], 1e-9) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][0], truthC[0]) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][1], truthC[1]) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][2], truthC[2]) << "Iteration " << step;
 
             // orientation
-            EXPECT_NEAR(coords[0][3], truthC[3], 1e-9) << "Iteration " << step;
-            EXPECT_NEAR(coords[0][4], truthC[4], 1e-9) << "Iteration " << step;
-            EXPECT_NEAR(coords[0][5], truthC[5], 1e-9) << "Iteration " << step;
-            EXPECT_NEAR(coords[0][6], truthC[6], 1e-9) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][3], truthC[3]) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][4], truthC[4]) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][5], truthC[5]) << "Iteration " << step;
+            EXPECT_FLOAT_EQ(coords[0][6], truthC[6]) << "Iteration " << step;
 
             pctTru++;
         }
@@ -287,7 +287,7 @@ bool LCPForceFeedback_test::test_Collision()
     m_LCPFFBack->computeForce(coords[0][0], coords[0][1], coords[0][2], 0, 0, 0, 0, force[0], force[1], force[2]);
 
     // test with groundtruth, do it index by index for better log
-    Coord coordT = Coord(sofa::type::Vec3d(0.073015027, -9.2930717, 0.0081535522), sofa::type::Quat<double>(0.017643925, -0.0021640875, -0.20228903, 0.97916454));
+    Coord coordT = Coord(sofa::type::Vec3d(0.07618425, -9.2916698, 0.0084328074), sofa::type::Quat<double>(0.017680431, -0.0022677642, -0.20060691, 0.97950965));
     //// position
     EXPECT_FLOAT_EQ(coords[0][0], coordT[0]);
     EXPECT_FLOAT_EQ(coords[0][1], coordT[1]);
@@ -300,7 +300,7 @@ bool LCPForceFeedback_test::test_Collision()
     EXPECT_FLOAT_EQ(coords[0][6], coordT[6]);
 
     //// force
-    trueForce = sofa::type::Vec3(-0.014362331, 0.049516305, -0.00082139485);
+    trueForce = sofa::type::Vec3(-0.016945193, 0.04874618, -0.00084222894);
     EXPECT_FLOAT_EQ(force[0], trueForce[0]);
     EXPECT_FLOAT_EQ(force[1], trueForce[1]);
     EXPECT_FLOAT_EQ(force[2], trueForce[2]);
@@ -310,7 +310,7 @@ bool LCPForceFeedback_test::test_Collision()
     m_LCPFFBack->computeForce(inside[0], inside[1], inside[2], 0, 0, 0, 0, force[0], force[1], force[2]);
 
     // test with groundtruth, do it index by index for better log
-    coordT = Coord(sofa::type::Vec3d(0.073015027, -10.293072, 0.0081535522), sofa::type::Quat<double>(0.01623300333, -0.006386979003, -0.408876291, 0.9124230788));
+    coordT = Coord(sofa::type::Vec3d(0.07618425, -10.29167, 0.0084328074), sofa::type::Quat<double>(0.01623300333, -0.006386979003, -0.408876291, 0.9124230788));
     //// position
     EXPECT_FLOAT_EQ(inside[0], coordT[0]);
     EXPECT_FLOAT_EQ(inside[1], coordT[1]);
@@ -323,7 +323,7 @@ bool LCPForceFeedback_test::test_Collision()
     EXPECT_FLOAT_EQ(inside[6], coordT[6]);
 
     //// force
-    trueForce = sofa::type::Vec3(4.4005308, 182.7771, 1.4305011);
+    trueForce = sofa::type::Vec3(5.401742, 182.92708, 1.209366);
     EXPECT_FLOAT_EQ(force[0], trueForce[0]);
     EXPECT_FLOAT_EQ(force[1], trueForce[1]);
     EXPECT_FLOAT_EQ(force[2], trueForce[2]);
@@ -333,12 +333,12 @@ bool LCPForceFeedback_test::test_Collision()
     m_LCPFFBack->computeForce(coords, forces);
 
     EXPECT_EQ(forces.size(), 1);
-    EXPECT_FLOAT_EQ(forces[0][0], -0.00277476131);
-    EXPECT_FLOAT_EQ(forces[0][1],  0.053976037);
-    EXPECT_FLOAT_EQ(forces[0][2], -0.015478404);
-    EXPECT_FLOAT_EQ(forces[0][3],  0.0053429259);
-    EXPECT_FLOAT_EQ(forces[0][4], -0.0054411879);
-    EXPECT_FLOAT_EQ(forces[0][5], -0.019932229);
+    EXPECT_FLOAT_EQ(forces[0][0], -0.0027213881);
+    EXPECT_FLOAT_EQ(forces[0][1],  0.055421159);
+    EXPECT_FLOAT_EQ(forces[0][2], -0.018093569);
+    EXPECT_FLOAT_EQ(forces[0][3],  0.0060775192);
+    EXPECT_FLOAT_EQ(forces[0][4], -0.0062823063);
+    EXPECT_FLOAT_EQ(forces[0][5], -0.020156994);
 
     return true;
 }

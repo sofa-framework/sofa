@@ -115,7 +115,7 @@ void StaticEquilibriumIntegrationScheme::solveLinearEquation()
     l_linearSolver->getLinearSystem()->dispatchSystemSolution(m_systemUnknown);
 }
 
-void StaticEquilibriumIntegrationScheme::updateStatesFromLinearSolution(SReal alpha)
+void StaticEquilibriumIntegrationScheme::updateStatesFromLinearSolution(SReal alpha, bool pushForwardStates)
 {
     sofa::core::behavior::MultiVecCoord pos(m_vop.get(), m_xResult);
 

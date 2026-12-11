@@ -310,7 +310,7 @@ void VelocityBasedImplicitIntegrationScheme::solveLinearEquation()
     simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_systemUnknown);
 }
 
-void VelocityBasedImplicitIntegrationScheme::updateStatesFromLinearSolution(SReal alpha)
+void VelocityBasedImplicitIntegrationScheme::updateStatesFromLinearSolution(SReal alpha, bool pushForwardStates)
 {
     sofa::core::behavior::MultiVecCoord pos(m_vop.get(), m_xResult);
     sofa::core::behavior::MultiVecDeriv vel(m_vop.get(), m_vResult );
@@ -321,10 +321,14 @@ void VelocityBasedImplicitIntegrationScheme::updateStatesFromLinearSolution(SRea
 
     vel.peq(m_systemUnknown, alpha);
 
-    // TODO this collides with Free motion propagation using a MechanicalVOpVisitor and expecting a EulerImplicit
-    //      future implementation of global Newton will reactivate those
-    simulation::common::DifferentialOperations::pushforwardCoord(m_mappingGraph, m_mop->mparams, pos);
-    simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, vel);
+
+    if(pushForwardStates)
+    {
+        // TODO this collides with Free motion propagation using a MechanicalVOpVisitor and expecting a EulerImplicit
+        //      future implementation of global Newton will reactivate those
+        simulation::common::DifferentialOperations::pushforwardCoord(m_mappingGraph, m_mop->mparams, pos);
+        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, vel);
+    }
 }
 
 

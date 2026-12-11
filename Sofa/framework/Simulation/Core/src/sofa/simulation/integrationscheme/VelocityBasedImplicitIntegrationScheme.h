@@ -68,7 +68,7 @@ public:
     virtual void computeRHS(bool recomputeResidual) override;
     virtual SReal evaluateResidual(bool recomputeResidual) override;
     virtual void solveLinearEquation() override;
-    virtual void updateStatesFromLinearSolution(SReal alpha) override;
+    virtual void updateStatesFromLinearSolution(SReal alpha, bool pushForwardStates = true) override;
     virtual void doFinalizeIntegrationStep(bool advanceTime) override;
 
     virtual SReal getVelocityIntegrationFactor() const override final;
