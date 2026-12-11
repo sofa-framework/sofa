@@ -26,6 +26,7 @@
 #include <sofa/type/hardening.h>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 namespace sofa::linearalgebra
 {
@@ -130,7 +131,7 @@ const typename BTDMatrix<N, T>::Block& BTDMatrix<N, T>::asub(Index bi, Index bj,
 {
     static Block b;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return b;
+    if (bindex >= 3 || bindex < 0) return b;
     return data[bi*3+bindex];
 }
 
@@ -145,7 +146,7 @@ typename BTDMatrix<N, T>::Block& BTDMatrix<N, T>::asub(Index bi, Index bj, Index
 {
     static Block b;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return b;
+    if (bindex >= 3 || bindex < 0) return b;
     return data[bi*3+bindex];
 }
 
@@ -189,7 +190,7 @@ void BTDMatrix<N, T>:: set(Index i, Index j, double v)
     const Index bi = i / BSIZE; i = i % BSIZE;
     const Index bj = j / BSIZE; j = j % BSIZE;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return;
+    if (bindex >= 3 || bindex < 0) return;
     data[bi*3+bindex](i,j) = (Real)v;
 }
 
@@ -199,8 +200,25 @@ void BTDMatrix<N, T>::add(Index i, Index j, double v)
     const Index bi = i / BSIZE; i = i % BSIZE;
     const Index bj = j / BSIZE; j = j % BSIZE;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return;
+    if (bindex >= 3 || bindex < 0) return;
     data[bi*3+bindex](i,j) += (Real)v;
+}
+
+template<std::size_t N, typename T>
+void BTDMatrix<N, T>::add(Index row, Index col, const type::Mat<6, 6, double>& v)
+{
+    if constexpr (N == 6 && std::is_same_v<Real, double>)
+    {
+        if (row % 6 == 0 && col % 6 == 0)
+        {
+            const Index bi = row / 6;
+            const Index bindex = col / 6 - bi + 1;
+            if (bindex >= 0 && bindex < 3)
+                data[bi*3+bindex] += v;
+            return;
+        }
+    }
+    BaseMatrix::add(row, col, v);
 }
 
 template<std::size_t N, typename T>
@@ -209,7 +227,7 @@ void BTDMatrix<N, T>::clear(Index i, Index j)
     const Index bi = i / BSIZE; i = i % BSIZE;
     const Index bj = j / BSIZE; j = j % BSIZE;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return;
+    if (bindex >= 3 || bindex < 0) return;
     data[bi*3+bindex](i,j) = (Real)0;
 }
 
