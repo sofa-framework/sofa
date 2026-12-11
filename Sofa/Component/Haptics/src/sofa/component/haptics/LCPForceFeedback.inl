@@ -26,6 +26,7 @@
 #include <sofa/component/constraint/lagrangian/solver/ConstraintSolverImpl.h>
 
 #include <sofa/simulation/events/AnimateEndEvent.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 #include <algorithm>
 #include <mutex>
@@ -278,18 +279,12 @@ void LCPForceFeedback<DataTypes>::doComputeForce(const VecCoord& state,  VecDeri
         const bool localHapticConstraintAllFrames = d_localHapticConstraintAllFrames.getValue();
 
         // Modify Dfree
-        MatrixDerivRowConstIterator rowItEnd = constraints.end();
         num_constraints = constraints.size();
 
-        for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+        linearalgebra::forEachEntry(constraints, [&](const auto row, const auto dof, const Deriv& value)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                cp->getDfree()[rowIt.index()] += computeDot<DataTypes>(colIt.val(), dx[localHapticConstraintAllFrames ? 0 : colIt.index()]);
-            }
-        }
+            cp->getDfree()[row] += computeDot<DataTypes>(value, dx[localHapticConstraintAllFrames ? 0 : dof]);
+        });
 
         s_mtx.lock();
 
@@ -297,33 +292,27 @@ void LCPForceFeedback<DataTypes>::doComputeForce(const VecCoord& state,  VecDeri
         cp->solveTimed(cp->tolerance * 0.001, d_solverMaxIt.getValue(), d_solverTimeout.getValue());	// d_tol, maxIt, timeout
 
         // Restore Dfree
-        for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+        linearalgebra::forEachEntry(constraints, [&](const auto row, const auto dof, const Deriv& value)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                cp->getDfree()[rowIt.index()] -= computeDot<DataTypes>(colIt.val(), dx[localHapticConstraintAllFrames ? 0 : colIt.index()]);
-            }
-        }
+            cp->getDfree()[row] -= computeDot<DataTypes>(value, dx[localHapticConstraintAllFrames ? 0 : dof]);
+        });
 
         s_mtx.unlock();
 
         VecDeriv tempForces;
         tempForces.resize(val.size());
 
-        for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+        linearalgebra::forEachRow(constraints, [&](const auto row, const auto& cols)
         {
-            if (cp->getF()[rowIt.index()] != 0.0)
+            const auto f = cp->getF()[row];
+            if (f != 0.0)
             {
-                MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-                for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+                linearalgebra::forEachEntryInRow(cols, [&](const auto dof, const Deriv& value)
                 {
-                    tempForces[localHapticConstraintAllFrames ? 0 : colIt.index()] += colIt.val() * cp->getF()[rowIt.index()];
-                }
+                    tempForces[localHapticConstraintAllFrames ? 0 : dof] += value * f;
+                });
             }
-        }
+        });
 
         for(unsigned int i = 0; i < stateSize; ++i)
         {

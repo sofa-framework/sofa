@@ -25,6 +25,7 @@
 #include <sofa/core/ConstraintParams.h>
 #include <sofa/core/behavior/MechanicalState.inl>
 #include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/core/ConstraintParams.h>
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/topology/BaseTopology.h>
@@ -839,20 +840,13 @@ void MechanicalObject<DataTypes>::copyToBaseMatrix(linearalgebra::BaseMatrix* de
         else //generic case
         {
             //no modification of the size
-            for (MatrixDerivRowConstIterator rowIt = matrix.begin(); rowIt != matrix.end(); ++rowIt)
+            linearalgebra::forEachEntry(matrix, [dest, offset](const auto cid, const auto dof, const Deriv& n)
             {
-                const int cid = rowIt.index();
-                for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+                for (unsigned int r = 0; r < Deriv::size(); ++r)
                 {
-                    const unsigned int dof = colIt.index();
-                    const Deriv n = colIt.val();
-
-                    for (unsigned int r = 0; r < Deriv::size(); ++r)
-                    {
-                        dest->add(cid, offset + dof * Deriv::size() + r, n[r]);
-                    }
+                    dest->add(cid, offset + dof * Deriv::size() + r, n[r]);
                 }
-            }
+            });
         }
     }
     else
@@ -2243,28 +2237,16 @@ template <class DataTypes>
 void MechanicalObject<DataTypes>::getConstraintJacobian(const core::ConstraintParams* cParams, sofa::linearalgebra::BaseMatrix* J,unsigned int & off)
 {
     // Compute J
-    const auto N = Deriv::size();
+    static constexpr auto N = Deriv::size();
     const MatrixDeriv& matrix = cParams->readJ(this)->getValue();
 
-    MatrixDerivRowConstIterator rowItEnd = matrix.end();
-
-    for (MatrixDerivRowConstIterator rowIt = matrix.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(matrix, [J, off](const auto cid, const auto dof, const Deriv& n)
     {
-        const int cid = rowIt.index();
-
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        for (unsigned int r = 0; r < N; ++r)
         {
-            const unsigned int dof = colIt.index();
-            const Deriv n = colIt.val();
-
-            for (unsigned int r = 0; r < N; ++r)
-            {
-                J->add(cid, off + dof * N + r, n[r]);
-            }
+            J->add(cid, off + dof * N + r, n[r]);
         }
-    }
+    });
 
     off += this->getSize() * N;
 }
@@ -2317,37 +2299,26 @@ std::list< core::behavior::BaseMechanicalState::ConstraintBlock > MechanicalObje
     unsigned int block_row = 0;
     for (indices_t::const_iterator rowIt = indices.begin(); rowIt != indices.end(); ++rowIt, ++block_row)
     {
-        MatrixDerivRowConstIterator rowIterator = constraints.readLine(*rowIt);
-
-        if (rowIterator != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, *rowIt, [&](const unsigned int column, const Deriv& curValue)
         {
-            MatrixDerivColConstIterator chunk = rowIterator.begin();
-            MatrixDerivColConstIterator chunkEnd = rowIterator.end();
-
-            for( ; chunk != chunkEnd ; chunk++)
+            if(!blocks.contains( column ))
             {
-                const unsigned int column = chunk.index();
-                if(!blocks.contains( column ))
-                {
-                    // nope: let's create it
-                    matrix_t* mat = new matrix_t(linearalgebra::BaseMatrix::Index(indices.size()), linearalgebra::BaseMatrix::Index(dimensionDeriv));
-                    blocks[column] = mat;
-                }
-
-                // now it's created no matter what \o/
-                matrix_t& block = *blocks[column];
-
-                // fill the right line of the block
-                const Deriv curValue = chunk.val();
-
-                for (unsigned int i = 0; i < dimensionDeriv; ++i)
-                {
-                    SReal value;
-                    defaulttype::DataTypeInfo< Deriv >::getValue(curValue, i, value);
-                    block.set(block_row, i, value);
-                }
+                // nope: let's create it
+                matrix_t* mat = new matrix_t(linearalgebra::BaseMatrix::Index(indices.size()), linearalgebra::BaseMatrix::Index(dimensionDeriv));
+                blocks[column] = mat;
             }
-        }
+
+            // now it's created no matter what \o/
+            matrix_t& block = *blocks[column];
+
+            // fill the right line of the block
+            for (unsigned int i = 0; i < dimensionDeriv; ++i)
+            {
+                SReal value;
+                defaulttype::DataTypeInfo< Deriv >::getValue(curValue, i, value);
+                block.set(block_row, i, value);
+            }
+        });
     }
 
     // put all blocks in a list and we're done
@@ -2367,11 +2338,6 @@ SReal MechanicalObject<DataTypes>::getConstraintJacobianTimesVecDeriv(unsigned i
 
     const MatrixDeriv& constraints = c.getValue();
 
-    MatrixDerivRowConstIterator rowIterator = constraints.readLine(line);
-
-    if (rowIterator == constraints.end())
-        return 0;
-
     const VecDeriv *data = nullptr;
 
     // Maybe we should extend this to restvelocity
@@ -2389,14 +2355,10 @@ SReal MechanicalObject<DataTypes>::getConstraintJacobianTimesVecDeriv(unsigned i
         return 0;
     }
 
-    MatrixDerivColConstIterator it = rowIterator.begin();
-    MatrixDerivColConstIterator itEnd = rowIterator.end();
-
-    while (it != itEnd)
+    linearalgebra::forEachEntryInRow(constraints, line, [&result, data](const auto dof, const Deriv& value)
     {
-        result += it.val() * (*data)[it.index()];
-        ++it;
-    }
+        result += value * (*data)[dof];
+    });
 
     return result;
 }
