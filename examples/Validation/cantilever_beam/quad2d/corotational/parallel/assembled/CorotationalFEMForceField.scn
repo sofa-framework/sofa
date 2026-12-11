@@ -7,7 +7,7 @@
     <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrix"/>
 
     <CorotationalFEMForceField name="FEM" template="Vec2,Quad"
-                                    youngModulus="2e6" poissonRatio="0.45" topology="@grid" consistentTangent="false"
+                                    youngModulus="2e6" poissonRatio="0.45" topology="@grid" consistentTangent="true"
                                     computeForceStrategy="parallel" computeForceDerivStrategy="parallel"/>
     <VonMisesStress template="Vec2,Quad" name="stress" topology="@grid" stressEvaluator="@FEM"
                     colorMap="green yellow orange red purple #221C35" showEdges="true" elementSpace="0" lineWidth="1"/>

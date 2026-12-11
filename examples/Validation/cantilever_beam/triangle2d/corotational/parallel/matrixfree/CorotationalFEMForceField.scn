@@ -11,7 +11,7 @@
         <Quad2TriangleTopologicalMapping input="@grid" output="@topology" swapping="true"/>
 
         <CorotationalFEMForceField name="FEM" template="Vec2,Triangle"
-                                        youngModulus="2e6" poissonRatio="0.45" topology="@topology" consistentTangent="false"
+                                        youngModulus="2e6" poissonRatio="0.45" topology="@topology" consistentTangent="true"
                                         computeForceStrategy="parallel" computeForceDerivStrategy="parallel"/>
         <VonMisesStress template="Vec2,Triangle" name="stress" topology="@topology" stressEvaluator="@FEM"
                         colorMap="green yellow orange red purple #221C35" showEdges="true" elementSpace="0"/>
