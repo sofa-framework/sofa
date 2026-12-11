@@ -41,7 +41,14 @@ public:
 
     ~MatrixProjectionMethod() override;
 
-    void computeMatrixJacobians(const core::MechanicalParams* mparams,
+    /**
+     * Compute (or reuse, if they are constant) the mapping Jacobians required to project
+     * the matrix.
+     *
+     * @return false if the matrix to project references a DoF that does not exist in its
+     * mechanical states. The matrix cannot be projected in this case.
+     */
+    bool computeMatrixJacobians(const core::MechanicalParams* mparams,
                                 const simulation::MappingGraph& mappingGraph,
                                 TMatrix* matrixToProject);
 
@@ -60,14 +67,27 @@ protected:
                                      TMatrix* matrixToProject,
                                      linearalgebra::BaseMatrix* globalMatrix) override;
 
-    /// Given a Mechanical State and its matrix, identifies the nodes affected by the matrix
-    std::vector<unsigned int> identifyAffectedDoFs(core::behavior::BaseMechanicalState* mstate, TMatrix* crs);
+    enum class AffectedSide { Rows, Columns, Both };
+
+    struct AffectedDoFs
+    {
+        /// Sorted, unique ids of the DoFs referenced by the matrix
+        std::vector<unsigned int> dofs;
+        /// Number of matrix indices referencing a DoF which does not exist in the state
+        std::size_t nbOutOfRange {};
+    };
+
+    /// Given a Mechanical State and its matrix, identifies the nodes affected by the matrix.
+    /// The matrix must be compressed.
+    AffectedDoFs identifyAffectedDoFs(core::behavior::BaseMechanicalState* mstate, TMatrix* crs, AffectedSide side);
 
     /**
      * Build the jacobian matrices of mappings from a mapped state to its top most parents (in the
      * sense of mappings)
+     *
+     * @return std::nullopt if the matrix references a DoF that does not exist in mstate
      */
-    simulation::MappingJacobians<TMatrix> computeJacobiansFrom(core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph, TMatrix* crs);
+    std::optional<simulation::MappingJacobians<TMatrix>> computeJacobiansFrom(core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph, TMatrix* crs, AffectedSide side);
 
     core::objectmodel::BaseContext* getSolveContext();
 
