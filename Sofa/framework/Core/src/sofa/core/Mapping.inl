@@ -24,6 +24,7 @@
 #include <sofa/core/State.h>
 #include <sofa/core/behavior/BaseMechanicalState.h>
 #include <sofa/core/Mapping.h>
+#include <sofa/core/MechanicalParams.h>
 #include <iostream>
 
 namespace sofa::core
@@ -106,7 +107,7 @@ void Mapping<In,Out>::init()
     }
 
     apply(mechanicalparams::defaultInstance(), vec_id::write_access::position, vec_id::read_access::position);
-    applyJ(mechanicalparams::defaultInstance(), vec_id::write_access::velocity, vec_id::read_access::velocity);
+    applyJacobianVectorProduct(mechanicalparams::defaultInstance(), vec_id::write_access::velocity, vec_id::read_access::velocity, vec_id::read_access::position);
     if (f_applyRestPosition.getValue())
         apply(mechanicalparams::defaultInstance(), vec_id::write_access::restPosition, vec_id::read_access::restPosition);
 }
@@ -146,23 +147,75 @@ void Mapping<In,Out>::apply(const MechanicalParams* mparams, MultiVecCoordId out
             this->apply(mparams, *out, *in);
         }
     }
-}// Mapping::apply
+}  // Mapping::apply
 
-template <class In, class Out>
-void Mapping<In,Out>::applyJ(const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel)
+template <class TIn, class TOut>
+void Mapping<TIn, TOut>::applyJacobianVectorProduct(const MechanicalParams* mparams,
+                                                    MultiVecDerivId tangentOutId,
+                                                    ConstMultiVecDerivId tangentInId,
+                                                    ConstMultiVecCoordId positionInId)
 {
     State<In>* from = this->fromModel.get();
-    State<Out>*  to = this->toModel.get();
-    if(from && to)
+    State<Out>* to = this->toModel.get();
+    if (!from || !to)
     {
-        OutDataVecDeriv* out = outVel[to].write();
-        const InDataVecDeriv* in = inVel[from].read();
-        if(out && in)
-        {
-                this->applyJ(mparams, *out, *in);
-        }
+        return;
     }
-}// Mapping::applyJ
+
+    OutDataVecDeriv* tangentOut = tangentOutId[to].write();
+    const InDataVecDeriv* tangentIn = tangentInId[from].read();
+    const InDataVecCoord* positionIn = positionInId[from].read();
+
+    if (!tangentOut || !tangentIn)
+    {
+        // the states do not track this quantity: there is nothing to propagate
+        return;
+    }
+    if (!positionIn)
+    {
+        this->errorMissingInputPositions(from, positionInId);
+        return;
+    }
+
+    this->doApplyJacobianVectorProduct(mparams, *tangentOut, *tangentIn, *positionIn);
+}
+
+template <class TIn, class TOut>
+void Mapping<TIn, TOut>::applyJ(const MechanicalParams* mparams,
+                                MultiVecDerivId outVel,
+                                ConstMultiVecDerivId inVel)
+{
+    this->applyJacobianVectorProduct(
+        mparams, outVel, inVel, mparams ? mparams->x() : vec_id::read_access::position);
+}
+
+template <class TIn, class TOut>
+void Mapping<TIn, TOut>::doApplyJacobianVectorProduct(const MechanicalParams* mparams,
+                                                      OutDataVecDeriv& tangentOut,
+                                                      const InDataVecDeriv& tangentIn,
+                                                      const InDataVecCoord& positionIn)
+{
+    SOFA_UNUSED(positionIn);
+
+    this->warnIfNonLinearMappingUsesDeprecatedApplyJ();
+
+    // Compatibility layer: a mapping which has not been updated still implements the deprecated
+    // applyJ instead of doApplyJacobianVectorProduct
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+    this->applyJ(mparams, tangentOut, tangentIn);
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+}
+
+template <class TIn, class TOut>
+void Mapping<TIn, TOut>::applyJ(const MechanicalParams* mparams,
+                                OutDataVecDeriv& out,
+                                const InDataVecDeriv& in)
+{
+    SOFA_UNUSED(mparams);
+    SOFA_UNUSED(out);
+    SOFA_UNUSED(in);
+    msg_error() << "doApplyJacobianVectorProduct is not implemented.";
+}
 
 template <class In, class Out>
 void Mapping<In,Out>::applyJT(const MechanicalParams *mparams, MultiVecDerivId inForce, ConstMultiVecDerivId outForce)

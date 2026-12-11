@@ -40,6 +40,7 @@ class SkinningMapping : public LinearMapping<TIn, TOut>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(SkinningMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMapping<TIn, TOut> Inherit;
     typedef sofa::core::topology::BaseMeshTopology::SeqTriangles SeqTriangles;
@@ -106,8 +107,11 @@ public:
     void apply( const sofa::core::MechanicalParams* mparams, OutDataVecCoord& out, const InDataVecCoord& in) override;
     //void apply( typename Out::VecCoord& out, const typename In::VecCoord& in );
 
-    void applyJ( const sofa::core::MechanicalParams* mparams, OutDataVecDeriv& out, const InDataVecDeriv& in) override;
-    //void applyJ( typename Out::VecDeriv& out, const typename In::VecDeriv& in );
+    void doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        DataVecDeriv_t<Out>& tangentOut,
+        const DataVecDeriv_t<In>& tangentIn,
+        const DataVecCoord_t<In>& positionIn) override;
 
     void applyJT( const sofa::core::MechanicalParams* mparams, InDataVecDeriv& out, const OutDataVecDeriv& in) override;
     //void applyJT( typename In::VecDeriv& out, const typename Out::VecDeriv& in );

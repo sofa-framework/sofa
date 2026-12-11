@@ -93,6 +93,7 @@ public:
 
     void apply( typename Out::VecCoord& out, const typename In::VecCoord& in ) override;
     void applyJ( typename Out::VecDeriv& out, const typename In::VecDeriv& in ) override;
+    void applyJacobianVectorProduct( typename Out::VecDeriv& tangentOut, const typename In::VecDeriv& tangentIn, const typename In::VecCoord& positionIn ) override;
     void applyJT( typename In::VecDeriv& out, const typename Out::VecDeriv& in ) override;
     void applyJT( typename In::MatrixDeriv& out, const typename Out::MatrixDeriv& in ) override;
 

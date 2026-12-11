@@ -183,6 +183,55 @@ void DistanceFromTargetMapping<TIn, TOut>::apply(const core::MechanicalParams * 
 }
 
 template <class TIn, class TOut>
+void DistanceFromTargetMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    DataVecDeriv_t<Out>& tangentOut,
+    const DataVecDeriv_t<In>& tangentIn,
+    const DataVecCoord_t<In>& positionIn)
+{
+    SOFA_UNUSED(mparams);
+
+    auto out = sofa::helper::getWriteOnlyAccessor(tangentOut);
+    const auto in = sofa::helper::getReadAccessor(tangentIn);
+    const auto x = sofa::helper::getReadAccessor(positionIn);
+
+    const helper::ReadAccessor indices(d_indices);
+    const helper::ReadAccessor targetPositions(d_targetPositions);
+
+    out.resize(indices.size());
+
+    for (unsigned int i = 0; i < indices.size(); ++i)
+    {
+        Direction gap;
+        computeCoordPositionDifference( gap, targetPositions[i], x[indices[i]] );
+
+        const Real gapNorm = gap.norm();
+        if (gapNorm > 1.e-10)
+        {
+            gap /= gapNorm;
+        }
+        else
+        {
+            gap = Direction();
+            gap[0] = 1.0;  // arbitrary unit vector
+        }
+
+        const auto& dv = In::getDPos(in[indices[i]]);
+
+        Real r = 0;
+        for (unsigned k = 0; k < In::spatial_dimensions; ++k)
+        {
+            r += gap[k] * dv[k];
+        }
+
+        for (unsigned j = 0; j < Nout; ++j)
+        {
+            out[i][j] = r;
+        }
+    }
+}
+
+template <class TIn, class TOut>
 void DistanceFromTargetMapping<TIn, TOut>::matrixFreeApplyDJT(
     const core::MechanicalParams* mparams, Real kFactor,
     Data<VecDeriv_t<In>>& parentForce,

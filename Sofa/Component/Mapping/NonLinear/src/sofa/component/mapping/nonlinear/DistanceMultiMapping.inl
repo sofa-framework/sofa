@@ -228,27 +228,62 @@ void DistanceMultiMapping<TIn, TOut>::apply(const type::vector<OutVecCoord*>& ou
 
 
 template <class TIn, class TOut>
-void DistanceMultiMapping<TIn, TOut>::applyJ(const type::vector<OutVecDeriv*>& outDeriv, const type::vector<const  InVecDeriv*>& inDeriv)
+void DistanceMultiMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    const type::vector< DataVecDeriv_t<Out>*>& dataVecTangentOut,
+    const type::vector<const DataVecDeriv_t<In>*>& dataVecTangentIn,
+    const type::vector<const DataVecCoord_t<In>*>& dataVecPositionIn)
 {
-    const unsigned n = baseMatrices.size();
-    unsigned i = 0;
+    SOFA_UNUSED(mparams);
 
-    // let the first valid jacobian set its contribution    out = J_0 * in_0
-    for( ; i < n ; ++i ) {
-        const SparseMatrixEigen& J = *static_cast<SparseMatrixEigen*>(baseMatrices[i]);
-        if( J.rowSize() > 0 ) {
-            J.mult(*outDeriv[0], *inDeriv[i]);
-            break;
+    if (dataVecTangentOut.empty() || dataVecTangentOut[0] == nullptr)
+        return;
+
+    const auto nbInputs = this->getFromModels().size();
+    if (dataVecTangentIn.size() < nbInputs || dataVecPositionIn.size() < nbInputs)
+        return;
+
+    const type::vector<type::Vec2i>& pairs = d_indexPairs.getValue();
+    const SeqEdges& links = l_topology->getEdges();
+
+    auto out = sofa::helper::getWriteOnlyAccessor(*dataVecTangentOut[0]);
+    out.resize(links.size());
+
+    for (unsigned i = 0; i < links.size(); i++)
+    {
+        const type::Vec2i& pair0 = pairs[ links[i][0] ];
+        const type::Vec2i& pair1 = pairs[ links[i][1] ];
+
+        // the Jacobian is evaluated at the configuration given by the input positions
+        const InCoord& pos0 = dataVecPositionIn[pair0[0]]->getValue()[pair0[1]];
+        const InCoord& pos1 = dataVecPositionIn[pair1[0]]->getValue()[pair1[1]];
+
+        Direction gap;
+        computeCoordPositionDifference( gap, pos0, pos1 );
+
+        const Real gapNorm = gap.norm();
+        if( gapNorm>std::numeric_limits<SReal>::epsilon() )
+        {
+            gap /= gapNorm;
         }
-    }
+        else
+        {
+            // arbitrary vector mapping all directions
+            static const Real p = static_cast<Real>(1) / std::sqrt(static_cast<Real>(In::spatial_dimensions));
+            gap.fill(p);
+        }
 
-    ++i;
+        const auto& v0 = In::getDPos(dataVecTangentIn[pair0[0]]->getValue()[pair0[1]]);
+        const auto& v1 = In::getDPos(dataVecTangentIn[pair1[0]]->getValue()[pair1[1]]);
 
-    // the next valid jacobians will add their contributions    out += J_i * in_i
-    for( ; i < n ; ++i ) {
-        const SparseMatrixEigen& J = *static_cast<SparseMatrixEigen*>(baseMatrices[i]);
-        if( J.rowSize() > 0 )
-            J.addMult(*outDeriv[0], *inDeriv[i]);
+        Real r = 0;
+        for (unsigned k = 0; k < In::spatial_dimensions; k++)
+        {
+            r += gap[k] * (v1[k] - v0[k]);
+        }
+
+        out[i] = OutDeriv();
+        out[i][0] = r;
     }
 }
 

@@ -44,6 +44,7 @@ class BeamLinearMapping : public LinearMapping<TIn, TOut>
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(BeamLinearMapping,TIn,TOut),
         SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMapping<TIn, TOut> Inherit;
     typedef TIn In;
@@ -99,7 +100,11 @@ public:
 
     void apply(const core::MechanicalParams *mparams, Data< typename Out::VecCoord >& out, const Data< typename In::VecCoord >& in) override;
 
-    void applyJ(const core::MechanicalParams *mparams, Data< typename Out::VecDeriv >& out, const Data< typename In::VecDeriv >& in) override;
+    void doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        DataVecDeriv_t<Out>& tangentOut,
+        const DataVecDeriv_t<In>& tangentIn,
+        const DataVecCoord_t<In>& positionIn) override;
 
     void applyJT(const core::MechanicalParams *mparams, Data< typename In::VecDeriv >& out, const Data< typename Out::VecDeriv >& in) override;
 

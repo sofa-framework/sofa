@@ -20,6 +20,7 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #pragma once
+#include <sofa/core/config.h>
 #include <sofa/core/behavior/MechanicalState.h>
 
 namespace sofa::core
@@ -65,8 +66,43 @@ public:
 
     /// Apply the transformation from the input model to the output model (like apply displacement from BehaviorModel to VisualModel)
     virtual void apply (const MechanicalParams* mparams = mechanicalparams::defaultInstance(), MultiVecCoordId outPos = vec_id::write_access::position, ConstMultiVecCoordId inPos = vec_id::read_access::position ) = 0;
+
     /// Compute output velocity based on input velocity, using the linearized transformation (tangent operator). Also used to propagate small displacements.
-    virtual void applyJ(const MechanicalParams* mparams = mechanicalparams::defaultInstance(), MultiVecDerivId outVel = vec_id::write_access::velocity, ConstMultiVecDerivId inVel = vec_id::read_access::velocity ) = 0;
+    /// @deprecated Use applyJacobianVectorProduct instead. This method calls
+    /// applyJacobianVectorProduct, the Jacobian being evaluated at the input positions mparams->x().
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+    virtual void applyJ(const MechanicalParams* mparams = mechanicalparams::defaultInstance(), MultiVecDerivId outVel = vec_id::write_access::velocity, ConstMultiVecDerivId inVel = vec_id::read_access::velocity );
+
+    /**
+     * @brief Compute the product of the Jacobian matrix with a vector (JVP).
+     *
+     * This function computes $v_{out} = J(x_{in}) \cdot v_{in}$. It propagates velocities, small
+     * displacements, or generalized tangents through non-linear mappings.
+     * The Jacobian matrix $J$ maps derivatives (velocities) from the input space to the output space.
+     * Since the Jacobian often depends on position, this method requires access to the
+     * coordinates of the input model ($x_{in}$).
+     *
+     * @param mparams The current simulation parameters.
+     * @param tangentOutId The identifier for the output velocity/tangent vector ($\dot{q}_{out}$).
+     *                     This is where the result must be written.
+     * @param tangentInId The identifier for the input velocity/tangent vector ($\dot{q}_{in}$),
+     *                    which serves as the multiplication operand.
+     * @param positionInId The identifier for the coordinates of the input model ($x_{in}$).
+     *                     The Jacobian $J$ must be evaluated at this specific configuration.
+     *                     It is required, even if the Jacobian does not depend on it.
+     *
+     * Nothing is computed if a model does not hold the tangent vectors: it does not track this
+     * quantity (a visual model has no velocity, for instance). A mapping emits an error if an
+     * input model holds the tangent vector but not the positions.
+     *
+     * The default implementation is a compatibility layer for the mappings still implementing
+     * the deprecated applyJ instead of this method: it calls applyJ, ignoring positionInId.
+     */
+    virtual void applyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        MultiVecDerivId tangentOutId,
+        ConstMultiVecDerivId tangentInId,
+        ConstMultiVecCoordId positionInId);
 
     /// Accessor to the input model of this mapping
     virtual type::vector<BaseState*> getFrom() = 0;
@@ -186,6 +222,22 @@ public:
 
 protected:
     bool testMechanicalState(BaseState* state);
+
+    /// Emit an error, once per mapping: the input state does not hold the positions positionInId,
+    /// required by the Jacobian-vector product.
+    void errorMissingInputPositions(const BaseState* state, ConstMultiVecCoordId positionInId) const;
+
+    /// Emits a warning (once per mapping) if this mapping is not linear while it implements the
+    /// deprecated applyJ instead of the Jacobian-vector product: the input positions at which
+    /// the Jacobian must be evaluated are then ignored.
+    void warnIfNonLinearMappingUsesDeprecatedApplyJ();
+
+private:
+    /// True while the default implementation of applyJacobianVectorProduct forwards to applyJ.
+    /// It detects the infinite recursion between the default implementations of applyJ and
+    /// applyJacobianVectorProduct, which happens when a mapping overrides none of them. It is
+    /// specific to each mapping, so that a mapping can call another one while forwarding.
+    bool m_isForwardingJacobianVectorProductToApplyJ { false };
 
 public:
     bool insertInNode( objectmodel::BaseNode* node ) override;

@@ -33,7 +33,7 @@ void UpdateMappingVisitor::processMapping(simulation::Node* n, core::BaseMapping
 {
     SOFA_UNUSED(n);
     obj->apply(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::position, core::vec_id::read_access::position);
-    obj->applyJ(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity);
+    obj->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity, core::vec_id::read_access::position);
 }
 
 void UpdateMappingVisitor::processMechanicalMapping(simulation::Node* n, core::BaseMapping* obj)

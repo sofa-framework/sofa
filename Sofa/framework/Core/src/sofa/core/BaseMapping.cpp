@@ -19,12 +19,13 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#include <sofa/core/BaseMapping.h>
-#include <sofa/core/objectmodel/BaseNode.h>
-#include <sofa/core/BaseState.h>
 #include <sofa/core/BaseLocalMappingMatrix.h>
-#include <sofa/linearalgebra/BaseMatrix.h>
+#include <sofa/core/BaseMapping.h>
 #include <sofa/core/BaseMatrixAccumulatorComponent.h>
+#include <sofa/core/BaseState.h>
+#include <sofa/core/MechanicalParams.h>
+#include <sofa/core/objectmodel/BaseNode.h>
+#include <sofa/linearalgebra/BaseMatrix.h>
 
 namespace sofa::core
 {
@@ -43,6 +44,61 @@ BaseMapping::BaseMapping()
 /// Destructor
 BaseMapping::~BaseMapping()
 {}
+
+void BaseMapping::applyJ(
+    const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel)
+{
+    this->applyJacobianVectorProduct(
+        mparams, outVel, inVel, mparams ? mparams->x() : sofa::core::vec_id::read_access::position);
+}
+
+void BaseMapping::applyJacobianVectorProduct(
+    const MechanicalParams* mparams,
+    MultiVecDerivId tangentOutId,
+    ConstMultiVecDerivId tangentInId,
+    ConstMultiVecCoordId positionInId)
+{
+    SOFA_UNUSED(positionInId);
+
+    // This mapping overrides neither applyJ nor applyJacobianVectorProduct: the default
+    // implementation of applyJ called this method again
+    if (m_isForwardingJacobianVectorProductToApplyJ)
+    {
+        msg_error() << "applyJacobianVectorProduct is not implemented.";
+        return;
+    }
+
+    // Compatibility layer: a mapping which has not been updated still implements the deprecated
+    // applyJ instead of applyJacobianVectorProduct
+    struct ForwardingGuard
+    {
+        explicit ForwardingGuard(bool& flag) : m_flag(flag), m_previousValue(flag) { m_flag = true; }
+        ~ForwardingGuard() { m_flag = m_previousValue; }
+        bool& m_flag;
+        bool m_previousValue;
+    } guard(m_isForwardingJacobianVectorProductToApplyJ);
+    warnIfNonLinearMappingUsesDeprecatedApplyJ();
+    this->applyJ(mparams, tangentOutId, tangentInId);
+}
+
+void BaseMapping::errorMissingInputPositions(const BaseState* state,
+                                             ConstMultiVecCoordId positionInId) const
+{
+    msg_error_once() << "Cannot compute the Jacobian-vector product: the input state '"
+                     << (state ? state->getPathName() : std::string("null"))
+                     << "' does not hold the positions " << positionInId;
+}
+
+void BaseMapping::warnIfNonLinearMappingUsesDeprecatedApplyJ()
+{
+    if (!this->isLinear())
+    {
+        dmsg_warning_once() << "This non-linear mapping implements the deprecated method applyJ instead "
+                          "of the Jacobian-vector product (doApplyJacobianVectorProduct). The "
+                          "Jacobian is not evaluated at the requested input positions. applyJ has "
+                          "been deprecated since v26.12 and will be removed in v27.06.";
+    }
+}
 
 bool BaseMapping::setFrom(BaseState*  )
 {

@@ -235,6 +235,12 @@ void BarycentricMapperTetrahedronSetTopologyRigid<In,Out>::apply( typename Out::
 template<class In, class Out>
 void BarycentricMapperTetrahedronSetTopologyRigid<In,Out>::applyJ( typename Out::VecDeriv& out, const typename In::VecDeriv& in )
 {
+    applyJacobianVectorProduct(out, in, actualTetraPosition);
+} //applyJ
+
+template<class In, class Out>
+void BarycentricMapperTetrahedronSetTopologyRigid<In,Out>::applyJacobianVectorProduct( typename Out::VecDeriv& out, const typename In::VecDeriv& in, const typename In::VecCoord& positionIn )
+{
     out.resize(d_map.getValue().size() );
 
     const sofa::type::vector<core::topology::BaseMeshTopology::Tetrahedron>& tetrahedra = this->m_fromTopology->getTetrahedra();
@@ -258,13 +264,13 @@ void BarycentricMapperTetrahedronSetTopologyRigid<In,Out>::applyJ( typename Out:
         for (unsigned int vert = 0; vert < 4; vert++)
         {
             //if (in[tetra[vert]].norm() > 10e-6)
-            actualDRot += cross(actualTetraPosition[tetra[vert]], in[tetra[vert]]);
+            actualDRot += cross(positionIn[tetra[vert]], in[tetra[vert]]);
         }
 
         Out::setDRot(out[i], actualDRot);
     }
 
-} //applyJ
+} //applyJacobianVectorProduct
 
 template<class In, class Out>
 void BarycentricMapperTetrahedronSetTopologyRigid<In,Out>::applyJT( typename In::VecDeriv& out, const typename Out::VecDeriv& in )

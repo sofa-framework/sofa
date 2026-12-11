@@ -187,7 +187,9 @@ public:
 
         mapping->d_planeNormal.setValue(planeNormal);
         mapping->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Valid);
-        mapping->applyJ(sofa::core::MechanicalParams::defaultInstance(),outVec,inPos);
+        // the mapping is linear: the Jacobian does not depend on the input positions
+        const sofa::DataVecCoord_t<DataType> positionIn;
+        mapping->doApplyJacobianVectorProduct(sofa::core::MechanicalParams::defaultInstance(),outVec,inPos,positionIn);
 
         for (unsigned i = 0; i<outVec.getValue().size(); ++i)
         {

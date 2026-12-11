@@ -103,7 +103,7 @@ public:
         {
             core::BaseMapping* map = mapping.get();
             map->apply(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::position, core::vec_id::read_access::position);
-            map->applyJ(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity);
+            map->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity, core::vec_id::read_access::position);
         }
     }
 
@@ -113,7 +113,7 @@ public:
         {
             core::BaseMapping* map = mapping.get();
             map->apply(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::freePosition, core::vec_id::read_access::freePosition);
-            map->applyJ(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::freeVelocity, core::vec_id::read_access::freeVelocity);
+            map->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::freeVelocity, core::vec_id::read_access::freeVelocity, core::vec_id::read_access::freePosition);
         }
     }
 };

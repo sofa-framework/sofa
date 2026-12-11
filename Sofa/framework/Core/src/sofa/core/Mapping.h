@@ -110,14 +110,44 @@ public:
     /// This method must be reimplemented by all mappings.
     virtual void apply( const MechanicalParams* mparams, OutDataVecCoord& out, const InDataVecCoord& in)= 0;
 
-    /// ApplyJ ///
-    /// Apply the mapping to derived (velocity, displacement) vectors.
-    /// $ out = J in $
-    /// where J is the tangent operator (the linear approximation) of the mapping
-    void applyJ(const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel ) override;
+    /// Compute the product of the Jacobian matrix, evaluated at the input positions
+    /// positionInId, with the input tangent vector tangentInId. The result is written in the
+    /// output tangent vector tangentOutId.
+    /// This method retrieves the vectors and calls doApplyJacobianVectorProduct.
+    /// Nothing is computed if a state does not hold the tangent vectors. The input positions are
+    /// required, even if the Jacobian does not depend on them: an error is emitted if an input state
+    /// does not hold them.
+    void applyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        MultiVecDerivId tangentOutId,
+        ConstMultiVecDerivId tangentInId,
+        ConstMultiVecCoordId positionInId) final;
 
+    /// @deprecated Use applyJacobianVectorProduct instead.
+    /// The Jacobian is evaluated at the input positions mparams->x().
+    /// This method cannot be overridden: implement doApplyJacobianVectorProduct instead.
+    // overriding a deprecated method triggers a deprecation warning on some compilers
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+    void applyJ(const MechanicalParams* mparams, MultiVecDerivId outVel, ConstMultiVecDerivId inVel) final;
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
+
+    /// Compute $ tangentOut = J(positionIn) tangentIn $
+    /// where J is the tangent operator (the linear approximation) of the mapping, evaluated at the
+    /// input positions positionIn.
+    ///
     /// This method must be reimplemented by all mappings.
-    virtual void applyJ( const MechanicalParams* mparams, OutDataVecDeriv& out, const InDataVecDeriv& in) = 0;
+    /// The default implementation is a compatibility layer for the mappings still implementing the
+    /// deprecated applyJ: it calls applyJ, ignoring positionIn.
+    virtual void doApplyJacobianVectorProduct(
+        const MechanicalParams* mparams,
+        OutDataVecDeriv& tangentOut,
+        const InDataVecDeriv& tangentIn,
+        const InDataVecCoord& positionIn);
+
+    /// @deprecated Implement doApplyJacobianVectorProduct instead.
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ()
+    virtual void applyJ( const MechanicalParams* mparams, OutDataVecDeriv& out, const InDataVecDeriv& in);
 
     /// ApplyJT (Force)///
     /// Apply the reverse mapping to force vectors.
@@ -275,6 +305,24 @@ public:
     }
 
 };
+
+/// To be placed in the declaration of a mapping deriving from Mapping and implementing
+/// doApplyJacobianVectorProduct, with its base class as argument.
+/// It makes the deprecated applyJ final: a class deriving from this mapping and still overriding
+/// applyJ would be silently bypassed, since applyJacobianVectorProduct calls
+/// doApplyJacobianVectorProduct. It is a compilation error instead.
+/// A call to applyJ emits an error: call applyJacobianVectorProduct instead.
+#define SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(...) \
+    SOFA_CORE_BEGIN_IGNORE_DEPRECATION_WARNINGS \
+    using __VA_ARGS__::applyJ; \
+    SOFA_ATTRIBUTE_DEPRECATED__APPLYJ() \
+    void applyJ(const sofa::core::MechanicalParams*, \
+                typename __VA_ARGS__::OutDataVecDeriv&, \
+                const typename __VA_ARGS__::InDataVecDeriv&) final \
+    { \
+        msg_error() << "applyJ is not supported: use applyJacobianVectorProduct instead."; \
+    } \
+    SOFA_CORE_END_IGNORE_DEPRECATION_WARNINGS
 
 
 #if !defined(SOFA_CORE_MAPPING_CPP)
