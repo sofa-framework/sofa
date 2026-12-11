@@ -19,6 +19,7 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
+#include <SofaCUDA/component/config.h>
 #include <SofaCUDA/component/init.h>
 
 #include <SofaCUDA/component/init.h>
