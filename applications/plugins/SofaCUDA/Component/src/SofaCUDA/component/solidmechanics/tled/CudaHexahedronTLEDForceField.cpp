@@ -20,6 +20,7 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 
+#include <SofaCUDA/component/config.h>
 #include "CudaHexahedronTLEDForceField.h"
 #include <sofa/gpu/cuda/mycuda.h>
 #include <sofa/core/behavior/ForceField.inl>
