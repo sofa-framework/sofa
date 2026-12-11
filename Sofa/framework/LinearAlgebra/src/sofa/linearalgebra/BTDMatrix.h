@@ -180,6 +180,7 @@ public:
     using BaseMatrix::add;
     void add(Index i, Index j, double v) override;
 
+     * outside of the three diagonals. Otherwise, its values are added one by one by BaseMatrix.
     /**
      * Accumulation specialized on contributions of the same size than the blocks.
      */
