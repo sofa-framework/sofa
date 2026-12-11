@@ -53,7 +53,8 @@ inline std::ostream& operator<<( std::ostream& out, const VecType& v )
     return out;
 }
 
-/// Types of vectors that can be stored in State
+/// Access granted by a vector id. Ordered so that an id may be converted
+/// into another one with a lower or equal access (write -> read), never higher.
 enum class VecAccess : uint8_t
 {
     V_READ=0,
@@ -63,14 +64,14 @@ enum class VecAccess : uint8_t
 static constexpr inline VecAccess V_READ = VecAccess::V_READ;
 static constexpr inline VecAccess V_WRITE = VecAccess::V_WRITE;
 
+namespace vec_id
+{
 
-template <VecType vtype, VecAccess vaccess>
-class TVecId;
-
-template <VecType vtype, VecAccess vaccess>
-class TStandardVec;
-
-enum class CoordState : uint8_t
+/// Indices of the vectors that every State provides, for each type of vector.
+/// DYNAMIC_INDEX is the first index used for dynamically allocated vectors.
+/// Their names and groups are in VecId.cpp, in the same order.
+/// The ids of these vectors are in VecIdConstants.h, e.g. vec_id::write_access::position.
+enum class Coord : uint8_t
 {
     NULL_STATE,
     POSITION,
@@ -80,64 +81,7 @@ enum class CoordState : uint8_t
     DYNAMIC_INDEX
 };
 
-template <VecAccess vaccess>
-class TStandardVec<V_COORD, vaccess>
-{
-public:
-
-    using State = CoordState;
-
-    typedef TVecId<V_COORD, vaccess> MyVecId;
-
-    template<State v_state>
-    static constexpr MyVecId state()
-    {
-        return MyVecId(static_cast<std::underlying_type_t<State>>(v_state));
-    }
-
-    ///< This is the first index used for dynamically allocated vectors
-    static constexpr uint8_t V_FIRST_DYNAMIC_INDEX = static_cast<uint8_t>(State::DYNAMIC_INDEX);
-
-    static std::string getName(const MyVecId& v)
-    {
-        std::string result;
-        switch(v.getIndex())
-        {
-        case static_cast<uint8_t>(State::NULL_STATE): result+= "null";
-            break;
-        case static_cast<uint8_t>(State::POSITION): result+= "position";
-            break;
-        case static_cast<uint8_t>(State::REST_POSITION): result+= "restPosition";
-            break;
-        case static_cast<uint8_t>(State::FREE_POSITION): result+= "freePosition";
-            break;
-        case static_cast<uint8_t>(State::RESET_POSITION): result+= "resetPosition";
-            break;
-        default:
-            std::ostringstream out;
-            out << v.getIndex();
-            result+= out.str();
-            break;
-        }
-        result+= VecTypeLabels.at(V_COORD);
-        return result;
-    }
-
-    static std::string getGroup(const MyVecId& v)
-    {
-        switch(v.getIndex())
-        {
-            case static_cast<uint8_t>(State::NULL_STATE): return {};
-            case static_cast<uint8_t>(State::POSITION): return "States";
-            case static_cast<uint8_t>(State::REST_POSITION): return "Rest States";
-            case static_cast<uint8_t>(State::FREE_POSITION): return "Free Motion";
-            case static_cast<uint8_t>(State::RESET_POSITION): return "States";
-            default: return {};
-        }
-    }
-};
-
-enum class DerivState : uint8_t
+enum class Deriv : uint8_t
 {
     NULL_STATE,
     VELOCITY,
@@ -151,77 +95,7 @@ enum class DerivState : uint8_t
     DYNAMIC_INDEX
 };
 
-template <VecAccess vaccess>
-class TStandardVec<V_DERIV, vaccess>
-{
-public:
-    typedef TVecId<V_DERIV, vaccess> MyVecId;
-
-    using State = DerivState;
-
-    template<State v_state>
-    static constexpr MyVecId state()
-    {
-        return MyVecId(static_cast<std::underlying_type_t<State>>(v_state));
-    }
-
-    ///< This is the first index used for dynamically allocated vectors
-    static constexpr uint8_t V_FIRST_DYNAMIC_INDEX = static_cast<uint8_t>(State::DYNAMIC_INDEX);
-
-    static std::string getName(const MyVecId& v)
-    {
-        std::string result;
-        switch(v.getIndex())
-        {
-        case static_cast<uint8_t>(State::NULL_STATE): result+= "null";
-            break;
-        case static_cast<uint8_t>(State::VELOCITY): result+= "velocity";
-            break;
-        case static_cast<uint8_t>(State::RESET_VELOCITY): result+= "resetVelocity";
-            break;
-        case static_cast<uint8_t>(State::FREE_VELOCITY): result+= "freeVelocity";
-            break;
-        case static_cast<uint8_t>(State::NORMAL): result+= "normal";
-            break;
-        case static_cast<uint8_t>(State::FORCE): result+= "force";
-            break;
-        case static_cast<uint8_t>(State::EXTERNAL_FORCE): result+= "externalForce";
-            break;
-        case static_cast<uint8_t>(State::DX): result+= "dx";
-            break;
-        case static_cast<uint8_t>(State::DFORCE): result+= "dforce";
-            break;
-        default:
-            std::ostringstream out;
-            out << v.getIndex();
-            result+= out.str();
-            break;
-        }
-        result+= VecTypeLabels.at(V_DERIV);
-        return result;
-    }
-
-    static std::string getGroup(const MyVecId& v)
-    {
-        switch(v.getIndex())
-        {
-            case static_cast<uint8_t>(State::NULL_STATE): return {};
-            case static_cast<uint8_t>(State::VELOCITY):
-            case static_cast<uint8_t>(State::DX):
-            case static_cast<uint8_t>(State::NORMAL):
-            case static_cast<uint8_t>(State::RESET_VELOCITY): return "States";
-
-            case static_cast<uint8_t>(State::FREE_VELOCITY): return "Free Motion";
-
-            case static_cast<uint8_t>(State::FORCE):
-            case static_cast<uint8_t>(State::DFORCE):
-            case static_cast<uint8_t>(State::EXTERNAL_FORCE): return "Force";
-            default: return {};
-        }
-    }
-};
-
-enum class MatrixDerivState : uint8_t
+enum class MatrixDeriv : uint8_t
 {
     NULL_STATE,
     CONSTRAINT_JACOBIAN,
@@ -229,115 +103,29 @@ enum class MatrixDerivState : uint8_t
     DYNAMIC_INDEX
 };
 
-template <VecAccess vaccess>
-class TStandardVec<V_MATDERIV, vaccess>
+/// Type of vectors listed in the enum (V_ALL if it is not one of the enums above)
+template <class Enum> inline constexpr VecType VecTypeOf = V_ALL;
+template <> inline constexpr VecType VecTypeOf<Coord> = V_COORD;
+template <> inline constexpr VecType VecTypeOf<Deriv> = V_DERIV;
+template <> inline constexpr VecType VecTypeOf<MatrixDeriv> = V_MATDERIV;
+
+} // namespace vec_id
+
+using CoordState SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() = vec_id::Coord;
+using DerivState SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() = vec_id::Deriv;
+using MatrixDerivState SOFA_CORE_DEPRECATED_RENAME_VECID_ENUMS() = vec_id::MatrixDeriv;
+
+/// First index used for dynamically allocated vectors of the given type (0 for V_ALL)
+constexpr unsigned int getFirstDynamicIndex(VecType t)
 {
-public:
-
-    using State = MatrixDerivState;
-
-    typedef TVecId<V_MATDERIV, vaccess> MyVecId;
-
-    template<State v_state>
-    static constexpr MyVecId state()
+    switch (t)
     {
-        return MyVecId(static_cast<std::underlying_type_t<State>>(v_state));
+        case V_COORD:    return static_cast<unsigned int>(vec_id::Coord::DYNAMIC_INDEX);
+        case V_DERIV:    return static_cast<unsigned int>(vec_id::Deriv::DYNAMIC_INDEX);
+        case V_MATDERIV: return static_cast<unsigned int>(vec_id::MatrixDeriv::DYNAMIC_INDEX);
+        default:         return 0;
     }
-
-    ///< This is the first index used for dynamically allocated vectors
-    static constexpr uint8_t V_FIRST_DYNAMIC_INDEX = static_cast<uint8_t>(State::DYNAMIC_INDEX);
-
-    static std::string getName(const MyVecId& v)
-    {
-        std::string result;
-        switch(v.getIndex())
-        {
-        case static_cast<uint8_t>(State::NULL_STATE): result+= "null";
-            break;
-        case static_cast<uint8_t>(State::CONSTRAINT_JACOBIAN): result+= "holonomic";
-            break;
-        case static_cast<uint8_t>(State::MAPPING_JACOBIAN): result+= "nonHolonomic";
-            break;
-        default:
-            std::ostringstream out;
-            out << v.getIndex();
-            result+= out.str();
-            break;
-        }
-        result+= "(V_MATDERIV)";
-        return result;
-    }
-
-    static std::string getGroup(const MyVecId& v)
-    {
-        switch(v.getIndex())
-        {
-            case static_cast<uint8_t>(State::NULL_STATE): return {}; //null
-            case static_cast<uint8_t>(State::CONSTRAINT_JACOBIAN):
-            case static_cast<uint8_t>(State::MAPPING_JACOBIAN): return "Jacobian";
-            default: return {};
-        }
-    }
-};
-
-template <VecAccess vaccess>
-class TStandardVec<V_ALL, vaccess>
-    : public TStandardVec<V_COORD,vaccess>
-    , public TStandardVec<V_DERIV,vaccess>
-    , public TStandardVec<V_MATDERIV,vaccess>
-{
-public:
-    typedef TVecId<V_ALL, vaccess> MyVecId;
-
-    static unsigned int getFirstDynamicIndex(VecType t)
-    {
-        switch(t)
-        {
-        case V_COORD:
-            return TStandardVec<V_COORD,vaccess>::V_FIRST_DYNAMIC_INDEX;
-        case V_DERIV:
-            return TStandardVec<V_DERIV,vaccess>::V_FIRST_DYNAMIC_INDEX;
-        case V_MATDERIV:
-            return TStandardVec<V_MATDERIV,vaccess>::V_FIRST_DYNAMIC_INDEX;
-        default:
-            return 0;
-        }
-    }
-
-    static std::string getName(const MyVecId& v)
-    {
-        switch(v.getType())
-        {
-        case V_COORD:
-            return TStandardVec<V_COORD,vaccess>::getName(static_cast<TVecId<V_COORD,vaccess>>(v));
-        case V_DERIV:
-            return TStandardVec<V_DERIV,vaccess>::getName(static_cast<TVecId<V_DERIV,vaccess>>(v));
-        case V_MATDERIV:
-            return TStandardVec<V_MATDERIV,vaccess>::getName(static_cast<TVecId<V_MATDERIV,vaccess>>(v));
-        default:
-            std::string result;
-            std::ostringstream out;
-            out << v.getIndex() << "(" << v.getType() << ")";
-            result = out.str();
-            return result;
-        }
-    }
-
-    static std::string getGroup(const MyVecId& v)
-    {
-        switch(v.getType())
-        {
-            case V_COORD:
-                return TStandardVec<V_COORD,vaccess>::getGroup(static_cast<TVecId<V_COORD,vaccess>>(v));
-            case V_DERIV:
-                return TStandardVec<V_DERIV,vaccess>::getGroup(static_cast<TVecId<V_DERIV,vaccess>>(v));
-            case V_MATDERIV:
-                return TStandardVec<V_MATDERIV,vaccess>::getGroup(static_cast<TVecId<V_MATDERIV,vaccess>>(v));
-            default:
-                return {};
-        }
-    }
-};
+}
 
 /// This is a base class for TVecId that contains all the data stored.
 ///
@@ -358,6 +146,17 @@ public:
         return index;
     }
 
+    [[nodiscard]] constexpr bool isNull() const
+    {
+        return index == 0;
+    }
+
+    /// Name of the vector, e.g. "position(V_COORD)", or "12(V_DERIV)" for a dynamic one
+    [[nodiscard]] std::string getName() const;
+
+    /// Group of the vector, as displayed in the GUI. Empty for null and dynamic vectors.
+    [[nodiscard]] std::string getGroup() const;
+
     VecType type;
     unsigned int index;
 
@@ -367,114 +166,81 @@ protected:
     {}
 };
 
-/// This class is only here as fix for a VC2010 compiler otherwise padding TVecId<V_ALL,?> with 4 more bytes than TVecId<?,?>, 
-/// probably due to some weird rule requiring to have distinct base pointers with multiple inheritance that's imo
-/// wrongly applied for base classes without data members, and hopefully should not make anything worse for other compilers.
-/// @note Just in case, we have a static size assertion at the end of the file, so you will know if there is a problem.
-class VecIdAlignFix {};
-
 struct VecIdProperties
 {
     std::string label;
     std::string group;
 };
 
-/// Identify a vector of a given type stored in State
-/// This class is templated in order to create different variations (generic versus specific type, read-only vs write access)
+/// Identify a vector stored in State.
+/// This class is templated in order to create different variations:
+/// - vtype: a specific type of vector (V_COORD, V_DERIV, V_MATDERIV), or any type (V_ALL).
+///   A specific id converts implicitly to a V_ALL id, the other way around is explicit.
+/// - vaccess: read-only or read/write access. A write id converts to a read id, never the other way around.
 template <VecType vtype, VecAccess vaccess>
-class TVecId : public BaseVecId, public TStandardVec<vtype, vaccess>, public VecIdAlignFix
+class TVecId : public BaseVecId
 {
 public:
+    using MyVecId = TVecId;
+
+    ///< This is the first index used for dynamically allocated vectors (0 for V_ALL)
+    static constexpr uint8_t V_FIRST_DYNAMIC_INDEX = static_cast<uint8_t>(getFirstDynamicIndex(vtype));
+
     constexpr TVecId() : BaseVecId(vtype, 0) { }
-    explicit constexpr TVecId(unsigned int i) : BaseVecId(vtype, i) { }
 
-    /// Copy constructor
-    constexpr TVecId(const TVecId<vtype, vaccess> & v) : BaseVecId(vtype, v.getIndex()) {}
+    explicit constexpr TVecId(unsigned int i) requires (vtype != V_ALL)
+        : BaseVecId(vtype, i) { }
 
-    /// Copy from another VecId, possibly with another type of access, with the
-    /// constraint that the access must be compatible (i.e. cannot create
-    /// a write-access VecId from a read-only VecId.
-    template<VecAccess vaccess2>
-    constexpr TVecId(const TVecId<vtype, vaccess2>& v) : BaseVecId(vtype, v.getIndex())
+    constexpr TVecId(VecType t, unsigned int i) requires (vtype == V_ALL)
+        : BaseVecId(t, i) { }
+
+    /// Id of a vector that every State provides, e.g. VecCoordId(vec_id::Coord::POSITION).
+    /// The enum must match the type of vector: VecCoordId(vec_id::Deriv::FORCE) does not compile.
+    template<class Enum>
+        requires (vtype != V_ALL && vec_id::VecTypeOf<Enum> == vtype)
+    explicit constexpr TVecId(Enum v)
+        : BaseVecId(vtype, static_cast<unsigned int>(v)) { }
+
+    template<auto v>
+        requires (vtype != V_ALL && vec_id::VecTypeOf<decltype(v)> == vtype)
+    SOFA_CORE_DEPRECATED_VECID_STATE()
+    static constexpr TVecId state()
+    {
+        return TVecId(v);
+    }
+
+    /// Copy from another VecId, possibly with another type and access, with the constraints:
+    /// - the types must be compatible: the same type, or one of them is V_ALL.
+    ///   The conversion from V_ALL to a specific type is explicit.
+    /// - the access must be compatible (i.e. cannot create a write-access VecId from a read-only VecId).
+    template<VecType vtype2, VecAccess vaccess2>
+        requires (vtype == vtype2 || vtype == V_ALL || vtype2 == V_ALL)
+    constexpr explicit(vtype != V_ALL && vtype2 == V_ALL) TVecId(const TVecId<vtype2, vaccess2>& v)
+        : BaseVecId(vtype == V_ALL ? v.getType() : vtype, v.getIndex())
     {
         static_assert(vaccess2 >= vaccess, "Copy from a read-only vector id into a read/write vector id is forbidden.");
+        assert(vtype == V_ALL || v.getType() == vtype);
     }
 
-    template<VecAccess vaccess2>
-    constexpr explicit TVecId(const TVecId<V_ALL, vaccess2>& v) : BaseVecId(vtype, v.getIndex())
+    /// Assignment follows the same rules as the conversions above, except that
+    /// assigning a V_ALL id to a specific one does not need to be explicit.
+    template<VecType vtype2, VecAccess vaccess2>
+        requires (vtype == vtype2 || vtype == V_ALL || vtype2 == V_ALL)
+    constexpr TVecId& operator=(const TVecId<vtype2, vaccess2>& other)
     {
-        static_assert(vaccess2 >= vaccess, "Copy from a read-only vector id into a read/write vector id is forbidden.");
-#ifndef NDEBUG
-        assert(v.getType() == vtype);
-#endif
+        return *this = TVecId(other);
     }
 
-    // Copy assignment
-
-    constexpr TVecId<vtype, vaccess> & operator=(const TVecId<vtype, vaccess>& other) {
-        this->index = other.index;
-        this->type = other.type;
-        return *this;
-    }
-
-    template<VecAccess vaccess2>
-    constexpr TVecId<vtype, vaccess> & operator=(const TVecId<vtype, vaccess2>& other) {
-        static_assert(vaccess2 >= vaccess, "Copy from a read-only vector id into a read/write vector id is forbidden.");
-        this->index = other.index;
-        this->type = other.type;
-        return *this;
-    }
-
-    template<VecAccess vaccess2>
-    constexpr TVecId<vtype, vaccess> & operator=(const TVecId<V_ALL, vaccess2>& other) {
-        static_assert(vaccess2 >= vaccess, "Copy from a read-only vector id into a read/write vector id is forbidden.");
-#ifndef NDEBUG
-        assert(other.getType() == vtype);
-#endif
-        this->index = other.index;
-        this->type = other.type;
-        return *this;
-    }
-
-
+    /// Two ids are equal if they have the same type and index, whatever their access
     template<VecType vtype2, VecAccess vaccess2>
     constexpr bool operator==(const TVecId<vtype2, vaccess2>& v) const
     {
         return getType() == v.getType() && getIndex() == v.getIndex();
-    }
-
-    template<VecType vtype2, VecAccess vaccess2>
-    constexpr bool operator!=(const TVecId<vtype2, vaccess2>& v) const
-    {
-        return getType() != v.getType() || getIndex() != v.getIndex();
-    }
-
-    using TStandardVec<vtype, vaccess>::state;
-    using State = typename TStandardVec<vtype, vaccess>::State;
-
-    template<State v_state>
-    static constexpr TVecId state()
-    {
-        return TVecId(static_cast<std::underlying_type_t<State>>(v_state));
     }
 
     static constexpr TVecId null()
     {
-        return TStandardVec<vtype, vaccess>::template state<State::NULL_STATE>();
-    }
-
-    [[nodiscard]] constexpr bool isNull() const
-    {
-        return this->index == static_cast<unsigned int>(State::NULL_STATE);
-    }
-
-    [[nodiscard]] std::string getName() const
-    {
-        return TStandardVec<vtype, vaccess>::getName(*this);
-    }
-    [[nodiscard]] std::string getGroup() const
-    {
-        return TStandardVec<vtype, vaccess>::getGroup(*this);
+        return TVecId();
     }
 
     friend inline std::ostream& operator << ( std::ostream& out, const TVecId& v )
@@ -484,61 +250,9 @@ public:
     }
 };
 
-/// Identify any vector stored in State
-template<VecAccess vaccess>
-class TVecId<V_ALL, vaccess> : public BaseVecId, public TStandardVec<V_ALL, vaccess>
-{
-public:
-    constexpr TVecId() : BaseVecId(V_ALL, 0) { }
-    constexpr TVecId(VecType t, unsigned int i) : BaseVecId(t, i) { }
-    /// Create a generic VecId from a specific or generic one, with the
-    /// constraint that the access must be compatible (i.e. cannot create
-    /// a write-access VecId from a read-only VecId.
-    template<VecType vtype2, VecAccess vaccess2>
-    constexpr TVecId(const TVecId<vtype2, vaccess2>& v) : BaseVecId(v.getType(), v.getIndex())
-    {
-        static_assert(vaccess2 >= vaccess, "Copy from a read-only vector id into a read/write vector id is forbidden.");
-    }
-
-    // Copy assignment
-    template<VecType vtype2, VecAccess vaccess2>
-    constexpr TVecId<V_ALL, vaccess> & operator=(const TVecId<vtype2, vaccess2>& other) {
-        static_assert(vaccess2 >= vaccess, "Copy from a read-only vector id into a read/write vector id is forbidden.");
-        this->index = other.index;
-        this->type = other.type;
-        return *this;
-    }
-
-
-    template<VecType vtype2, VecAccess vaccess2>
-    constexpr bool operator==(const TVecId<vtype2, vaccess2>& v) const
-    {
-        return getType() == v.getType() && getIndex() == v.getIndex();
-    }
-
-    template<VecType vtype2, VecAccess vaccess2>
-    constexpr bool operator!=(const TVecId<vtype2, vaccess2>& v) const
-    {
-        return getType() != v.getType() || getIndex() != v.getIndex();
-    }
-
-    static constexpr TVecId null() { return TVecId(V_ALL, 0);}
-    [[nodiscard]] constexpr bool isNull() const { return this->index == 0; }
-
-    [[nodiscard]] std::string getName() const
-    {
-        return TStandardVec<V_ALL, vaccess>::getName(*this);
-    }
-    [[nodiscard]] std::string getGroup() const
-    {
-        return TStandardVec<V_ALL, vaccess>::getGroup(*this);
-    }
-    friend inline std::ostream& operator << ( std::ostream& out, const TVecId& v )
-    {
-        out << v.getName();
-        return out;
-    }
-};
+/// @deprecated Former base class of TVecId providing its static members, now in TVecId itself
+template <VecType vtype, VecAccess vaccess>
+using TStandardVec = TVecId<vtype, vaccess>;
 
 /// Identify one vector stored in State
 /// A ConstVecId only provides a read-only access to the underlying vector.
@@ -556,95 +270,10 @@ typedef TVecId<V_DERIV   , V_WRITE>      VecDerivId;
 typedef TVecId<V_MATDERIV, V_READ > ConstMatrixDerivId;
 typedef TVecId<V_MATDERIV, V_WRITE>      MatrixDerivId;
 
-static_assert(sizeof(VecId) == sizeof(VecCoordId));
-
-namespace vec_id
-{
-namespace read_access
-{
-static constexpr inline auto position = ConstVecCoordId::state<CoordState::POSITION>();
-static constexpr inline auto restPosition = ConstVecCoordId::state<CoordState::REST_POSITION>();
-static constexpr inline auto freePosition = ConstVecCoordId::state<CoordState::FREE_POSITION>();
-static constexpr inline auto resetPosition = ConstVecCoordId::state<CoordState::RESET_POSITION>();
-
-static constexpr inline auto velocity = ConstVecDerivId::state<DerivState::VELOCITY>();
-static constexpr inline auto resetVelocity = ConstVecDerivId::state<DerivState::RESET_VELOCITY>();
-static constexpr inline auto freeVelocity = ConstVecDerivId::state<DerivState::FREE_VELOCITY>();
-static constexpr inline auto normal = ConstVecDerivId::state<DerivState::NORMAL>();
-static constexpr inline auto force = ConstVecDerivId::state<DerivState::FORCE>();
-static constexpr inline auto externalForce = ConstVecDerivId::state<DerivState::EXTERNAL_FORCE>();
-static constexpr inline auto dx = ConstVecDerivId::state<DerivState::DX>();
-static constexpr inline auto dforce = ConstVecDerivId::state<DerivState::DFORCE>();
-
-static constexpr inline auto constraintJacobian = ConstMatrixDerivId::state<MatrixDerivState::CONSTRAINT_JACOBIAN>();
-static constexpr inline auto mappingJacobian = ConstMatrixDerivId::state<MatrixDerivState::MAPPING_JACOBIAN>();
-}
-
-namespace write_access
-{
-static constexpr inline auto position = VecCoordId::state<CoordState::POSITION>();
-static constexpr inline auto restPosition = VecCoordId::state<CoordState::REST_POSITION>();
-static constexpr inline auto freePosition = VecCoordId::state<CoordState::FREE_POSITION>();
-static constexpr inline auto resetPosition = VecCoordId::state<CoordState::RESET_POSITION>();
-
-static constexpr inline auto velocity = VecDerivId::state<DerivState::VELOCITY>();
-static constexpr inline auto resetVelocity = VecDerivId::state<DerivState::RESET_VELOCITY>();
-static constexpr inline auto freeVelocity = VecDerivId::state<DerivState::FREE_VELOCITY>();
-static constexpr inline auto normal = VecDerivId::state<DerivState::NORMAL>();
-static constexpr inline auto force = VecDerivId::state<DerivState::FORCE>();
-static constexpr inline auto externalForce = VecDerivId::state<DerivState::EXTERNAL_FORCE>();
-static constexpr inline auto dx = VecDerivId::state<DerivState::DX>();
-static constexpr inline auto dforce = VecDerivId::state<DerivState::DFORCE>();
-
-static constexpr inline auto constraintJacobian = MatrixDerivId::state<MatrixDerivState::CONSTRAINT_JACOBIAN>();
-static constexpr inline auto mappingJacobian = MatrixDerivId::state<MatrixDerivState::MAPPING_JACOBIAN>();
-}
-}
-
-/// Maps a VecType to a DataTypes member typedef representing the state variables
-/// Example: StateType_t<DataTypes, core::V_COORD> returns the type DataTypes::Coord
-template<class DataTypes, core::VecType vtype> struct StateType {};
-template<class DataTypes, core::VecType vtype> using StateType_t = typename StateType<DataTypes, vtype>::type;
-
-template<class DataTypes> struct StateType<DataTypes, core::V_COORD>
-{
-    using type = typename DataTypes::Coord;
-};
-template<class DataTypes> struct StateType<DataTypes, core::V_DERIV>
-{
-    using type = typename DataTypes::Deriv;
-};
-template<class DataTypes> struct StateType<DataTypes, core::V_MATDERIV>
-{
-    using type = typename DataTypes::MatrixDeriv;
-};
-
-/// Maps a VecType to a DataTypes member static variable representing the size of the state variables
-/// Example: StateTypeSize_v<DataTypes, core::V_COORD> is the value of DataTypes::coord_total_size
-template<class DataTypes, core::VecType vtype> struct StateTypeSize {};
-template<class DataTypes, core::VecType vtype> inline constexpr sofa::Size StateTypeSize_v = StateTypeSize<DataTypes, vtype>::total_size;
-
-template<class DataTypes> struct StateTypeSize<DataTypes, core::V_COORD>
-{
-    static constexpr sofa::Size total_size = DataTypes::coord_total_size;
-};
-template<class DataTypes> struct StateTypeSize<DataTypes, core::V_DERIV>
-{
-    static constexpr sofa::Size total_size = DataTypes::deriv_total_size;
-};
-
-/// Maps a VecType to a DataTypes member typedef representing a vector of state variables
-/// Example: StateVecType_t<DataTypes, core::V_COORD> returns the type DataTypes::VecCoord
-template<class DataTypes, core::VecType vtype> struct StateVecType {};
-template<class DataTypes, core::VecType vtype> using StateVecType_t = typename StateVecType<DataTypes, vtype>::type;
-
-template<class DataTypes> struct StateVecType<DataTypes, core::V_COORD>
-{
-    using type = typename DataTypes::VecCoord;
-};
-template<class DataTypes> struct StateVecType<DataTypes, core::V_DERIV>
-{
-    using type = typename DataTypes::VecDeriv;
-};
+static_assert(sizeof(VecId) == sizeof(BaseVecId));
+static_assert(sizeof(VecCoordId) == sizeof(BaseVecId));
 
 } // namespace sofa::core
+
+// The ids of the standard vectors are always available with the VecId types
+#include <sofa/core/VecIdConstants.h>
