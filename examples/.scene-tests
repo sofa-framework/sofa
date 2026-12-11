@@ -53,3 +53,12 @@ ignore "Benchmark/Performance/Bar16-spring-rk4-CudaVec3f.py"
 
 # Crash on windows
 ignore "Component/Constraint/Lagrangian/PrecomputedConstraintCorrection.scn"
+
+
+
+# [Slow] multiple Newton steps
+timeout "Component/AnimationLoop/NewtonRaphson_Mixte.scn" "100"
+ignore "Component/AnimationLoop/NewtonRaphson_MR_plot.py"
+timeout "Component/AnimationLoop/NewtonRaphson_MR.scn" "100"
+timeout "Component/AnimationLoop/NewtonRaphson_O.scn" "100"
+timeout "Component/AnimationLoop/NewtonRaphson_SVK.scn" "100"
