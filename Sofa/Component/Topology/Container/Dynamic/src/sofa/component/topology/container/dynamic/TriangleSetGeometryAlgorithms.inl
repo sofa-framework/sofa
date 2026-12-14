@@ -2282,9 +2282,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     {
         type::vector<SReal> _coefs = { _coefsTris[0][0], _coefsTris[0][1], _coefsTris[0][2] };
         type::vector<PointID> _ancestors = { theTris[0][0] , theTris[0][1], theTris[0][2] };
-        PointID uniqID = getUniqueId(theTris[0][0], theTris[0][1], theTris[0][2]);
-
-        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(uniqID, nbrPoints, _ancestors, _coefs);
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs);
         PTA->m_ancestorType = sofa::geometry::ElementType::TRIANGLE;
         PTA->m_ownerId = triIds[0];
         _pointsToAdd.push_back(PTA);
@@ -2298,8 +2296,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
         type::vector<SReal> _coefs = { coords_list[i], 1.0 - coords_list[i] };
         type::vector<PointID> _ancestors = { edge[0], edge[1] };
 
-        PointID uniqID = getUniqueId(edge[0], edge[1]);
-        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(uniqID, nbrPoints, _ancestors, _coefs);
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs);
         if (coords_list[i] > 1.0 - EQUALITY_THRESHOLD) // snap on this point
         {
             PTA->m_ancestorType = sofa::geometry::ElementType::POINT;
@@ -2355,9 +2352,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     {
         type::vector<SReal> _coefs = { _coefsTris[1][0], _coefsTris[1][1], _coefsTris[1][2] };
         type::vector<PointID> _ancestors = { theTris[1][0] , theTris[1][1], theTris[1][2] };
-        PointID uniqID = getUniqueId(theTris[1][0], theTris[1][1], theTris[1][2]);
-
-        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(uniqID, nbrPoints, _ancestors, _coefs);
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs);
         PTA->m_ancestorType = sofa::geometry::ElementType::TRIANGLE;
         PTA->m_ownerId = triIds[1];
         _pointsToAdd.push_back(PTA);
