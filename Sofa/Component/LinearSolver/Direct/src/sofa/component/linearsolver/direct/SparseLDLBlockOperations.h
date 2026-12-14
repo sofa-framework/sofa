@@ -44,9 +44,6 @@ namespace sofa::component::linearsolver::direct
  * - for a NxN block, the inverse of the dense symmetric block D(k) is stored, and the entries
  *   of L are computed as L(k,i) = Y(i)^T * D(i)^{-1}.
  * In both cases, after the factorization, the diagonal factor contains D^{-1}.
- *
- * Note that all the functions are explicitly inline: MSVC with /Ob1 (default for
- * RelWithDebInfo) only inlines functions that are explicitly declared inline.
  */
 template<class TBlock>
 struct SparseLDLBlockOperations
