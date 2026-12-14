@@ -40,10 +40,18 @@ using PointID = core::topology::BaseMeshTopology::PointID;
 class SOFA_COMPONENT_TOPOLOGY_CONTAINER_DYNAMIC_API PointToAdd
 {
 public:
+    using ElemID = core::topology::BaseMeshTopology::ElemID;
+
+    /** Point interpolated from 2 (EDGE) or 3 (TRIANGLE) ancestors, the ancestor type is deduced from their number.
+    * @param idPoint future id of the point in the mesh
+    * @param ownerId id of the edge or triangle containing the point
+    */
     PointToAdd(PointID idPoint,
         const sofa::type::vector<PointID>& ancestors,
-        const sofa::type::vector<SReal>& coefs, SReal snapValue = 1_sreal)
+        const sofa::type::vector<SReal>& coefs,
+        ElemID ownerId = sofa::InvalidID, SReal snapValue = 1_sreal)
         : m_idPoint(idPoint)
+        , m_ownerId(ownerId)
         , m_ancestors(ancestors)
         , m_coefs(coefs)
         , m_snapValue(snapValue)
@@ -51,14 +59,26 @@ public:
         if (ancestors.size() != coefs.size())
         {
             msg_error("PointToAdd") << "Not the same size of ancestors: " << ancestors.size() << " vs coefs: " << coefs.size() << " given for PointToAdd with ancestors: " << ancestors;
-            m_ancestorType = sofa::geometry::ElementType::UNKNOWN;
             return;
         }
+
+        if (ancestors.size() == 2)
+            m_ancestorType = sofa::geometry::ElementType::EDGE;
+        else if (ancestors.size() == 3)
+            m_ancestorType = sofa::geometry::ElementType::TRIANGLE;
+        else
+            msg_error("PointToAdd") << "A PointToAdd should have 2 (edge) or 3 (triangle) ancestors, got: " << ancestors;
     }
 
+    /// Snap this point on the existing vertex @p vertexId, applied by @sa updatePointIDForDuplication
+    void snapOnVertex(PointID vertexId)
+    {
+        m_ancestorType = sofa::geometry::ElementType::POINT;
+        m_ownerId = vertexId;
+    }
 
-    // bool return true if point is snap
-    void updatePointIDForDuplication(bool split = true) 
+    /// Set the final point ids: a snapped point reuses its vertex, a point on an edge gets a clone id if @p split is true
+    void updatePointIDForDuplication(bool split = true)
     {
         if (m_ancestorType == sofa::geometry::ElementType::POINT)
         {
@@ -79,7 +99,8 @@ public:
             m_idClone = sofa::InvalidID;
     }
 
-    PointID getNbrNewPoint()
+    /// Number of points this point adds to the mesh: 0, 1 or 2
+    PointID getNbrNewPoint() const
     {
         PointID nbr = 2;
         if (m_isSnapped)
@@ -90,8 +111,7 @@ public:
         return nbr;
     }
 
-
-    void printValue()
+    void printValue() const
     {
         msg_info("PointToAdd") << "PTA: " << m_ancestors << " | idPoint: " << m_idPoint << " | idClone: " << m_idClone << " | m_ancestorType: " << int(m_ancestorType);
         msg_info("PointToAdd") << "PTA: " << m_ancestors << " | coefs: " << m_coefs;
@@ -111,6 +131,24 @@ public:
     }
 
 
+    /// Future id of this point, or id of the vertex it is snapped on
+    PointID getIdPoint() const { return m_idPoint; }
+    /// Future id of the duplicated point if the cut splits this point, InvalidID otherwise
+    PointID getIdClone() const { return m_idClone; }
+    /// Type of the element containing this point: POINT if snapped on a vertex, EDGE or TRIANGLE
+    sofa::geometry::ElementType getAncestorType() const { return m_ancestorType; }
+    /// Id of the vertex, edge or triangle containing this point
+    ElemID getOwnerId() const { return m_ownerId; }
+    /// Ids of the existing vertices this point is interpolated from
+    const sofa::type::vector<PointID>& getAncestors() const { return m_ancestors; }
+    /// Barycentric coefficients of the ancestors
+    const sofa::type::vector<SReal>& getCoefs() const { return m_coefs; }
+    /// True if this point reuses an existing vertex
+    bool isSnapped() const { return m_isSnapped; }
+    /// Snapping value given at construction
+    SReal getSnapValue() const { return m_snapValue; }
+
+private:
     /// Future pointID of this pointToAdd
     PointID m_idPoint = sofa::InvalidID;
     /// Future pointID of this pointToAdd if this point is duplicated due to a cut
@@ -118,11 +156,11 @@ public:
 
     sofa::geometry::ElementType m_ancestorType = sofa::geometry::ElementType::UNKNOWN;
 
-    core::topology::BaseMeshTopology::ElemID m_ownerId = sofa::InvalidID;
+    ElemID m_ownerId = sofa::InvalidID;
 
     /// List of ancestors (existing point ID of the mesh)
     sofa::type::vector<PointID> m_ancestors;
-    /// List of corresponding coefficients 
+    /// List of corresponding coefficients
     sofa::type::vector<SReal> m_coefs;
 
     bool m_isSnapped = false;

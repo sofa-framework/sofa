@@ -26,6 +26,7 @@
 #include <sofa/simpleapi/SimpleApi.h>
 #include <sofa/type/vector.h>
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
+#include <sofa/testing/TestMessageHandler.h>
 #include <map>
 #include <set>
 
@@ -449,7 +450,6 @@ constexpr PointID newPointId = 100;
 PTAPtr edgePoint(PointID a, PointID b, SReal coefA, PointID newId)
 {
     auto pta = std::make_shared<PointToAdd>(newId, sofa::type::vector<PointID>{ a, b }, sofa::type::vector<SReal>{ coefA, 1 - coefA });
-    pta->m_ancestorType = sofa::geometry::ElementType::EDGE;
     return pta;
 }
 
@@ -497,7 +497,7 @@ TEST_F(TriangleSubdividers_test, testSubdivider_3Edge_largeVertexIds)
     for (int k = 0; k < 3; ++k)
         positions[T.tri[k]] = T.coords[k];
     for (const auto& pta : ptas)
-        positions[pta->m_idPoint] = positions[pta->m_ancestors[0]] * pta->m_coefs[0] + positions[pta->m_ancestors[1]] * pta->m_coefs[1];
+        positions[pta->getIdPoint()] = positions[pta->getAncestors()[0]] * pta->getCoefs()[0] + positions[pta->getAncestors()[1]] * pta->getCoefs()[1];
 
     const auto& newTris = subdivider.getTrianglesToAdd();
     ASSERT_EQ(newTris.size(), 4u);
@@ -511,5 +511,50 @@ TEST_F(TriangleSubdividers_test, testSubdivider_3Edge_largeVertexIds)
         }
     }
     for (const auto& pta : ptas)
-        EXPECT_EQ(usedIds.count(pta->m_idPoint), 1u) << "point " << pta->m_idPoint << " is not used";
+        EXPECT_EQ(usedIds.count(pta->getIdPoint()), 1u) << "point " << pta->getIdPoint() << " is not used";
+}
+
+
+/// Ancestor type deduced from the ancestors, and point ids after duplication or snapping
+TEST_F(TriangleSubdividers_test, testPointToAddTypeAndDuplication)
+{
+    // point on edge 5 = [3, 7]: duplicated by the cut, unless the split is disabled
+    PointToAdd onEdge(newPointId, { 3, 7 }, { 0.3, 0.7 }, 5);
+    EXPECT_EQ(onEdge.getAncestorType(), sofa::geometry::ElementType::EDGE);
+    EXPECT_EQ(onEdge.getOwnerId(), 5u);
+    onEdge.updatePointIDForDuplication(true);
+    EXPECT_EQ(onEdge.getIdPoint(), newPointId);
+    EXPECT_EQ(onEdge.getIdClone(), newPointId + 1);
+    EXPECT_FALSE(onEdge.isSnapped());
+    EXPECT_EQ(onEdge.getNbrNewPoint(), 2u);
+
+    PointToAdd notSplit(newPointId, { 3, 7 }, { 0.3, 0.7 }, 5);
+    notSplit.updatePointIDForDuplication(false);
+    EXPECT_EQ(notSplit.getIdClone(), sofa::InvalidID);
+    EXPECT_EQ(notSplit.getNbrNewPoint(), 1u);
+
+    // point inside triangle 9: never duplicated
+    PointToAdd inTri(newPointId, { 1, 2, 3 }, { 0.2, 0.3, 0.5 }, 9);
+    EXPECT_EQ(inTri.getAncestorType(), sofa::geometry::ElementType::TRIANGLE);
+    EXPECT_EQ(inTri.getOwnerId(), 9u);
+    inTri.updatePointIDForDuplication(true);
+    EXPECT_EQ(inTri.getIdClone(), sofa::InvalidID);
+    EXPECT_EQ(inTri.getNbrNewPoint(), 1u);
+
+    // point snapped on vertex 7: reuses the vertex, its clone takes the new id
+    PointToAdd snapped(newPointId, { 3, 7 }, { 0.0, 1.0 }, 5);
+    snapped.snapOnVertex(7);
+    EXPECT_EQ(snapped.getAncestorType(), sofa::geometry::ElementType::POINT);
+    snapped.updatePointIDForDuplication(true);
+    EXPECT_TRUE(snapped.isSnapped());
+    EXPECT_EQ(snapped.getIdPoint(), 7u);
+    EXPECT_EQ(snapped.getIdClone(), newPointId);
+    EXPECT_EQ(snapped.getNbrNewPoint(), 1u);
+
+    // ancestors and coefficients of different sizes
+    {
+        EXPECT_MSG_EMIT(Error);
+        const PointToAdd invalid(newPointId, { 3, 7 }, { 1.0 });
+        EXPECT_EQ(invalid.getAncestorType(), sofa::geometry::ElementType::UNKNOWN);
+    }
 }
