@@ -188,11 +188,6 @@ public:
 
     void init() override;
 
-    /// Disable the mapping to get the original coordinates of the mapped model.
-    ///
-    /// It is for instance used in RigidMapping to get the local coordinates of the object.
-    void disable() override;
-
     /// Pre-construction check method called by ObjectFactory.
     ///
     /// This implementation read the object1 and object2 attributes and check
