@@ -171,6 +171,49 @@ public:
         return "";
     }
 
+    /** Returns an empty string if the points to add are valid: unique keys, coefficients summing to 1, positions on [AB],
+     * and new point ids used once and contiguous from the current number of points.
+     */
+    std::string checkPointsToAdd(const Vec3& A, const Vec3& B, const sofa::type::vector<std::shared_ptr<PointToAdd>>& ptas, Real relTol) const
+    {
+        if (ptas.empty()) return "no point to add";
+        std::set<Index> newIds;
+        std::size_t nbrNewIds = 0;
+        const Vec3 AB = B - A;
+        const Real L = AB.norm();
+        for (const auto& pta : ptas)
+        {
+            for (const auto& other : ptas)
+                if (other != pta && other->hasSameAncestors(*pta)) return "2 points with the same ancestors";
+            Real sum = 0;
+            Vec3 P;
+            for (std::size_t k = 0; k < pta->getAncestors().size(); ++k)
+            {
+                sum += pta->getCoefs()[k];
+                P += pos(pta->getAncestors()[k]) * pta->getCoefs()[k];
+            }
+            if (std::abs(sum - 1) > 1e-9) return "coefficients do not sum to 1";
+            const Real param = sofa::type::dot(P - A, AB) / (L * L);
+            if ((A + AB * param - P).norm() > relTol * L) return "point not on [AB]";
+
+            if (pta->getAncestorType() != sofa::geometry::ElementType::POINT)
+            {
+                newIds.insert(pta->getIdPoint());
+                nbrNewIds++;
+            }
+            if (pta->getIdClone() != sofa::InvalidID)
+            {
+                newIds.insert(pta->getIdClone());
+                nbrNewIds++;
+            }
+        }
+        const Index nbrPoints = Index(m_topo->getNbPoints());
+        if (newIds.size() != nbrNewIds) return "new point id used twice";
+        if (!newIds.empty() && (*newIds.begin() != nbrPoints || *newIds.rbegin() != nbrPoints + Index(nbrNewIds) - 1))
+            return "new point ids not contiguous";
+        return "";
+    }
+
     static std::string describe(Index ta, Index tb, const Path& p)
     {
         std::ostringstream oss;
@@ -353,6 +396,91 @@ TEST_F(TriangleIncisionPath_test, segmentPath_invalidInputs)
         if (p.ret) nbrAccepted++;
     }
     EXPECT_EQ(nbrAccepted, 0);
+}
+
+
+TEST_F(TriangleIncisionPath_test, incisionPath_pointInvariants)
+{
+    for (const std::string mesh : { "mesh/square1.obj", "mesh/square_2594_triangles.obj" })
+    {
+        ASSERT_TRUE(load(mesh));
+        const bool small = (mesh == "mesh/square1.obj");
+        const Real relTol = small ? 1e-9 : 1e-5;
+        Failures f;
+        for (const auto& [ta, tb] : small ? allPairs() : randomPairs(300))
+        {
+            const Vec3 A = center(ta), B = center(tb);
+            const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb);
+            const auto p = computePath(A, B, ta, tb);
+            std::string err = checkPointsToAdd(A, B, ptas, relTol);
+            if (err.empty() && ptas.size() != p.edges.size() + 2)
+                err = "nbr points != nbr edges + 2";
+            if (err.empty() && (ptas.front()->getAncestorType() != sofa::geometry::ElementType::TRIANGLE || ptas.back()->getAncestorType() != sofa::geometry::ElementType::TRIANGLE))
+                err = "first and last points should be inside triangles";
+            if (!err.empty()) f.add(err, describe(ta, tb, p));
+        }
+        EXPECT_EQ(f.count, 0) << mesh;
+    }
+}
+
+
+/// A cut starting or ending on a vertex surrounded by triangles must register this vertex once and never split it
+TEST_F(TriangleIncisionPath_test, incisionPath_snapOnInteriorVertex)
+{
+    for (const std::string mesh : { "mesh/square1.obj", "mesh/square_2594_triangles.obj" })
+    {
+        ASSERT_TRUE(load(mesh));
+        const Index step = m_topo->getNbPoints() > 100 ? 37 : 1;
+        Failures f;
+        int nbrTested = 0;
+        for (Index v = 0; v < m_topo->getNbPoints(); v += step)
+        {
+            if (!isInteriorVertex(v))
+                continue;
+            const auto& fan = m_topo->getTrianglesAroundVertex(v);
+            const Vec3 farPoint = pos(v) + (pos(v) - center(fan[0])) * 1.5;
+            const Index farTri = locate(farPoint);
+            if (farTri == sofa::InvalidID || std::find(fan.begin(), fan.end(), farTri) != fan.end())
+                continue;
+
+            // any triangle around v can be given, the snapping on v (border threshold 0.9) should handle it
+            for (const auto t : fan)
+            {
+                for (const bool endOnVertex : { true, false })
+                {
+                    nbrTested++;
+                    const auto ptas = endOnVertex ? m_geo->computeIncisionPath(farPoint, pos(v), farTri, t, 1.0, 0.9)
+                                                  : m_geo->computeIncisionPath(pos(v), farPoint, t, farTri, 1.0, 0.9);
+                    std::ostringstream context;
+                    context << (endOnVertex ? "end" : "start") << " on vertex " << v << " given triangle " << t;
+                    if (ptas.empty()) { f.add("no point to add", context.str()); continue; }
+
+                    int nbrRegistered = 0;
+                    bool split = false;
+                    for (const auto& pta : ptas)
+                    {
+                        if (pta->getAncestorType() == sofa::geometry::ElementType::POINT && pta->getOwnerId() == v)
+                        {
+                            nbrRegistered++;
+                            split |= (pta->getIdClone() != sofa::InvalidID);
+                        }
+                    }
+                    if (nbrRegistered != 1) f.add("vertex registered " + std::to_string(nbrRegistered) + " times", context.str());
+                    if (split) f.add("vertex would be split", context.str());
+                }
+            }
+        }
+        EXPECT_GT(nbrTested, 20) << mesh;
+        EXPECT_EQ(f.count, 0) << mesh << " over " << nbrTested << " cuts";
+    }
+}
+
+
+TEST_F(TriangleIncisionPath_test, incisionPath_pointOutsideItsTriangle)
+{
+    ASSERT_TRUE(load("mesh/square1.obj"));
+    EXPECT_MSG_EMIT(Warning);
+    EXPECT_TRUE(m_geo->computeIncisionPath(center(14), center(10), 14, 13).empty());
 }
 
 } // namespace

@@ -2218,6 +2218,16 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     _coefsTris[1] = computeTriangleBarycentricCoordinates(ind_tb, ptB);
     const sofa::type::Vec3 cutPath = ptB - ptA;
 
+    // ptA and ptB should be inside their triangle, otherwise the border snapping below would use meaningless coefficients
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        if (*std::min_element(_coefsTris[i].begin(), _coefsTris[i].end()) < -EQUALITY_THRESHOLD)
+        {
+            msg_warning() << "computeIncisionPath: point " << pathPts[i] << " is not inside triangle " << triIds[i] << " (barycentric coordinates: " << _coefsTris[i] << ").";
+            return {};
+        }
+    }
+
     // 2. Check if snapping is needed at first and last points. Snapping on point is more important than snapping on edge   
     type::fixed_array< PointID, 2> snapVertexStatus = { InvalidID , InvalidID };
     type::fixed_array< PointID, 2> snapEdgeStatus = { InvalidID , InvalidID }; 
@@ -2232,9 +2242,11 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
                 snapVertexStatus[i] = j;
             }
 
-            if (_coefsTris[i][j] < (1_sreal - snapThresholdBorder)) // otherwise snap to edge at start
+            // otherwise snap to the closest edge, i.e. the one opposite to the smallest coefficient
+            if (_coefsTris[i][j] < (1_sreal - snapThresholdBorder)
+                && (snapEdgeStatus[i] == InvalidID || _coefsTris[i][j] < _coefsTris[i][snapEdgeStatus[i]]))
             {
-                snapEdgeStatus[i] = j;// edgesInTri[triIds[0]][(i + 3) % 3];
+                snapEdgeStatus[i] = j;
             }
         }
     }
@@ -2242,6 +2254,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     // Apply snapping and compute new start/end points
     type::fixed_array < sofa::geometry::ElementType, 2> _elemBorders;
     type::fixed_array < bool, 2> _borderSplit;
+    type::fixed_array < sofa::Index, 2> _borderElemIds = { InvalidID, InvalidID }; // snapped vertex or edge id
     for (unsigned int i = 0; i < 2; ++i)
     {
         if (snapVertexStatus[i] != InvalidID)
@@ -2252,6 +2265,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
 
             pathPts[i] = type::toVec3(vect_c[vId]);
             _elemBorders[i] = sofa::geometry::ElementType::POINT;
+            _borderElemIds[i] = vId;
 
             // check if point need to be subdivided at start: yes if on border of mesh, otherwise false.
             int nextTriId = -1;
@@ -2268,6 +2282,11 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
                 _borderSplit[i] = false;
             else // on the border or in middle of a T junction, need to split
                 _borderSplit[i] = true;
+
+            // start the path from the triangle around the vertex facing the cut, and end it in the one it arrives from
+            const int pathTriId = this->getTriangleInDirection(vId, (i == 0) ? cutPath : -cutPath);
+            if (pathTriId != -1)
+                triIds[i] = TriangleID(pathTriId);
 
             //std::cout << "Snap Vertex needed here: " << vId << " with split: " << _borderSplit[i] << std::endl;
         }
@@ -2295,6 +2314,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             pathPts[i] = type::toVec3(vect_c[edge[0]] * newCoefs[0] + vect_c[edge[1]] * newCoefs[1]);
 
             _elemBorders[i] = sofa::geometry::ElementType::EDGE;
+            _borderElemIds[i] = edgeId;
 
             // check if point need to be subdivided at start: yes if on border of mesh, otherwise false.
             if (triAEdges[edgeId].size() == 1) // only one edge. means on border
@@ -2320,7 +2340,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     sofa::type::vector< Real > coords_list;
     type::vector< std::shared_ptr<PointToAdd> > _pointsToAdd;
 
-    bool validPath = computeSegmentTriangulationIntersections(pathPts[0], pathPts[1], ind_ta, ind_tb, triangles_list, edges_list, coords_list);
+    bool validPath = computeSegmentTriangulationIntersections(pathPts[0], pathPts[1], triIds[0], triIds[1], triangles_list, edges_list, coords_list);
     if (!validPath)
         return _pointsToAdd;
 
@@ -2384,13 +2404,15 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             PTA->m_ownerId = edges_list[i];
         }
 
-        // check if split on border is needed
-        if (i == 0 && _elemBorders[0] != sofa::geometry::ElementType::TRIANGLE && _borderSplit[0] == false)
-            PTA->updatePointIDForDuplication(false);
-        else if (i == edges_list.size()-1 && _elemBorders[1] != sofa::geometry::ElementType::TRIANGLE && _borderSplit[1] == false)
-            PTA->updatePointIDForDuplication(false);
-        else
-            PTA->updatePointIDForDuplication(true);
+        // The snapped start/end vertex or edge is not split if the mesh continues beyond it. Checked by element id as the path can
+        // reach the same vertex through several edges.
+        bool split = true;
+        for (unsigned int j = 0; j < 2; ++j)
+        {
+            if (!_borderSplit[j] && _elemBorders[j] == PTA->getAncestorType() && _borderElemIds[j] == PTA->getOwnerId())
+                split = false;
+        }
+        PTA->updatePointIDForDuplication(split);
         
         // Adding new PTA to the vector
         if (PTA->m_ancestorType == sofa::geometry::ElementType::POINT) // check to add it only once
