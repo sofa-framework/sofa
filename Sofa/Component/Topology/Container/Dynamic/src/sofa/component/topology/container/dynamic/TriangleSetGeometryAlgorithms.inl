@@ -1937,14 +1937,38 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
     if (ind_ta == ind_tb)
         return false;
 
+    const sofa::Size nbrTriangles = this->m_topology->getNbTriangles();
+    if (ind_ta >= nbrTriangles || ind_tb >= nbrTriangles)
+    {
+        msg_error() << "computeSegmentTriangulationIntersections: invalid triangle indices ind_ta: " << ind_ta << " or ind_tb: " << ind_tb;
+        return false;
+    }
+
+    // ptA and ptB should be inside their triangle, otherwise the path could stop in ind_tb before reaching ptB
+    const auto baryA = computeTriangleBarycentricCoordinates(ind_ta, ptA);
+    const auto baryB = computeTriangleBarycentricCoordinates(ind_tb, ptB);
+    if (*std::min_element(baryA.begin(), baryA.end()) < -EQUALITY_THRESHOLD || *std::min_element(baryB.begin(), baryB.end()) < -EQUALITY_THRESHOLD)
+    {
+        msg_warning() << "computeSegmentTriangulationIntersections: A: " << ptA << " should be inside triangle " << ind_ta << " and B: " << ptB << " inside triangle " << ind_tb
+            << " (barycentric coordinates: " << baryA << " and " << baryB << ").";
+        return false;
+    }
+
     const typename DataTypes::VecCoord& coords = (this->object->read(core::vec_id::read_access::position)->getValue());
     sofa::type::Vec<3, Real> current_point = ptA;
     TriangleID current_triID = ind_ta;
     EdgeID current_edgeID = sofa::InvalidID;
     Real current_bary = 0;
 
-    for (;;)
+    // A valid path goes through each triangle at most once
+    for (sofa::Size iter = 0; ; ++iter)
     {
+        if (iter > nbrTriangles)
+        {
+            msg_error() << "computeSegmentTriangulationIntersections: path between A: " << ptA << " - B: " << ptB << " does not converge after " << iter << " iterations.";
+            return false;
+        }
+
         // Get the edges of a the current_triID [AB] that are intersected by Segment [AB]
         sofa::type::vector<EdgeID> intersectedEdges;
         sofa::type::vector<Real> baryCoefs;
@@ -1956,11 +1980,18 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
             return false;
         }
 
-        // Handle start and end points       
+        bool startThroughVertex = false;
+
+        // Handle start and end points
         if (intersectedEdges.size() == 1) // Only one edge intersected, beginning or end
         {
             if (current_edgeID == intersectedEdges[0]) // reach end
             {
+                if (current_triID != ind_tb)
+                {
+                    msg_warning() << "computeSegmentTriangulationIntersections: segment end B: " << ptB << " is in triangle " << current_triID << " and not in the given triangle ind_tb: " << ind_tb;
+                    return false;
+                }
                 triangles_list.push_back(current_triID);
                 break;
             }
@@ -1969,41 +2000,89 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
             current_edgeID = intersectedEdges[0];
             current_bary = baryCoefs[0];
         }
-        else if (current_edgeID == sofa::InvalidID) // special case if cut start directly on an edge or a vertex, add it and init the loop with this edge
+        else if (current_edgeID == sofa::InvalidID)
         {
-            // To find the good direction at start, check intersection with middle of the triangle and ptB
-            sofa::type::vector<EdgeID> tmp_intersectedEdges;
-            sofa::type::vector<Real> tmp_baryCoefs;
-
-            const typename DataTypes::Coord cG = computeTriangleCenter(ind_ta);
-            const sofa::type::Vec<3, Real> pG = type::toVec3(cG);
-
-            computeSegmentTriangleIntersectionInPlane(pG, ptB, current_triID, tmp_intersectedEdges, tmp_baryCoefs);
-            if (tmp_intersectedEdges.size() != 1) // only one edge should be intersected to find the next edge in cut direction
+            // Check if the segment starts inside the triangle and leaves it through one of its vertices: all intersections are then on this vertex
+            PointID exitVertex = sofa::InvalidID;
+            bool onSameVertex = true;
+            for (sofa::Index j = 0; j < intersectedEdges.size() && onSameVertex; j++)
             {
-                msg_error() << "Impossible to determine cut direction at start due to snapping. Between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
-                return false;
-            }
-
-            sofa::Size nbrInter = intersectedEdges.size();
-            // find next edge in correct initial intersection
-            sofa::Index curLocalId = sofa::InvalidID;
-            for (sofa::Index j = 0; j < nbrInter; j++)
-            {
-                if (tmp_intersectedEdges[0] == intersectedEdges[j]) {
-                    curLocalId = j;
+                if (baryCoefs[j] != 0 && baryCoefs[j] != 1)
+                {
+                    onSameVertex = false;
                     break;
                 }
+                const Edge& edge = this->m_topology->getEdge(intersectedEdges[j]);
+                const PointID vId = (baryCoefs[j] == 1) ? edge[0] : edge[1];
+                if (exitVertex == sofa::InvalidID)
+                    exitVertex = vId;
+                else if (exitVertex != vId)
+                    onSameVertex = false;
             }
-            sofa::Index nextLocalId = (curLocalId + 1) % nbrInter;
 
-            edges_list.push_back(intersectedEdges[nextLocalId]);
-            coords_list.push_back(baryCoefs[nextLocalId]);
-            current_edgeID = intersectedEdges[nextLocalId];
+            bool startOnExitVertex = false;
+            if (onSameVertex)
+            {
+                const Triangle& triA = this->m_topology->getTriangle(ind_ta);
+                for (unsigned int j = 0; j < 3; j++)
+                {
+                    if (triA[j] == exitVertex && baryA[j] > 1 - EQUALITY_THRESHOLD)
+                        startOnExitVertex = true;
+                }
+            }
+
+            if (onSameVertex && !startOnExitVertex)
+            {
+                current_edgeID = intersectedEdges[0];
+                current_bary = baryCoefs[0];
+                startThroughVertex = true;
+            }
+            else // special case if cut start directly on an edge or a vertex, add it and init the loop with this edge
+            {
+                // To find the good direction at start, check intersection with middle of the triangle and ptB
+                sofa::type::vector<EdgeID> tmp_intersectedEdges;
+                sofa::type::vector<Real> tmp_baryCoefs;
+
+                const typename DataTypes::Coord cG = computeTriangleCenter(ind_ta);
+                const sofa::type::Vec<3, Real> pG = type::toVec3(cG);
+
+                computeSegmentTriangleIntersectionInPlane(pG, ptB, current_triID, tmp_intersectedEdges, tmp_baryCoefs);
+                if (tmp_intersectedEdges.size() != 1) // only one edge should be intersected to find the next edge in cut direction
+                {
+                    msg_error() << "Impossible to determine cut direction at start due to snapping. Between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
+                    return false;
+                }
+
+                sofa::Size nbrInter = intersectedEdges.size();
+                // find next edge in correct initial intersection
+                sofa::Index curLocalId = sofa::InvalidID;
+                for (sofa::Index j = 0; j < nbrInter; j++)
+                {
+                    if (tmp_intersectedEdges[0] == intersectedEdges[j]) {
+                        curLocalId = j;
+                        break;
+                    }
+                }
+
+                if (curLocalId == sofa::InvalidID)
+                {
+                    msg_error() << "Impossible to determine cut direction at start. Between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
+                    return false;
+                }
+                sofa::Index nextLocalId = (curLocalId + 1) % nbrInter;
+
+                edges_list.push_back(intersectedEdges[nextLocalId]);
+                coords_list.push_back(baryCoefs[nextLocalId]);
+                current_edgeID = intersectedEdges[nextLocalId];
+            }
         }
 
 
-        if (intersectedEdges.size() == 2) // triangle fully traversed, look for the next edge
+        if (startThroughVertex)
+        {
+            // exit edge already set, nothing else to check in the start triangle
+        }
+        else if (intersectedEdges.size() == 2) // triangle fully traversed, look for the next edge
         {
             if (current_edgeID == intersectedEdges[0])
             {
@@ -2096,7 +2175,8 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         sofa::type::vector< TriangleID > triAE = this->m_topology->getTrianglesAroundEdge(current_edgeID);
         if (triAE.size() == 1)
         {
-            break;
+            msg_warning() << "computeSegmentTriangulationIntersections: path between A: " << ptA << " - B: " << ptB << " reaches the mesh border at edge " << current_edgeID << " before triangle ind_tb: " << ind_tb;
+            return false;
         }
         else if (triAE.size() == 2)
         {

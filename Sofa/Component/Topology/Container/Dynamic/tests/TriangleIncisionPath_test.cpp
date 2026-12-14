@@ -21,6 +21,7 @@
 ******************************************************************************/
 #include <sofa/component/topology/testing/fake_TopologyScene.h>
 #include <sofa/testing/BaseTest.h>
+#include <sofa/testing/TestMessageHandler.h>
 #include <sofa/component/topology/container/dynamic/TriangleSetTopologyContainer.h>
 #include <sofa/component/topology/container/dynamic/TriangleSetGeometryAlgorithms.h>
 #include <sofa/core/behavior/MechanicalState.h>
@@ -89,6 +90,16 @@ public:
                 return t;
         }
         return sofa::InvalidID;
+    }
+
+    bool isInteriorVertex(Index v) const
+    {
+        for (const auto e : m_topo->getEdgesAroundVertex(v))
+        {
+            if (m_topo->getTrianglesAroundEdge(e).size() != 2)
+                return false;
+        }
+        return true;
     }
 
     Path computePath(const Vec3& A, const Vec3& B, Index ta, Index tb) const
@@ -238,6 +249,110 @@ TEST_F(TriangleIncisionPath_test, segmentPath_scaleInvariance)
         }
         EXPECT_EQ(f.count, 0) << "mesh scaled by " << s;
     }
+}
+
+
+TEST_F(TriangleIncisionPath_test, segmentPath_throughVertex)
+{
+    for (const std::string mesh : { "mesh/square1.obj", "mesh/square_2594_triangles.obj" })
+    {
+        ASSERT_TRUE(load(mesh));
+        const Real relTol = (mesh == "mesh/square1.obj") ? 1e-9 : 1e-5;
+        const Index step = m_topo->getNbPoints() > 100 ? 37 : 1;
+        Failures f;
+        int nbrTested = 0;
+        for (Index v = 0; v < m_topo->getNbPoints(); v += step)
+        {
+            if (!isInteriorVertex(v))
+                continue;
+            const auto& fan = m_topo->getTrianglesAroundVertex(v);
+            for (const auto t : fan)
+            {
+                const Vec3 dir = pos(v) - center(t);
+                // A in the fan: the segment leaves its first triangle by v. A before the fan: v is crossed mid-path.
+                for (const bool startInFan : { true, false })
+                for (const Real factor : { 2.0, 3.0 })
+                {
+                    const Vec3 A = startInFan ? center(t) : Vec3(pos(v) - dir * factor);
+                    const Vec3 B = pos(v) + dir * factor;
+                    const Index ta = startInFan ? t : locate(A);
+                    const Index tb = locate(B);
+                    if (ta == sofa::InvalidID || tb == sofa::InvalidID || ta == tb)
+                        continue;
+                    if (!startInFan && std::find(fan.begin(), fan.end(), ta) != fan.end())
+                        continue;
+
+                    nbrTested++;
+                    const auto p = computePath(A, B, ta, tb);
+                    const std::string err = checkPath(A, B, ta, tb, p, false, relTol);
+                    if (!err.empty()) f.add(err, describe(ta, tb, p) + " vertex: " + std::to_string(v));
+                }
+            }
+        }
+        EXPECT_GT(nbrTested, 50) << mesh;
+        EXPECT_EQ(f.count, 0) << mesh << " over " << nbrTested << " segments";
+    }
+}
+
+
+TEST_F(TriangleIncisionPath_test, segmentPath_closedCurvedMesh)
+{
+    ASSERT_TRUE(load("mesh/sphere_05.obj"));
+    Failures f;
+    int nbrTested = 0;
+    // segments to triangles at most 2 rings away, as a tearing step would do
+    for (Index ta = 0; ta < m_topo->getNbTriangles(); ++ta)
+    {
+        std::set<Index> rings;
+        for (const auto v : m_topo->getTriangle(ta))
+            for (const auto e : m_topo->getEdgesAroundVertex(v))
+                for (const auto v2 : m_topo->getEdge(e))
+                    for (const auto t : m_topo->getTrianglesAroundVertex(v2))
+                        rings.insert(t);
+        rings.erase(ta);
+
+        for (const auto tb : rings)
+        {
+            nbrTested++;
+            const auto p = computePath(center(ta), center(tb), ta, tb);
+            if (!p.ret) f.add("returned false", describe(ta, tb, p));
+            else if (p.tris.back() != tb) f.add("does not end in tb", describe(ta, tb, p));
+            else if (std::set<Index>(p.tris.begin(), p.tris.end()).size() != p.tris.size()) f.add("visits a triangle twice", describe(ta, tb, p));
+        }
+    }
+    EXPECT_EQ(f.count, 0) << "over " << nbrTested << " segments";
+}
+
+
+TEST_F(TriangleIncisionPath_test, segmentPath_invalidInputs)
+{
+    ASSERT_TRUE(load("mesh/square1.obj"));
+
+    // same triangle
+    EXPECT_FALSE(computePath(center(14), center(14), 14, 14).ret);
+
+    // invalid triangle index
+    {
+        EXPECT_MSG_EMIT(Error);
+        EXPECT_FALSE(computePath(center(14), center(13), 14, 1000).ret);
+    }
+
+    // ptB not inside ind_tb: the path from 14 to 10 goes through 13, which must not be accepted as the end
+    {
+        EXPECT_MSG_EMIT(Warning);
+        EXPECT_FALSE(computePath(center(14), center(10), 14, 13).ret);
+    }
+
+    // ptB outside of the mesh, path reaching the border
+    int nbrAccepted = 0;
+    for (Index ta = 0; ta < m_topo->getNbTriangles(); ++ta)
+    {
+        EXPECT_MSG_EMIT(Warning);
+        const Vec3 A = center(ta);
+        const auto p = computePath(A, A + Vec3(2, 0, 0), ta, (ta + 1) % m_topo->getNbTriangles());
+        if (p.ret) nbrAccepted++;
+    }
+    EXPECT_EQ(nbrAccepted, 0);
 }
 
 } // namespace
