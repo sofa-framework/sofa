@@ -265,9 +265,4 @@ void Multi2Mapping<In1, In2, Out>::init()
     if (f_applyRestPosition.getValue())
         apply(mechanicalparams::defaultInstance(), vec_id::write_access::restPosition, vec_id::read_access::restPosition);
 }
-
-template < class In1, class In2, class Out >
-void Multi2Mapping<In1,In2,Out>::disable()
-{
-}
 } // namespace sofa
