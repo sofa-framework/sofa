@@ -24,6 +24,7 @@
 #include <sofa/core/objectmodel/BaseComponent.h>
 #include <sofa/simulation/task/TaskSchedulerUser.h>
 #include <sofa/core/behavior/BaseAnimationLoop.h>
+#include <sofa/core/behavior/ConstraintSolver.h>
 #include <sofa/simulation/CollisionAnimationLoop.h>
 #include <sofa/core/MultiVecId.h>
 #include <sofa/simulation/VectorOperations.h>

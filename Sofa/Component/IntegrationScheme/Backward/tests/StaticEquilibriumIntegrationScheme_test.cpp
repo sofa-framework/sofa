@@ -19,16 +19,17 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#include <sofa/component/integrationscheme/backward/StaticEquilibriumIntegrationScheme.h>
-#include <sofa/simpleapi/SimpleApi.h>
-#include <sofa/simulation/Node.h>
+#include <sofa/core/IntrusiveObject.h>
 #include <sofa/testing/BaseTest.h>
+#include <sofa/simulation/Node.h>
 #include <sofa/simulation/Simulation.h>
+#include <sofa/simpleapi/SimpleApi.h>
+#include <sofa/component/integrationscheme/backward/StaticEquilibriumIntegrationScheme.h>
+#include <sofa/simulation/NewtonRaphson.h>
 
 #include <algorithm>
 #include <vector>
 
-#include "sofa/simulation/NewtonRaphson.h"
 
 using namespace sofa::simulation;
 using namespace sofa::simpleapi;
