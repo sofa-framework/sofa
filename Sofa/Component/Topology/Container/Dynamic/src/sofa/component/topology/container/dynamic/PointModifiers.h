@@ -23,7 +23,6 @@
 #include <sofa/component/topology/container/dynamic/config.h>
 
 #include <sofa/type/vector.h>
-#include <algorithm>
 #include <sofa/core/topology/BaseTopology.h>
 
 namespace sofa::component::topology::container::dynamic
@@ -49,74 +48,18 @@ public:
     PointToAdd(PointID idPoint,
         const sofa::type::vector<PointID>& ancestors,
         const sofa::type::vector<SReal>& coefs,
-        ElemID ownerId = sofa::InvalidID, SReal snapValue = 1_sreal)
-        : m_idPoint(idPoint)
-        , m_ownerId(ownerId)
-        , m_ancestors(ancestors)
-        , m_coefs(coefs)
-        , m_snapValue(snapValue)
-    {
-        if (ancestors.size() != coefs.size())
-        {
-            msg_error("PointToAdd") << "Not the same size of ancestors: " << ancestors.size() << " vs coefs: " << coefs.size() << " given for PointToAdd with ancestors: " << ancestors;
-            return;
-        }
-
-        if (ancestors.size() == 2)
-            m_ancestorType = sofa::geometry::ElementType::EDGE;
-        else if (ancestors.size() == 3)
-            m_ancestorType = sofa::geometry::ElementType::TRIANGLE;
-        else
-            msg_error("PointToAdd") << "A PointToAdd should have 2 (edge) or 3 (triangle) ancestors, got: " << ancestors;
-    }
+        ElemID ownerId = sofa::InvalidID, SReal snapValue = 1_sreal);
 
     /// Snap this point on the existing vertex @p vertexId, applied by @sa updatePointIDForDuplication
-    void snapOnVertex(PointID vertexId)
-    {
-        m_ancestorType = sofa::geometry::ElementType::POINT;
-        m_ownerId = vertexId;
-    }
+    void snapOnVertex(PointID vertexId);
 
     /// Set the final point ids: a snapped point reuses its vertex, a point on an edge gets a clone id if @p split is true
-    void updatePointIDForDuplication(bool split = true)
-    {
-        if (m_ancestorType == sofa::geometry::ElementType::POINT)
-        {
-            m_idClone = m_idPoint;
-            m_idPoint = m_ownerId;
-            m_isSnapped = true;
-        }
-        else if (m_ancestorType == sofa::geometry::ElementType::EDGE)
-        {
-            m_idClone = m_idPoint + 1;
-        }
-        else if (m_ancestorType == sofa::geometry::ElementType::TRIANGLE)
-        {
-            // point in middle of a triangle. It should not be duplicated
-        }
-
-        if (split == false)
-            m_idClone = sofa::InvalidID;
-    }
+    void updatePointIDForDuplication(bool split = true);
 
     /// Number of points this point adds to the mesh: 0, 1 or 2
-    PointID getNbrNewPoint() const
-    {
-        PointID nbr = 2;
-        if (m_isSnapped)
-            nbr--;
-        if (m_idClone == sofa::InvalidID)
-            nbr--;
+    PointID getNbrNewPoint() const;
 
-        return nbr;
-    }
-
-    void printValue() const
-    {
-        msg_info("PointToAdd") << "PTA: " << m_ancestors << " | idPoint: " << m_idPoint << " | idClone: " << m_idClone << " | m_ancestorType: " << int(m_ancestorType);
-        msg_info("PointToAdd") << "PTA: " << m_ancestors << " | coefs: " << m_coefs;
-    }
-
+    void printValue() const;
 
     /// True if this point is on edge [a, b], in any order
     bool isOnEdge(PointID a, PointID b) const
@@ -125,10 +68,7 @@ public:
     }
 
     /// True if both points are defined by the same ancestors, in any order: the same point computed from 2 neighbor triangles
-    bool hasSameAncestors(const PointToAdd& other) const
-    {
-        return m_ancestors.size() == other.m_ancestors.size() && std::is_permutation(m_ancestors.begin(), m_ancestors.end(), other.m_ancestors.begin());
-    }
+    bool hasSameAncestors(const PointToAdd& other) const;
 
 
     /// Future id of this point, or id of the vertex it is snapped on
