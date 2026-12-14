@@ -60,7 +60,7 @@ on:
         default: ''
         description: 'When not empty, only build and generate the regression references (JSON given by CI_generate_regression_references)'
     secrets:
-      SOFA_BOT_TOKEN:
+      COMMIT_TOKEN:
         required: false
 # <<< CI-UPDATE-REF END
 
@@ -138,7 +138,7 @@ jobs:
       # The references are pushed with the bot token; otherwise the regular job token is used
       - uses: sofa-framework/sofa/.github/actions/git-auth@master
         with:
-          token: ${{ inputs.ci-update-ref != '' && secrets.SOFA_BOT_TOKEN || github.token }}
+          token: ${{ inputs.ci-update-ref != '' && secrets.COMMIT_TOKEN || github.token }}
       # <<< CI-UPDATE-REF END
 
       - name: Clone SOFA, CI and Regression

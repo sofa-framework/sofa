@@ -42,7 +42,7 @@ jobs:
         id: ci-checkout
         shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.SOFA_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
           PR_URL: ${{ inputs.pr_url }}
         run: |
           ci_repo_url="https://github.com/sofa-framework/ci.git"
@@ -72,7 +72,7 @@ jobs:
 
       - name: Parse the INPUT-PR and create the Regression branch
         env:
-          GITHUB_TOKEN: ${{ secrets.SOFA_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
           PR_URL: ${{ inputs.pr_url }}
         run: |
           # Warning ! This script writes the build inputs in ENV variables
@@ -105,7 +105,7 @@ jobs:
     if: ${{ needs.setup.outputs.SH_BUILDER_OS != '[]' }}
     uses: ./.github/workflows/CI_build_and_test.yml
     secrets:
-      SOFA_BOT_TOKEN: ${{ secrets.SOFA_BOT_TOKEN }}
+      COMMIT_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
     with:
       sofa-branch-name: ${{ needs.setup.outputs.SOFA_BRANCH_NAME }}
       sofa-commit-sha: HEAD
@@ -126,7 +126,7 @@ jobs:
     if: ${{ needs.setup.outputs.PIXI_BUILDER_OS != '[]' }}
     uses: ./.github/workflows/CI_macos_linux_windows_pixi.yml
     secrets:
-      SOFA_BOT_TOKEN: ${{ secrets.SOFA_BOT_TOKEN }}
+      COMMIT_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
     with:
       sofa-branch-name: ${{ needs.setup.outputs.SOFA_BRANCH_NAME }}
       sofa-commit-sha: HEAD
@@ -158,7 +158,8 @@ jobs:
 
       - name: Open the REF-PR and post the summary on the INPUT-PR
         env:
-          GITHUB_TOKEN: ${{ secrets.SOFA_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
           PR_URL: ${{ inputs.pr_url }}
           CI_UPDATE_REF: ${{ needs.setup.outputs.CI_UPDATE_REF }}
           GITHUB_RUN_ID: ${{ github.run_id }}
