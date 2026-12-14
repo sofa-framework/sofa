@@ -19,6 +19,7 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
+#include <SofaCUDA/component/config.h>
 #include <sofa/gpu/cuda/CudaTypes.h>
 #include <SofaCUDA/component/collision/response/mapper/CudaContactMapper.h>
 #include <SofaCUDA/component/collision/geometry/CudaSphereModel.h>
