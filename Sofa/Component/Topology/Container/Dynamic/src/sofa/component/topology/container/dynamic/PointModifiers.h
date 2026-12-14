@@ -23,6 +23,7 @@
 #include <sofa/component/topology/container/dynamic/config.h>
 
 #include <sofa/type/vector.h>
+#include <algorithm>
 #include <sofa/core/topology/BaseTopology.h>
 
 namespace sofa::component::topology::container::dynamic
@@ -39,18 +40,17 @@ using PointID = core::topology::BaseMeshTopology::PointID;
 class SOFA_COMPONENT_TOPOLOGY_CONTAINER_DYNAMIC_API PointToAdd
 {
 public:
-    PointToAdd(PointID uniqueID, PointID idPoint,
+    PointToAdd(PointID idPoint,
         const sofa::type::vector<PointID>& ancestors,
         const sofa::type::vector<SReal>& coefs, SReal snapValue = 1_sreal)
-        : m_uniqueID(uniqueID)
-        , m_idPoint(idPoint)
+        : m_idPoint(idPoint)
         , m_ancestors(ancestors)
         , m_coefs(coefs)
         , m_snapValue(snapValue)
     {
         if (ancestors.size() != coefs.size())
         {
-            msg_error("PointToAdd") << "Not the same size of ancestors: " << ancestors.size() << " vs coefs: " << coefs.size() << " given for PointToAdd id: " << uniqueID;
+            msg_error("PointToAdd") << "Not the same size of ancestors: " << ancestors.size() << " vs coefs: " << coefs.size() << " given for PointToAdd with ancestors: " << ancestors;
             m_ancestorType = sofa::geometry::ElementType::UNKNOWN;
             return;
         }
@@ -93,13 +93,23 @@ public:
 
     void printValue()
     {
-        msg_info("PointToAdd") << "PTA: " << m_uniqueID << " | idPoint: " << m_idPoint << " | idClone: " << m_idClone << " | m_ancestorType: " << int(m_ancestorType);
-        msg_info("PointToAdd") << "PTA: " << m_uniqueID << " | ancestors: " << m_ancestors << " | coefs: " << m_coefs;
+        msg_info("PointToAdd") << "PTA: " << m_ancestors << " | idPoint: " << m_idPoint << " | idClone: " << m_idClone << " | m_ancestorType: " << int(m_ancestorType);
+        msg_info("PointToAdd") << "PTA: " << m_ancestors << " | coefs: " << m_coefs;
     }
 
 
-    /// Unique ID of this point structure. Will be a code combining ancestors ids
-    PointID m_uniqueID;
+    /// True if this point is on edge [a, b], in any order
+    bool isOnEdge(PointID a, PointID b) const
+    {
+        return m_ancestors.size() == 2 && ((m_ancestors[0] == a && m_ancestors[1] == b) || (m_ancestors[0] == b && m_ancestors[1] == a));
+    }
+
+    /// True if both points are defined by the same ancestors, in any order: the same point computed from 2 neighbor triangles
+    bool hasSameAncestors(const PointToAdd& other) const
+    {
+        return m_ancestors.size() == other.m_ancestors.size() && std::is_permutation(m_ancestors.begin(), m_ancestors.end(), other.m_ancestors.begin());
+    }
+
 
     /// Future pointID of this pointToAdd
     PointID m_idPoint = sofa::InvalidID;
@@ -119,46 +129,6 @@ public:
 
     SReal m_snapValue;
 };
-
-
-
-/// global function to compute and consistently generate a unique ID based on the IDs of its ancestors. The ID is determined by combining both ancestor IDs in ascending order, separated by a unit of 1e6.
-inline PointID getUniqueId(PointID ancestor0, PointID ancestor1)
-{
-    PointID uniqID;
-    if (ancestor0 > ancestor1)
-        uniqID = 1000000 * ancestor0 + ancestor1;
-    else
-        uniqID = 1000000 * ancestor1 + ancestor0;
-
-    return uniqID;
-}
-
-/// global function to compute and consistently generate a unique ID based on the IDs of its ancestors. The ID is determined by combining the 3 ancestor IDs in ascending order, separated by a unit of 1e6 and 1e12.
-inline PointID getUniqueId(PointID ancestor0, PointID ancestor1, PointID ancestor2)
-{
-    PointID uniqID;
-    if (ancestor0 > ancestor1) 
-    {
-        if (ancestor2 > ancestor0)
-            uniqID = 1e12 * ancestor2 + 1e6 * ancestor0 + ancestor1;
-        else if (ancestor2 < ancestor1)
-            uniqID = 1e12 * ancestor0 + 1e6 * ancestor1 + ancestor2;
-        else
-            uniqID = 1e12 * ancestor0 + 1e6 * ancestor2 + ancestor1;
-    }
-    else // ancestor1 > ancestor0
-    {
-        if (ancestor2 > ancestor1)
-            uniqID = 1e12 * ancestor2 + 1e6 * ancestor1 + ancestor0;
-        else if (ancestor2 < ancestor0)
-            uniqID = 1e12 * ancestor1 + 1e6 * ancestor0 + ancestor2;
-        else
-            uniqID = 1e12 * ancestor1 + 1e6 * ancestor2 + ancestor0;
-    }
-
-    return uniqID;
-}
 
 
 } //namespace sofa::component::topology::container::dynamic
