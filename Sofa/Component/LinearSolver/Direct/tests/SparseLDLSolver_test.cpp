@@ -725,23 +725,93 @@ INSTANTIATE_TEST_SUITE_P(SparseLDLSolver, SparseLDLSolverBlockVsScalar,
         std::make_tuple(1, 2, 1.)       // a single incomplete block
     ));
 
-// A singular pivot is detected (no threshold, only an exact zero), and reported as an error
-TEST(SparseLDLSolver, BlockMatrixSingular)
+// A singular pivot is detected (no threshold, only an exact zero), and reported as an error.
+// The failed factorization is not used: solving gives a zero solution, J * A^-1 * J^T is not
+// computed. A following factorization with the same pattern, but non-singular, succeeds.
+template<class MatrixType>
+void testSingularMatrix()
 {
-    sofa::helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
-
     // 2 blocks: the second one is a rank-deficient block (rank 2)
-    BlockMatrix A(6, 6);
+    // A2 has the same pattern as A, but it is not singular
+    MatrixType A(6, 6), A2(6, 6);
     for (int i = 0; i < 3; ++i)
     {
         A.add(i, i, 1.);
+        A2.add(i, i, 1.);
     }
     A.add(3, 3, 1.); A.add(3, 4, 1.);
     A.add(4, 3, 1.); A.add(4, 4, 1.);
     A.add(5, 5, 1.);
     A.compress();
 
-    auto solver = createSolver<BlockMatrix>();
-    EXPECT_MSG_EMIT(Error);
-    solver->invert(A);
+    A2.add(3, 3, 1.); A2.add(3, 4, 1.);
+    A2.add(4, 3, 1.); A2.add(4, 4, 2.);
+    A2.add(5, 5, 1.);
+    A2.compress();
+
+    auto solver = createSolver<MatrixType>();
+
+    sofa::linearalgebra::FullVector<SReal> b(6), x(6);
+    for (int i = 0; i < 6; ++i)
+    {
+        b[i] = i + 1;
+        x[i] = 42;
+    }
+
+    using JMatrix = sofa::linearalgebra::SparseMatrix<SReal>;
+    JMatrix J;
+    J.resize(2, 6);
+    J.add(0, 3, 1.);
+    J.add(1, 4, 1.);
+    sofa::linearalgebra::FullMatrix<SReal> result(2, 2);
+
+    {
+        EXPECT_MSG_EMIT(Error, Warning);
+        solver->invert(A);
+    }
+
+    // the incomplete factorization is not used
+    solver->solve(A, x, b);
+    for (int i = 0; i < 6; ++i)
+    {
+        EXPECT_EQ(x[i], 0) << "i = " << i;
+    }
+
+    result.clear();
+    EXPECT_FALSE(solver->addJMInvJtLocal(&A, &result, &J, 1.));
+
+    // same pattern: the symbolic decomposition must be recomputed anyway, since the previous
+    // factorization did not complete
+    {
+        EXPECT_MSG_NOEMIT(Error, Warning);
+        solver->invert(A2);
+    }
+    solver->solve(A2, x, b);
+
+    // A2 x = b
+    const SReal expected[6] = { 1, 2, 3, 3, 1, 6 };
+    for (int i = 0; i < 6; ++i)
+    {
+        EXPECT_NEAR(x[i], expected[i], 1e-12) << "i = " << i;
+    }
+
+    // J * A2^-1 * J^T, with A2^-1 restricted to DOFs 3 and 4: [[2, -1], [-1, 1]]
+    result.clear();
+    EXPECT_TRUE(solver->addJMInvJtLocal(&A2, &result, &J, 1.));
+    EXPECT_NEAR(result.element(0, 0), 2, 1e-12);
+    EXPECT_NEAR(result.element(0, 1), -1, 1e-12);
+    EXPECT_NEAR(result.element(1, 0), -1, 1e-12);
+    EXPECT_NEAR(result.element(1, 1), 1, 1e-12);
+}
+
+TEST(SparseLDLSolver, BlockMatrixSingular)
+{
+    sofa::helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
+    testSingularMatrix<BlockMatrix>();
+}
+
+TEST(SparseLDLSolver, ScalarMatrixSingular)
+{
+    sofa::helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
+    testSingularMatrix<ScalarMatrix>();
 }

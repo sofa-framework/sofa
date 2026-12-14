@@ -87,7 +87,11 @@ template<class TMatrix, class TVector, class TThreadManager>
 void SparseLDLSolver<TMatrix,TVector,TThreadManager>::solve (Matrix& M, Vector& z, Vector& r)
 {
     SCOPED_TIMER_VARNAME(solveTimer, "solve");
-    Inherit::solve_cpu(z.ptr(), r.ptr(), (InvertData *) this->getMatrixInvertData(&M));
+    if (!Inherit::solve_cpu(z.ptr(), r.ptr(), (InvertData *) this->getMatrixInvertData(&M)))
+    {
+        // the factorization failed: there is no valid solution
+        z.clear();
+    }
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
@@ -177,6 +181,9 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::factorize(
 
     const int n = M.colSize();
 
+    // until the factorization succeeds, the data cannot be used to solve the current system
+    invertData->isFactorized = false;
+
     if (n == 0)
     {
         showInvalidSystemMessage("null size");
@@ -191,7 +198,11 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::factorize(
         return true;
     }
 
-    Inherit::factorize(nBlocks, m_filteredRowBegin.data(), m_filteredColsIndex.data(), m_filteredValues.data(), invertData, n);
+    if (!Inherit::factorize(nBlocks, m_filteredRowBegin.data(), m_filteredColsIndex.data(), m_filteredValues.data(), invertData, n))
+    {
+        showInvalidSystemMessage("singular matrix");
+        return true;
+    }
 
     numStep++;
 
@@ -216,6 +227,12 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::doAddJMInvJtLocal(ResMat
     if (!this->isComponentStateValid())
     {
         return true;
+    }
+
+    if (!data->isFactorized)
+    {
+        // the factorization failed: J * A^-1 * J^T cannot be computed
+        return false;
     }
 
     /*

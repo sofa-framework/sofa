@@ -88,6 +88,10 @@ public :
 
     type::vector<int> Parent;
     bool new_factorization_needed { true };
+
+    /// True if the data contain a complete factorization of the last factorized matrix, which
+    /// can be used to solve. False if the last factorization failed (e.g. singular pivot).
+    bool isFactorized { false };
 };
 
 inline void CSPARSE_symbolic (int n,int * M_colptr,int * M_rowind,int * colptr,int * perm,int * invperm,int * Parent, int * Flag, int * Lnz)
@@ -230,16 +234,25 @@ protected :
     , d_L_nnz(initData(&d_L_nnz, 0, "L_nnz", "Number of non-zero values in the lower triangular matrix of the factorization. The lower, the faster the system is solved.", true, true))
     {}
 
+    /**
+     * Solve A x = b, using the factorization of A stored in data.
+     * Return false, without writing into x, if data does not contain a valid factorization.
+     */
     template<class VecInt,class VecBlock>
-    void solve_cpu(Real * x,const Real * b,SparseLDLImplInvertData<VecInt,VecBlock> * data)
+    bool solve_cpu(Real * x,const Real * b,SparseLDLImplInvertData<VecInt,VecBlock> * data)
     {
         using Ops = SparseLDLBlockOperations<typename VecBlock::value_type>;
         constexpr int N = Ops::N;
 
+        if (!data->isFactorized)
+        {
+            return false;
+        }
+
         const int n = data->n;
         if (n == 0)
         {
-            return;
+            return true;
         }
 
         const int * perm = data->perm.data();
@@ -292,6 +305,7 @@ protected :
                 }
             }
         }
+        return true;
     }
 
     void LDL_ordering(int n, int nnz, int* M_colptr, int* M_rowind, Real* M_values, int* perm, int* invperm)
@@ -332,12 +346,16 @@ protected :
      * Factorization of the matrix M, given in CSR format, with blocks of type Block.
      * n is the number of block rows. systemSize is the number of scalar rows of the linear system
      * (n * BlockSize by default).
-     * Return false if the factorization failed.
+     * Return false if the factorization failed. In that case, data is marked as not factorized
+     * (it must not be used to solve), and its symbolic decomposition is discarded, so that it is
+     * fully rebuilt at the next factorization.
      */
     template<class VecInt,class VecBlock>
     bool factorize(int n, int * M_colptr, int * M_rowind, const Block * M_values, SparseLDLImplInvertData<VecInt,VecBlock> * data, int systemSize = -1)
     {
         static_assert(std::is_same_v<typename VecBlock::value_type, Block>);
+
+        data->isFactorized = false;
 
         data->new_factorization_needed =
             data->P_colptr.size() == 0 ||
@@ -398,6 +416,12 @@ protected :
             if (!LDL_numeric(data->n, M_colptr, M_rowind, M_values, colptr, rowind, values, D,
                         data->perm.data(), data->invperm.data(), data->Parent.data()))
             {
+                // The factorization stopped before the transpose of L (and its pattern, when it
+                // is recomputed) was built: the data are incomplete. The stored pattern of the
+                // matrix is discarded, so that the next factorization does not consider that
+                // the symbolic decomposition can be reused.
+                data->P_colptr.clear();
+                data->P_rowind.clear();
                 return false;
             }
 
@@ -446,6 +470,7 @@ protected :
             }
         }
 
+        data->isFactorized = true;
         return true;
     }
 
