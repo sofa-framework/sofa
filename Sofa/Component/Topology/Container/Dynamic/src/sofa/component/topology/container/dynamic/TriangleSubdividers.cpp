@@ -110,10 +110,10 @@ void TriangleSubdivider::addPoint(std::shared_ptr<PointToAdd> pTA)
         bool found = false;
         for (auto ptAIt : m_points)
         {
-            if (ptAIt->m_uniqueID == pTA->m_uniqueID)
+            if (ptAIt->hasSameAncestors(*pTA))
             {
                 found = true;
-                msg_warning("TriangleSubdivider") << "PointToAdd with uniqId: " << pTA->m_uniqueID << " already added.";
+                msg_warning("TriangleSubdivider") << "PointToAdd with ancestors: " << pTA->m_ancestors << " already added.";
                 break;
             }
         }
@@ -372,11 +372,10 @@ bool TriangleSubdivider::subdivide_3Edge(const sofa::type::fixed_array<sofa::typ
     sofa::type::fixed_array<sofa::type::Vec3, 3> newPoints;
     for (unsigned int i = 0; i < 3; i++)
     {
-        const PointID uniqID = getUniqueId(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]);
         bool found = false;
         for (auto PTA : m_points)
         {
-            if (PTA->m_uniqueID == uniqID)
+            if (PTA->isOnEdge(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]))
             {
                 newIDs[i] = PTA->m_idPoint;
                 if (m_triangle[(i + 1) % 3] == PTA->m_ancestors[0])
@@ -391,7 +390,7 @@ bool TriangleSubdivider::subdivide_3Edge(const sofa::type::fixed_array<sofa::typ
 
         if (!found)
         {
-            msg_error("TriangleSubdivider_3Node") << "Unique ID not found in the list of future point to be added: " << uniqID;
+            msg_error("TriangleSubdivider_3Node") << "No point to add found on edge [" << m_triangle[(i + 1) % 3] << ", " << m_triangle[(i + 2) % 3] << "] of triangle " << m_triangleId;
             return false;
         }
     }
@@ -449,9 +448,7 @@ bool TriangleSubdivider::subdivide_2Node(const sofa::type::fixed_array<sofa::typ
 
     for (unsigned int i = 0; i < 3; i++)
     {
-        const PointID uniqID = getUniqueId(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]);
-
-        if (PTA0->m_uniqueID == uniqID)
+        if (PTA0->isOnEdge(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]))
         {
             localEdgeId = i;
             ptOnEdgeId = PTA0->m_idPoint;
@@ -460,7 +457,7 @@ bool TriangleSubdivider::subdivide_2Node(const sofa::type::fixed_array<sofa::typ
             ptOnEdge = computePointCoordinates(PTA0, triCoords);
             break;
         }
-        else if (PTA1->m_uniqueID == uniqID)
+        else if (PTA1->isOnEdge(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]))
         {
             localEdgeId = i;
             ptOnEdgeId = PTA1->m_idPoint;
