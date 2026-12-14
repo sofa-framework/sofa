@@ -11,5 +11,6 @@ target_link_libraries(${PROJECT_NAME}
     Sofa.Testing
     SofaCHOLMOD
     Sofa.Component.LinearSolver.Ordering
+    Sofa.Component.StateContainer
     Eigen3::Eigen
 )
