@@ -61,6 +61,7 @@ public:
                  bool advanceTime,
                  SReal alpha,
                  bool recompute,
+                 bool propagate,
                  sofa::core::MultiVecCoordId X = sofa::core::vec_id::write_access::position,
                  sofa::core::MultiVecDerivId V = sofa::core::vec_id::write_access::velocity,
                  bool _parallelExecution = false,
@@ -106,6 +107,11 @@ public:
         m_recompute = recompute;
     }
 
+    void setPropagate(bool propagate)
+    {
+        m_propagate = propagate;
+    }
+
     void setTaskType(TaskType taskType)
     {
         m_taskType = taskType;
@@ -125,6 +131,7 @@ public:
                                  bool advanceTime = true,
                                  SReal alpha = 1.0,
                                  bool recompute = false,
+                                 bool propagate = false,
                                  sofa::core::MultiVecCoordId X = sofa::core::vec_id::write_access::position,
                                  sofa::core::MultiVecDerivId V = sofa::core::vec_id::write_access::velocity);
 
@@ -139,6 +146,7 @@ protected:
 
     SReal m_result;
     bool m_recompute;
+    bool m_propagate;
 
     bool m_parallelExecution;
     bool m_computeForceIsolatedInteractionForceFields;
@@ -196,7 +204,7 @@ public:
     void computeLHS();
     void computeRHS(bool recompute);
     void solveLinearEquation();
-    void updateStatesFromLinearSolution(SReal alpha);
+    void updateStatesFromLinearSolution(SReal alpha, bool propagateStates);
     void finalizeIntegrationStep(bool advanceTime);
 
     void integrateExplicitIS();

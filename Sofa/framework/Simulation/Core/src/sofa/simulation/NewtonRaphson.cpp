@@ -278,7 +278,7 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
         SReal delta = 0.0;
 
         //Already make a full step
-        intHelper.updateStatesFromLinearSolution(alpha);
+        intHelper.updateStatesFromLinearSolution(alpha, true);
         newResidual = intHelper.evaluateResidual(true);
 
         // Compute the Armijo term for the cost function f = ||r||^2.
@@ -304,7 +304,7 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
             delta = alpha*lineSearchReductionRate;
             alpha -= delta;
 
-            intHelper.updateStatesFromLinearSolution(-delta);
+            intHelper.updateStatesFromLinearSolution(-delta, true);
             newResidual = intHelper.evaluateResidual(true);
 
             if (newResidual<bestresidual)
@@ -318,7 +318,7 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
 
         if (fabs(alpha - bestalpha )> std::numeric_limits<SReal>::epsilon() )
         {
-            intHelper.updateStatesFromLinearSolution( bestalpha - alpha);
+            intHelper.updateStatesFromLinearSolution( bestalpha - alpha, true);
             newResidual = intHelper.evaluateResidual(true);
         }
 
@@ -331,7 +331,7 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
             msg_warning_when(printLog)<<"Line-search didn't improve anything ! Making the full newton step...";
 
             //LineSearch didn't improve anything let's advance one full step of Newton.
-            intHelper.updateStatesFromLinearSolution( 1.0 - bestalpha);
+            intHelper.updateStatesFromLinearSolution( 1.0 - bestalpha, true);
             newResidual = intHelper.evaluateResidual(true);
             bestalpha = 1.0;
         }
