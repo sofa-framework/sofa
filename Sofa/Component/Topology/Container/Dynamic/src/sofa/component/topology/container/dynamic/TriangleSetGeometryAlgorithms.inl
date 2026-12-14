@@ -2282,9 +2282,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     {
         type::vector<SReal> _coefs = { _coefsTris[0][0], _coefsTris[0][1], _coefsTris[0][2] };
         type::vector<PointID> _ancestors = { theTris[0][0] , theTris[0][1], theTris[0][2] };
-        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs);
-        PTA->m_ancestorType = sofa::geometry::ElementType::TRIANGLE;
-        PTA->m_ownerId = triIds[0];
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs, triIds[0]);
         _pointsToAdd.push_back(PTA);
         nbrPoints = nbrPoints + PTA->getNbrNewPoint();
     }
@@ -2296,22 +2294,11 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
         type::vector<SReal> _coefs = { coords_list[i], 1.0 - coords_list[i] };
         type::vector<PointID> _ancestors = { edge[0], edge[1] };
 
-        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs);
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs, edges_list[i]);
         if (coords_list[i] > 1.0 - EQUALITY_THRESHOLD) // snap on this point
-        {
-            PTA->m_ancestorType = sofa::geometry::ElementType::POINT;
-            PTA->m_ownerId = edge[0];
-        }
+            PTA->snapOnVertex(edge[0]);
         else if (coords_list[i] < EQUALITY_THRESHOLD) // snap on the other point
-        {
-            PTA->m_ancestorType = sofa::geometry::ElementType::POINT;
-            PTA->m_ownerId = edge[1];
-        }
-        else 
-        {
-            PTA->m_ancestorType = sofa::geometry::ElementType::EDGE;
-            PTA->m_ownerId = edges_list[i];
-        }
+            PTA->snapOnVertex(edge[1]);
 
         // check if split on border is needed
         if (i == 0 && _elemBorders[0] != sofa::geometry::ElementType::TRIANGLE && _borderSplit[0] == false)
@@ -2322,12 +2309,12 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             PTA->updatePointIDForDuplication(true);
         
         // Adding new PTA to the vector
-        if (PTA->m_ancestorType == sofa::geometry::ElementType::POINT) // check to add it only once
+        if (PTA->getAncestorType() == sofa::geometry::ElementType::POINT) // check to add it only once
         {
             bool found = false;
             for (const auto& ptAdded : _pointsToAdd)
             {
-                if (ptAdded->m_ancestorType == sofa::geometry::ElementType::POINT && ptAdded->m_ownerId == PTA->m_ownerId) // already registered
+                if (ptAdded->getAncestorType() == sofa::geometry::ElementType::POINT && ptAdded->getOwnerId() == PTA->getOwnerId()) // already registered
                 {
                     found = true;
                     break;
@@ -2352,9 +2339,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     {
         type::vector<SReal> _coefs = { _coefsTris[1][0], _coefsTris[1][1], _coefsTris[1][2] };
         type::vector<PointID> _ancestors = { theTris[1][0] , theTris[1][1], theTris[1][2] };
-        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs);
-        PTA->m_ancestorType = sofa::geometry::ElementType::TRIANGLE;
-        PTA->m_ownerId = triIds[1];
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs, triIds[1]);
         _pointsToAdd.push_back(PTA);
     }
 
