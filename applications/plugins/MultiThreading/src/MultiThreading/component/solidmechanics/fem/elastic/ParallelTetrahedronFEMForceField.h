@@ -40,6 +40,7 @@ namespace multithreading::component::forcefield::solidmechanics::fem::elastic
  * 1) the number of tetrahedron is large (> 1000)
  *
  * The following methods are executed in parallel:
+ * - addForce (except if computeGlobalMatrix is true)
  * - addDForce
  * - addKToMatrix
  */
@@ -80,6 +81,11 @@ public:
 
 protected:
 
+    /// Call f(buffer, elementIterator, elementId) on all the elements in parallel, and add the
+    /// nodal contributions written in the buffers to result
+    template<class Function>
+    void accumulateInParallel(VecDeriv& result, const VecElement& indexedElements, Function f);
+
     template<class Function>
     void addDForceGeneric(VecDeriv& df, const VecDeriv& dx, Real kFactor,
                            const VecElement& indexedElements, Function f);
@@ -97,8 +103,8 @@ protected:
                                      Real maxVM,
                                      sofa::helper::ReadAccessor<sofa::Data<sofa::type::vector<Real>>> vM) override;
 
-    /// Accumulation buffers of addDForce, one per range of elements processed in parallel
-    sofa::type::vector<VecDeriv> m_rangeDf;
+    /// Accumulation buffers of addForce and addDForce, one per range of elements processed in parallel
+    sofa::type::vector<VecDeriv> m_rangeBuffers;
 
 };
 
