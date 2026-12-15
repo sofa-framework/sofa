@@ -351,7 +351,8 @@ bool MappingGraph::isBuilt() const { return m_isBuilt; }
 template<class TComponent>
 typename MappingGraphNode<TComponent>::SPtr makeMappingGraphNode(typename TComponent::SPtr s)
 {
-    return typename MappingGraphNode<TComponent>::SPtr( new MappingGraphNode<TComponent>(s) );
+    // make_shared: a single allocation for the node and its control block
+    return std::make_shared<MappingGraphNode<TComponent>>(std::move(s));
 }
 
 void MappingGraph::build(const InputLists& input)
@@ -361,7 +362,12 @@ void MappingGraph::build(const InputLists& input)
     m_hasAnyMapping = input.mappings.size() > 0;
 
     // 1. Create one wrapper node per object; index state nodes by raw ptr.
+    m_allNodes.reserve(input.mechanicalStates.size() + input.mappings.size() + 2 * (input.forceFields.size()
+        + input.masses.size() + input.projectedConstraints.size()));
+    m_stateIndex.reserve(input.mechanicalStates.size());
+
     std::vector<MappingGraphNode<sofa::core::behavior::BaseMechanicalState>*> mechanicalStateNodes;
+    mechanicalStateNodes.reserve(input.mechanicalStates.size());
     for (auto* s : input.mechanicalStates)
     {
         auto node = makeMappingGraphNode<sofa::core::behavior::BaseMechanicalState>(s);
@@ -373,6 +379,7 @@ void MappingGraph::build(const InputLists& input)
     // Collect (leafNode*, connected states) for every leaf component type.
     std::vector<std::pair<BaseMappingGraphNode*, std::vector<core::behavior::BaseMechanicalState::SPtr>>>
         leafConnections;
+    leafConnections.reserve(input.forceFields.size() + input.masses.size() + input.projectedConstraints.size());
 
     const auto processComponents = [&leafConnections, this]<class TComponent>(const sofa::type::vector<TComponent*>& components)
     {
@@ -383,7 +390,7 @@ void MappingGraph::build(const InputLists& input)
             const auto& states = component->getMechanicalStates();
             std::vector<core::behavior::BaseMechanicalState::SPtr> statesVector{states.begin(),
                                                                                 states.end()};
-            leafConnections.emplace_back(node.get(), statesVector);
+            leafConnections.emplace_back(node.get(), std::move(statesVector));
 
             m_allNodes.push_back(std::move(node));
         }
@@ -404,6 +411,7 @@ void MappingGraph::build(const InputLists& input)
     }
 
     std::vector<BaseMappingGraphNode*> mappingNodePtrs;
+    mappingNodePtrs.reserve(input.mappings.size());
     for (auto& m : input.mappings)
     {
         auto node = makeMappingGraphNode<sofa::core::BaseMapping>(m);
@@ -422,7 +430,7 @@ void MappingGraph::build(const InputLists& input)
         }
         else
         {
-            for (auto& s : input.mappings[i]->getMechFrom())
+            for (auto* s : mappingInputs)
             {
                 if (auto* sn = findStateNode(s))
                 {
@@ -499,7 +507,7 @@ ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
     if (!inserted)
         return it->second;
 
-    auto group = ComponentGroupMappingGraphNode::SPtr{new ComponentGroupMappingGraphNode};
+    auto group = std::make_shared<ComponentGroupMappingGraphNode>();
     for (const auto& state : states)
     {
         if (auto* sn = findStateNode(state.get()))
