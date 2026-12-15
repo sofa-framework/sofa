@@ -17,7 +17,7 @@ jobs:
 
   check_labels:
     name: Check labels
-    runs-on: ubuntu-latest
+    runs-on: launcher
     if: ${{ github.repository_owner == 'sofa-framework' }}
 
     steps:
@@ -26,7 +26,7 @@ jobs:
         id: check_status_labels
         uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GH_TOKEN }}
           script: |
             // Get PR info: id and labels
             const prNumber = context.payload.pull_request.number;
@@ -79,7 +79,7 @@ jobs:
         run: |
           gh pr edit "$NUMBER" --add-label "$LABELS"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
           LABELS: "pr: status to review"
@@ -89,7 +89,7 @@ jobs:
         id: check_descriptive_labels
         uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GH_TOKEN }}
           script: |
             // Get PR info: id and labels
             const prNumber = context.payload.pull_request.number;
