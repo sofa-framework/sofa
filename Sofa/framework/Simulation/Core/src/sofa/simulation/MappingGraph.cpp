@@ -3,7 +3,9 @@
 
 #include <sofa/simulation/mappinggraph/MappingGraphNode.h>
 
+#include <queue>
 #include <ranges>
+#include <unordered_map>
 
 namespace sofa::simulation
 {
@@ -43,6 +45,7 @@ void MappingGraph::clear()
     m_rootStates.clear();
     m_stateIndex.clear();
     m_groupIndex.clear();
+    m_topologicalOrder.clear();
 }
 
 core::objectmodel::BaseContext* MappingGraph::getRootNode() const
@@ -251,6 +254,49 @@ sofa::type::vector<core::BaseMapping*> MappingGraph::getBottomUpMappingsFrom(
     return {};
 }
 
+void MappingGraph::computeTopologicalOrder()
+{
+    m_topologicalOrder.clear();
+    m_topologicalOrder.reserve(m_allNodes.size());
+
+    // Kahn's algorithm. The counters are local: the nodes are only written with their final index.
+    std::unordered_map<const BaseMappingGraphNode*, std::size_t> pendingParents;
+    std::queue<BaseMappingGraphNode*> ready;
+    for (const auto& node : m_allNodes)
+    {
+        node->m_topologicalIndex = BaseMappingGraphNode::InvalidTopologicalIndex;
+        pendingParents[node.get()] = node->m_parents.size();
+        if (node->m_parents.empty())
+        {
+            ready.push(node.get());
+        }
+    }
+
+    while (!ready.empty())
+    {
+        BaseMappingGraphNode* current = ready.front();
+        ready.pop();
+
+        current->m_topologicalIndex = m_topologicalOrder.size();
+        m_topologicalOrder.push_back(current);
+
+        for (const auto& child : current->m_children)
+        {
+            if (--pendingParents[child.get()] == 0)
+            {
+                ready.push(child.get());
+            }
+        }
+    }
+
+    if (m_topologicalOrder.size() != m_allNodes.size())
+    {
+        msg_error("MappingGraph") << "The mapping graph contains a cycle: "
+            << m_allNodes.size() - m_topologicalOrder.size()
+            << " node(s) cannot be ordered and will be ignored by the traversals.";
+    }
+}
+
 bool MappingGraph::isBuilt() const { return m_isBuilt; }
 
 template<class TComponent>
@@ -376,6 +422,8 @@ void MappingGraph::build(const InputLists& input)
             m_totalNbMainDofs += node->m_component->getMatrixSize();
         }
     }
+
+    computeTopologicalOrder();
 
     m_isBuilt = true;
 }

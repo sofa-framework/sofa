@@ -47,51 +47,6 @@ bool shouldVisit(const BaseMappingGraphNode* node, VisitorApplication scope)
 }
 }
 
-std::queue<BaseMappingGraphNode*> MappingGraphAlgorithms::prepareRootForTraversal() const
-{
-    std::queue<BaseMappingGraphNode*> ready;
-    for (auto& node : m_mappingGraph->m_allNodes)
-    {
-        node->m_pendingCount = static_cast<int>(node->m_parents.size());
-        if (node->m_pendingCount == 0) //node without any parent -> a root
-        {
-            ready.push(node.get());
-        }
-    }
-
-    return ready;
-}
-
-
-/**
- * @brief Performs a breadth-first search (BFS) traversal, processing nodes in dependency order.
- *
- * This static helper method is used for both top-down and bottom-up traversals.
- *
- * @param ready The queue of nodes that are currently ready to be visited/processed.
- */
-template<class Callable>
-void MappingGraphAlgorithms::processQueue(std::queue<BaseMappingGraphNode*>& ready, const Callable& f)
-{
-    while (!ready.empty())
-    {
-        BaseMappingGraphNode* current = ready.front();
-        ready.pop();
-
-        f(current);
-
-        for (auto& child : current->m_children)
-        {
-            --(child->m_pendingCount);
-            if (child->m_pendingCount == 0)
-            {
-                ready.push(child.get());
-            }
-        }
-    }
-}
-
-
 void MappingGraphAlgorithms::traverse(MappingGraphVisitor& visitor, VisitorApplication scope) const
 {
     for (auto& node : m_mappingGraph->m_allNodes)
@@ -133,39 +88,28 @@ void MappingGraphAlgorithms::traverse(MappingGraphVisitor& visitor,
 void MappingGraphAlgorithms::traverseTopDown(MappingGraphVisitor& visitor,
                                              VisitorApplication scope) const
 {
-    std::queue<BaseMappingGraphNode*> ready = prepareRootForTraversal();
-    processQueue(ready, [&visitor, scope](const BaseMappingGraphNode* node)
+    // The topological order is computed once when the graph is built: the traversal does not
+    // modify the nodes, so it can be nested in another traversal.
+    for (const auto* node : m_mappingGraph->m_topologicalOrder)
     {
         if (shouldVisit(node, scope))
         {
             node->accept(visitor);
         }
-    });
+    }
 }
 
 void MappingGraphAlgorithms::traverseBottomUp(MappingGraphVisitor& visitor,
                                               VisitorApplication scope) const
 {
-    //the strategy consists in traversing the graph from top to bottom and
-    //register the traversed nodes in a list. The bottom-up traversal corresponds to the
-    //reversed list.
-
-    sofa::type::vector<BaseMappingGraphNode*> nodes;
-    nodes.reserve(m_mappingGraph->m_allNodes.size());
+    // The bottom-up traversal is the reversed top-down (topological) order.
+    const auto& order = m_mappingGraph->m_topologicalOrder;
+    for (auto it = order.crbegin(); it != order.crend(); ++it)
     {
-        std::queue<BaseMappingGraphNode*> ready = prepareRootForTraversal();
-        processQueue(ready, [&nodes, scope](BaseMappingGraphNode* node)
+        if (shouldVisit(*it, scope))
         {
-            if (shouldVisit(node, scope))
-            {
-                nodes.push_back(node);
-            }
-        });
-    }
-
-    for (auto it = nodes.crbegin(); it != nodes.crend(); ++it)
-    {
-        (*it)->accept(visitor);
+            (*it)->accept(visitor);
+        }
     }
 }
 

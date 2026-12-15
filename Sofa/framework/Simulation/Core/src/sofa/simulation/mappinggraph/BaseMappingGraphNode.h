@@ -20,6 +20,7 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #pragma once
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sofa/simulation/config.h>
@@ -73,6 +74,8 @@ public:
     const sofa::type::vector<std::weak_ptr<BaseMappingGraphNode>>& getParents() const { return m_parents; }
     const sofa::type::vector<SPtr>& getChildren() const { return m_children; }
 
+    static constexpr std::size_t InvalidTopologicalIndex = std::numeric_limits<std::size_t>::max();
+
 private:
     /// Prerequisite nodes (nodes pointing to this one). Held as weak_ptr: ownership of every
     /// node belongs to MappingGraph::m_allNodes and to the owning parent's m_children; a strong
@@ -81,7 +84,12 @@ private:
     sofa::type::vector<std::weak_ptr<BaseMappingGraphNode>> m_parents;
     sofa::type::vector<SPtr> m_children;  ///< dependent nodes (nodes pointed from this one)
 
-    // Mutable counter used during traversal (reset before each traversal).
+    /// Position of the node in the topological (top-down) order computed by MappingGraph::build.
+    /// It is written once per build and only read afterward: traversals do not modify the nodes,
+    /// so they can be nested or run concurrently. Nodes in a cycle keep the invalid value.
+    std::size_t m_topologicalIndex = InvalidTopologicalIndex;
+
+    // Mutable counter used by the queries of MappingGraph (reset before each query).
     mutable int m_pendingCount = 0;
 
     mutable std::optional<bool> m_isMapped;

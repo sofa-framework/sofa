@@ -24,6 +24,8 @@
 #include <sofa/simpleapi/SimpleApi.h>
 #include <sofa/simulation/MappingGraph.h>
 #include <sofa/simulation/mappinggraph/ExportDot.h>
+#include <algorithm>
+#include <sofa/simulation/Node.h>
 
 namespace sofa
 {
@@ -449,6 +451,99 @@ TEST(MappingGraph, ComplexGraph_ScopeIsKeptWithoutTaskScheduler)
     EXPECT_EQ(visitor.names.size(), 4); // state2, ff2, mass2 (as a force field), mass2 (as a mass)
 }
 
+namespace
+{
+struct DiamondScene
+{
+    sofa::simulation::Node::SPtr root;
+    core::behavior::BaseMechanicalState* top { nullptr };
+    core::behavior::BaseMechanicalState* bottom { nullptr };
+};
 
+/**
+ * Builds a diamond mapping graph made of identity mappings and a SubsetMultiMapping.
+ *
+ * Equal depth:                          Unequal depth:
+ *
+ *   top -Ma-> X -Mb-> left  --\          top -Ma-> X -Mb-------------> left  --\
+ *              \               M-> bottom           \                           M-> bottom
+ *               -Mc-> right --/                      -Md-> Y -Mc-----> right --/
+ *
+ * top has 2 Vec3 DoFs. bottom[0] = left[0] and bottom[1] = right[0], so both rows of
+ * bottom depend on top[0], through two different paths.
+ */
+DiamondScene createDiamondScene(bool unequalDepth)
+{
+    sofa::simpleapi::importPlugin(Sofa.Component.Mapping.Linear);
+    sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
+
+    DiamondScene scene;
+    scene.root = sofa::simpleapi::createRootNode(sofa::simulation::MainSimulation::getSimulation(), "root");
+    const auto top = sofa::simpleapi::createObject(scene.root, "MechanicalObject", {{"name", "top"}, {"position", "0 0 0  1 0 0"}});
+
+    const auto nodeX = scene.root->createChild("nodeX");
+    sofa::simpleapi::createObject(nodeX, "MechanicalObject", {{"name", "X"}});
+    sofa::simpleapi::createObject(nodeX, "IdentityMapping", {{"name", "Ma"}, {"input", "@/top"}, {"output", "@X"}});
+
+    const auto nodeLeft = scene.root->createChild("nodeLeft");
+    sofa::simpleapi::createObject(nodeLeft, "MechanicalObject", {{"name", "left"}});
+    sofa::simpleapi::createObject(nodeLeft, "IdentityMapping", {{"name", "Mb"}, {"input", "@/nodeX/X"}, {"output", "@left"}});
+
+    std::string rightInput = "@/nodeX/X";
+    if (unequalDepth)
+    {
+        const auto nodeY = scene.root->createChild("nodeY");
+        sofa::simpleapi::createObject(nodeY, "MechanicalObject", {{"name", "Y"}});
+        sofa::simpleapi::createObject(nodeY, "IdentityMapping", {{"name", "Md"}, {"input", "@/nodeX/X"}, {"output", "@Y"}});
+        rightInput = "@/nodeY/Y";
+    }
+
+    const auto nodeRight = scene.root->createChild("nodeRight");
+    sofa::simpleapi::createObject(nodeRight, "MechanicalObject", {{"name", "right"}});
+    sofa::simpleapi::createObject(nodeRight, "IdentityMapping", {{"name", "Mc"}, {"input", rightInput}, {"output", "@right"}});
+
+    const auto nodeBottom = scene.root->createChild("nodeBottom");
+    const auto bottom = sofa::simpleapi::createObject(nodeBottom, "MechanicalObject", {{"name", "bottom"}});
+    sofa::simpleapi::createObject(nodeBottom, "SubsetMultiMapping", {
+        {"name", "M"}, {"template", "Vec3d,Vec3d"}, {"indexPairs", "0 0 1 0"},
+        {"input", "@/nodeLeft/left @/nodeRight/right"}, {"output", "@bottom"}});
+
+    sofa::simulation::node::initRoot(scene.root.get());
+
+    scene.top = dynamic_cast<core::behavior::BaseMechanicalState*>(top.get());
+    scene.bottom = dynamic_cast<core::behavior::BaseMechanicalState*>(bottom.get());
+    return scene;
+}
+
+}
+
+/**
+ * A traversal must not be disturbed by a query made from inside it (nested traversal).
+ */
+TEST(MappingGraph, NestedTraversal)
+{
+    const auto scene = createDiamondScene(true);
+    sofa::simulation::MappingGraph mappingGraph(scene.root.get());
+    ASSERT_TRUE(mappingGraph.isBuilt());
+
+    CollectNamesVisitor expected;
+    mappingGraph.algorithms.traverseTopDown(expected);
+
+    sofa::type::vector<std::string> actual;
+    mappingGraph.algorithms.traverseTopDown_([&](core::BaseMapping& mapping)
+    {
+        actual.push_back("[MAPPING]" + mapping.getName());
+        // queries and traversals made during the traversal
+        mappingGraph.getBottomUpMappingsFrom(scene.bottom);
+        mappingGraph.getTopMostMechanicalStates(scene.bottom);
+        CollectNamesVisitor inner;
+        mappingGraph.algorithms.traverseBottomUp(inner);
+    });
+
+    sofa::type::vector<std::string> expectedMappings;
+    std::copy_if(expected.names.begin(), expected.names.end(), std::back_inserter(expectedMappings),
+                 [](const std::string& name){ return name.starts_with("[MAPPING]"); });
+    EXPECT_EQ(actual, expectedMappings);
+}
 
 }
