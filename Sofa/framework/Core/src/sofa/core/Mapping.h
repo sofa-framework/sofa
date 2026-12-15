@@ -178,11 +178,6 @@ public:
     //If the two mechanical objects is different, create a new interaction matrix
     sofa::linearalgebra::BaseMatrix* createMappedMatrix(const behavior::BaseMechanicalState* state1, const behavior::BaseMechanicalState* state2, func_createMappedMatrix) override;
 
-    /// Disable the mapping to get the original coordinates of the mapped model.
-    ///
-    /// It is for instance used in RigidMapping to get the local coordinates of the object.
-    void disable() override;
-
     /// Pre-construction check method called by ObjectFactory.
     ///
     /// This implementation read the input and output attributes and check

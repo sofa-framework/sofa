@@ -93,9 +93,6 @@ Visitor::Result XMLPrintVisitor::processNodeTopDown(simulation::Node* node)
 
     m_out << " >\n";
 
-    if (node->mechanicalMapping)
-        (*(node->mechanicalMapping.begin()))->disable();
-
     //processObjects(node->object);
     // BUGFIX(Jeremie A.): filter objects to output interactions classes after the children nodes to resolve dependencies at creation time
     for (simulation::Node::ObjectIterator it = node->object.begin(); it != node->object.end(); ++it)

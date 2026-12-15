@@ -22,8 +22,10 @@
 #pragma once
 
 #include <sofa/config.h>
+#include <sofa/config/sharedlibrary_defines.h>
 
 #ifdef SOFA_BUILD_SOFACUDA_COMPONENT
+#  define SOFA_TARGET @PROJECT_NAME@
 #  define SOFACUDA_COMPONENT_API SOFA_EXPORT_DYNAMIC_LIBRARY
 #else
 #  define SOFACUDA_COMPONENT_API SOFA_IMPORT_DYNAMIC_LIBRARY
