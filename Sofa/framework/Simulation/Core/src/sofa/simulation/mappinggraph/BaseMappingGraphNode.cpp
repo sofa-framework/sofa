@@ -26,18 +26,7 @@ namespace sofa::simulation
 
 bool BaseMappingGraphNode::isMapped() const
 {
-    if (m_isMapped.has_value())
-    {
-        return m_isMapped.value();
-    }
-
-    const auto isMapped = std::any_of(m_parents.begin(), m_parents.end(), [](const BaseMappingGraphNode* node)
-    {
-        return node && (node->getType() == NodeType::Mapping || node->isMapped());
-    });
-
-    m_isMapped = isMapped;
-    return isMapped;
+    return m_isMapped;
 }
 
 }
