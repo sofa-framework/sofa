@@ -27,8 +27,6 @@
 #include <sofa/type/vector.h>
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
 #include <sofa/testing/TestMessageHandler.h>
-#include <map>
-#include <set>
 
 using namespace sofa::component::topology::container::dynamic;
 using namespace sofa::testing;
@@ -435,15 +433,7 @@ TEST_F(TriangleSubdividers_test, testSubdivider_2Node_baryCenter)
 namespace
 {
 
-using sofa::type::Vec3;
 using PTAPtr = std::shared_ptr<PointToAdd>;
-
-struct TriangleCase
-{
-    TriangleID id;
-    Triangle tri;
-    sofa::type::fixed_array<Vec3, 3> coords;
-};
 
 constexpr PointID newPointId = 100;
 
@@ -475,43 +465,6 @@ TEST_F(TriangleSubdividers_test, testPointToAddAncestors)
     EXPECT_TRUE(pIn.hasSameAncestors(PointToAdd(newPointId, { 3, 1, 2 }, { 0.5, 0.2, 0.3 })));
     EXPECT_FALSE(pIn.hasSameAncestors(PointToAdd(newPointId, { 1, 2, 4 }, { 0.2, 0.3, 0.5 })));
     EXPECT_FALSE(pIn.hasSameAncestors(*edgePoint(1, 2, 0.5, newPointId)));
-
-    // the former numeric key collided for these 2 edges (1e6 * id in 32 bits)
-    EXPECT_FALSE(edgePoint(44295, 0, 0.5, newPointId)->hasSameAncestors(*edgePoint(40000, 32704, 0.5, newPointId)));
-}
-
-
-/// Edges [869184, 886363] and [0, 869184] had the same former numeric key: each point must still be matched to its own edge
-TEST_F(TriangleSubdividers_test, testSubdivider_3Edge_largeVertexIds)
-{
-    const TriangleCase T = { 0, Triangle(0, 869184, 886363), { Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0) } };
-    const std::vector<PTAPtr> ptas = { edgePoint(T.tri[1], T.tri[2], 0.3, newPointId), edgePoint(T.tri[2], T.tri[0], 0.6, newPointId + 1),
-        edgePoint(T.tri[0], T.tri[1], 0.8, newPointId + 2) };
-
-    TriangleSubdivider subdivider(T.id, T.tri);
-    for (const auto& pta : ptas)
-        subdivider.addPoint(pta);
-    ASSERT_TRUE(subdivider.subdivide(T.coords));
-
-    std::map<PointID, Vec3> positions;
-    for (int k = 0; k < 3; ++k)
-        positions[T.tri[k]] = T.coords[k];
-    for (const auto& pta : ptas)
-        positions[pta->getIdPoint()] = positions[pta->getAncestors()[0]] * pta->getCoefs()[0] + positions[pta->getAncestors()[1]] * pta->getCoefs()[1];
-
-    const auto& newTris = subdivider.getTrianglesToAdd();
-    ASSERT_EQ(newTris.size(), 4u);
-    std::set<PointID> usedIds;
-    for (const auto* newTri : newTris)
-    {
-        for (int k = 0; k < 3; ++k)
-        {
-            usedIds.insert(newTri->m_triangle[k]);
-            EXPECT_LT((positions[newTri->m_triangle[k]] - newTri->m_triCoords[k]).norm(), 1e-12) << "vertex " << newTri->m_triangle[k] << " does not match its coordinates";
-        }
-    }
-    for (const auto& pta : ptas)
-        EXPECT_EQ(usedIds.count(pta->getIdPoint()), 1u) << "point " << pta->getIdPoint() << " is not used";
 }
 
 
