@@ -235,6 +235,10 @@ private:
 
     // Graph ownership structures:
     sofa::type::vector<BaseMappingGraphNode::SPtr> m_allNodes; ///< All nodes in the graph.
+
+    /// All nodes reachable from the roots, in top-down (topological) order: a node always comes
+    /// after all its parents. Computed once in build(). Nodes in a cycle are not included.
+    sofa::type::vector<BaseMappingGraphNode*> m_topologicalOrder;
     sofa::type::vector<core::behavior::BaseMechanicalState*> m_rootStates {}; ///< List of initial, unmapped mechanical states (graph roots).
     std::unordered_map<core::behavior::BaseMechanicalState*, BaseMappingGraphNode*> m_stateIndex; ///< Quick lookup for a state's node.
     std::vector<std::pair<
@@ -273,6 +277,12 @@ private:
      * @param to   The ending node.
      */
     static void addEdge(BaseMappingGraphNode* from, BaseMappingGraphNode* to);
+
+    /**
+     * @brief Computes m_topologicalOrder and the topological index of every node (Kahn's algorithm).
+     * Reports an error if the graph contains a cycle: the nodes in the cycle cannot be ordered.
+     */
+    void computeTopologicalOrder();
 };
 
 
