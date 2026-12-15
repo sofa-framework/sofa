@@ -24,8 +24,12 @@
 #include <sofa/simpleapi/SimpleApi.h>
 #include <sofa/simulation/MappingGraph.h>
 #include <sofa/simulation/mappinggraph/ExportDot.h>
+#include <sofa/helper/StringUtils.h>
 #include <algorithm>
+#include <sofa/core/ConstraintParams.h>
+#include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/simulation/Node.h>
+#include <sofa/simulation/mechanicalvisitor/MechanicalResetConstraintVisitor.h>
 
 namespace sofa
 {
@@ -453,6 +457,22 @@ TEST(MappingGraph, ComplexGraph_ScopeIsKeptWithoutTaskScheduler)
 
 namespace
 {
+sofa::type::vector<std::string> getBottomUpMappingNames(const sofa::simulation::MappingGraph& mappingGraph,
+                                                       core::behavior::BaseMechanicalState* state)
+{
+    sofa::type::vector<std::string> names;
+    for (const auto* mapping : mappingGraph.getBottomUpMappingsFrom(state))
+    {
+        names.push_back(mapping->getName());
+    }
+    return names;
+}
+
+std::ptrdiff_t positionOf(const sofa::type::vector<std::string>& names, const std::string& name)
+{
+    return std::distance(names.begin(), std::find(names.begin(), names.end(), name));
+}
+
 struct DiamondScene
 {
     sofa::simulation::Node::SPtr root;
@@ -515,6 +535,126 @@ DiamondScene createDiamondScene(bool unequalDepth)
     return scene;
 }
 
+/**
+ * Computes the Jacobian of bottom with respect to top the same way as
+ * MatrixProjectionMethod::computeJacobiansFrom: identity blocks in bottom, then applyJT
+ * of each mapping returned by getBottomUpMappingsFrom, in that order.
+ */
+linearalgebra::FullMatrix<SReal> computeJacobianLikeMatrixProjection(const DiamondScene& scene,
+                                                                     const sofa::simulation::MappingGraph& mappingGraph)
+{
+    const core::ConstraintParams cparams;
+    sofa::simulation::mechanicalvisitor::MechanicalResetConstraintVisitor(&cparams).execute(scene.root.get());
+
+    auto mappingJacobianId = sofa::core::vec_id::write_access::mappingJacobian;
+    scene.bottom->buildIdentityBlocksInJacobian({0, 1}, mappingJacobianId);
+
+    for (auto* mapping : mappingGraph.getBottomUpMappingsFrom(scene.bottom))
+    {
+        mapping->applyJT(&cparams, mappingJacobianId, mappingJacobianId);
+    }
+
+    linearalgebra::FullMatrix<SReal> J(scene.bottom->getMatrixSize(), scene.top->getMatrixSize());
+    J.clear();
+    unsigned int offset {};
+    scene.top->copyToBaseMatrix(&J, mappingJacobianId, offset);
+    return J;
+}
+
+/// Expected Jacobian of bottom with respect to top: both bottom DoFs are copies of top[0].
+void checkDiamondJacobian(const linearalgebra::FullMatrix<SReal>& J)
+{
+    ASSERT_EQ(J.rowSize(), 6);
+    ASSERT_EQ(J.colSize(), 6);
+    for (linearalgebra::BaseMatrix::Index i = 0; i < 6; ++i)
+    {
+        for (linearalgebra::BaseMatrix::Index j = 0; j < 6; ++j)
+        {
+            const SReal expected = (j < 3 && j == i % 3) ? 1 : 0;
+            EXPECT_DOUBLE_EQ(J.element(i, j), expected) << "J(" << i << ", " << j << ")";
+        }
+    }
+}
+}
+
+/**
+ * Equal-depth diamond: each mapping must be returned exactly once by
+ * getBottomUpMappingsFrom(bottom), otherwise a caller accumulating J^T
+ * (e.g. MatrixProjectionMethod) would apply Ma twice.
+ */
+TEST(MappingGraph, BottomUpMappings_DiamondEqualDepth_NoDuplicate)
+{
+    const auto scene = createDiamondScene(false);
+    ASSERT_NE(scene.bottom, nullptr);
+
+    sofa::simulation::MappingGraph mappingGraph(scene.root.get());
+    ASSERT_TRUE(mappingGraph.isBuilt());
+    ASSERT_EQ(mappingGraph.getAllNodes().size(), 9); // 5 states + 4 mappings
+
+    const auto names = getBottomUpMappingNames(mappingGraph, scene.bottom);
+    const auto joined = sofa::helper::join(names, ' ');
+    ASSERT_EQ(names.size(), 4) << joined;
+    EXPECT_EQ(std::count(names.begin(), names.end(), "Ma"), 1) << joined;
+
+    EXPECT_LT(positionOf(names, "M"), positionOf(names, "Mb")) << joined;
+    EXPECT_LT(positionOf(names, "M"), positionOf(names, "Mc")) << joined;
+    EXPECT_LT(positionOf(names, "Mb"), positionOf(names, "Ma")) << joined;
+    EXPECT_LT(positionOf(names, "Mc"), positionOf(names, "Ma")) << joined;
+
+    // the top-most state is reached through 2 paths, but reported once
+    EXPECT_EQ(mappingGraph.getTopMostMechanicalStates(scene.bottom),
+              sofa::type::vector<core::behavior::BaseMechanicalState*>{scene.top});
+}
+
+/**
+ * Unequal-depth diamond: getBottomUpMappingsFrom(bottom) is applied in order to pull J^T back
+ * to the top-most state. A mapping must come after every mapping that writes into its
+ * output, i.e. Ma after Mb and Md.
+ */
+TEST(MappingGraph, BottomUpMappings_DiamondUnequalDepth_Order)
+{
+    const auto scene = createDiamondScene(true);
+    ASSERT_NE(scene.bottom, nullptr);
+
+    sofa::simulation::MappingGraph mappingGraph(scene.root.get());
+    ASSERT_TRUE(mappingGraph.isBuilt());
+    ASSERT_EQ(mappingGraph.getAllNodes().size(), 11); // 6 states + 5 mappings
+
+    const auto names = getBottomUpMappingNames(mappingGraph, scene.bottom);
+    const auto joined = sofa::helper::join(names, ' ');
+    ASSERT_EQ(names.size(), 5) << joined;
+
+    EXPECT_LT(positionOf(names, "M"), positionOf(names, "Mb")) << joined;
+    EXPECT_LT(positionOf(names, "M"), positionOf(names, "Mc")) << joined;
+    EXPECT_LT(positionOf(names, "Mc"), positionOf(names, "Md")) << joined;
+    EXPECT_LT(positionOf(names, "Mb"), positionOf(names, "Ma")) << joined;
+    EXPECT_LT(positionOf(names, "Md"), positionOf(names, "Ma")) << joined;
+
+    EXPECT_EQ(mappingGraph.getTopMostMechanicalStates(scene.bottom),
+              sofa::type::vector<core::behavior::BaseMechanicalState*>{scene.top});
+}
+
+/**
+ * End-to-end check of the Jacobian projected through a diamond: at X, the contributions of both
+ * branches must be accumulated before Ma pulls them back to top, and Ma must be applied once.
+ */
+TEST(MappingGraph, DiamondJacobian)
+{
+    for (const bool unequalDepth : {false, true})
+    {
+        SCOPED_TRACE(unequalDepth ? "unequal depth" : "equal depth");
+
+        const auto scene = createDiamondScene(unequalDepth);
+        ASSERT_NE(scene.top, nullptr);
+        ASSERT_NE(scene.bottom, nullptr);
+        ASSERT_EQ(scene.top->getSize(), 2);
+        ASSERT_EQ(scene.bottom->getSize(), 2);
+
+        sofa::simulation::MappingGraph mappingGraph(scene.root.get());
+        ASSERT_TRUE(mappingGraph.isBuilt());
+
+        checkDiamondJacobian(computeJacobianLikeMatrixProjection(scene, mappingGraph));
+    }
 }
 
 /**

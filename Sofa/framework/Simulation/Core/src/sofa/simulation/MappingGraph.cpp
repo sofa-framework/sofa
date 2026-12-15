@@ -3,9 +3,11 @@
 
 #include <sofa/simulation/mappinggraph/MappingGraphNode.h>
 
+#include <algorithm>
 #include <queue>
 #include <ranges>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace sofa::simulation
 {
@@ -74,35 +76,13 @@ MappingGraph::MappingInputs MappingGraph::getTopMostMechanicalStates(
             MappingInputs inputs;
         } visitor;
 
-        for (auto& node : m_allNodes)
+        // Each ancestor is collected once, so a top-most state reachable through several
+        // paths (diamond) is reported once.
+        for (auto* node : collectAncestors(sn))
         {
-            node->m_pendingCount = 0;
-        }
-
-        std::queue<BaseMappingGraphNode*> nodes;
-        nodes.push(sn);
-
-        while (!nodes.empty())
-        {
-            BaseMappingGraphNode* current = nodes.front();
-            nodes.pop();
-
-            ++(current->m_pendingCount);
-
-            if (current->m_parents.empty())
+            if (node->m_parents.empty())
             {
-                current->accept(visitor);
-            }
-
-            for (auto& weakParent : current->m_parents)
-            {
-                if (const auto parent = weakParent.lock())
-                {
-                    if (parent->m_pendingCount == 0)
-                    {
-                        nodes.push(parent.get());
-                    }
-                }
+                node->accept(visitor);
             }
         }
 
@@ -219,39 +199,58 @@ sofa::type::vector<core::BaseMapping*> MappingGraph::getBottomUpMappingsFrom(
             sofa::type::vector<core::BaseMapping*> mappings;
         } visitor;
 
-        for (auto& node : m_allNodes)
+        // The ancestors are sorted top-down: reversing them gives a bottom-up order where a
+        // mapping comes after every mapping writing into its outputs, i.e. after all the
+        // contributions to its outputs have been accumulated.
+        const auto ancestors = collectAncestors(sn);
+        for (auto it = ancestors.crbegin(); it != ancestors.crend(); ++it)
         {
-            node->m_pendingCount = 0;
-        }
-
-        std::queue<BaseMappingGraphNode*> nodes;
-        nodes.push(sn);
-
-        while (!nodes.empty())
-        {
-            BaseMappingGraphNode* current = nodes.front();
-            nodes.pop();
-
-            ++(current->m_pendingCount);
-
-            current->accept(visitor);
-
-            for (auto& weakParent : current->m_parents)
-            {
-                if (const auto parent = weakParent.lock())
-                {
-                    if (parent->m_pendingCount == 0)
-                    {
-                        nodes.push(parent.get());
-                    }
-                }
-            }
+            (*it)->accept(visitor);
         }
 
         return visitor.mappings;
     }
 
     return {};
+}
+
+sofa::type::vector<BaseMappingGraphNode*> MappingGraph::collectAncestors(BaseMappingGraphNode* start)
+{
+    sofa::type::vector<BaseMappingGraphNode*> ancestors;
+    if (!start)
+    {
+        return ancestors;
+    }
+
+    // A node is marked as seen when it is queued, not when it is processed: a node reachable
+    // through several paths is queued only once.
+    std::unordered_set<const BaseMappingGraphNode*> seen { start };
+    std::queue<BaseMappingGraphNode*> queue;
+    queue.push(start);
+
+    while (!queue.empty())
+    {
+        BaseMappingGraphNode* current = queue.front();
+        queue.pop();
+        ancestors.push_back(current);
+
+        for (const auto& weakParent : current->m_parents)
+        {
+            if (const auto parent = weakParent.lock(); parent && seen.insert(parent.get()).second)
+            {
+                queue.push(parent.get());
+            }
+        }
+    }
+
+    // stable_sort: the order is deterministic even for nodes in a cycle (invalid index)
+    std::stable_sort(ancestors.begin(), ancestors.end(),
+        [](const BaseMappingGraphNode* a, const BaseMappingGraphNode* b)
+        {
+            return a->m_topologicalIndex < b->m_topologicalIndex;
+        });
+
+    return ancestors;
 }
 
 void MappingGraph::computeTopologicalOrder()
