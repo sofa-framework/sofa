@@ -417,6 +417,38 @@ TEST(MappingGraph, ComplexGraphInteractionForceField)
     EXPECT_EQ(visitor.names[0], "[STATE]state1");
 }
 
+/**
+ * @brief Passing a null TaskScheduler must fall back to the sequential traversal with the
+ * requested scope, not with the default scope (ALL_NODES).
+ */
+TEST(MappingGraph, ComplexGraph_ScopeIsKeptWithoutTaskScheduler)
+{
+    auto [root, inputs] = setupComplexGraphEnvironment();
+    sofa::simulation::MappingGraph mappingGraph(inputs);
+    ASSERT_TRUE(mappingGraph.isBuilt());
+
+    for (const auto scope : {sofa::simulation::VisitorApplication::ONLY_MAPPED_NODES,
+                             sofa::simulation::VisitorApplication::ONLY_MAIN_NODES})
+    {
+        CollectNamesVisitor expected, actual;
+
+        mappingGraph.algorithms.traverse(expected, scope);
+        mappingGraph.algorithms.traverse(actual, scope, nullptr);
+        EXPECT_EQ(actual.names, expected.names);
+
+        expected.names.clear();
+        actual.names.clear();
+
+        mappingGraph.algorithms.traverseComponentGroups(expected, scope);
+        mappingGraph.algorithms.traverseComponentGroups(actual, scope, nullptr);
+        EXPECT_EQ(actual.names, expected.names);
+    }
+
+    CollectNamesVisitor visitor;
+    mappingGraph.algorithms.traverse(visitor, sofa::simulation::VisitorApplication::ONLY_MAPPED_NODES, nullptr);
+    EXPECT_EQ(visitor.names.size(), 4); // state2, ff2, mass2 (as a force field), mass2 (as a mass)
+}
+
 
 
 }
