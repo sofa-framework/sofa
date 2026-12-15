@@ -71,18 +71,19 @@ public:
      */
     bool isMapped() const;
 
-    const sofa::type::vector<std::weak_ptr<BaseMappingGraphNode>>& getParents() const { return m_parents; }
-    const sofa::type::vector<SPtr>& getChildren() const { return m_children; }
+    /// The parents and children are owned by the MappingGraph: they are valid as long as the graph
+    /// is not cleared, rebuilt or destroyed.
+    const sofa::type::vector<BaseMappingGraphNode*>& getParents() const { return m_parents; }
+    const sofa::type::vector<BaseMappingGraphNode*>& getChildren() const { return m_children; }
 
     static constexpr std::size_t InvalidTopologicalIndex = std::numeric_limits<std::size_t>::max();
 
 private:
-    /// Prerequisite nodes (nodes pointing to this one). Held as weak_ptr: ownership of every
-    /// node belongs to MappingGraph::m_allNodes and to the owning parent's m_children; a strong
-    /// back-reference here would form a parent<->child reference cycle that keeps the whole
-    /// graph alive forever across rebuilds (MappingGraph::clear() only releases m_allNodes).
-    sofa::type::vector<std::weak_ptr<BaseMappingGraphNode>> m_parents;
-    sofa::type::vector<SPtr> m_children;  ///< dependent nodes (nodes pointed from this one)
+    /// Prerequisite nodes (nodes pointing to this one) and dependent nodes (nodes pointed from
+    /// this one). Every node is owned by MappingGraph::m_allNodes, so the edges are non-owning:
+    /// they do not create reference cycles and adding an edge does not touch any reference count.
+    sofa::type::vector<BaseMappingGraphNode*> m_parents;
+    sofa::type::vector<BaseMappingGraphNode*> m_children;
 
     /// Position of the node in the topological (top-down) order computed by MappingGraph::build.
     /// It is written once per build and only read afterward: traversals do not modify the nodes,

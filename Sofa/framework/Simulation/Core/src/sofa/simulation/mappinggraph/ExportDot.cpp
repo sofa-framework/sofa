@@ -96,7 +96,7 @@ std::string exportToDotFormat(const MappingGraph& graph)
         const std::string sourceName = "Node_" + std::to_string(reinterpret_cast<uintptr_t>(node.get()));
         for (const auto& child : node->getChildren())
         {
-            const std::string targetName = "Node_" + std::to_string(reinterpret_cast<uintptr_t>(child.get()));
+            const std::string targetName = "Node_" + std::to_string(reinterpret_cast<uintptr_t>(child));
 
             // Assuming edges represent dependencies (Source -> Target)
             ss << "  " << sourceName << " -> " << targetName << ";\n";
