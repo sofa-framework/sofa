@@ -23,6 +23,7 @@
 #include <sofa/simulation/mappinggraph/ExportDot.h>
 
 #include <sstream>
+#include <unordered_map>
 
 namespace sofa::simulation
 {
@@ -79,13 +80,25 @@ std::string exportToDotFormat(const MappingGraph& graph)
     ss << "digraph  MappingGraph {\n";
     ss << "  rankdir=TB;\n"; // Top to Bottom layout is common for dependency graphs
 
+    // The nodes are identified by their position in the graph, not by their address, so that the
+    // same scene always gives the same output.
+    std::unordered_map<const BaseMappingGraphNode*, std::size_t> nodeIds;
+    for (const auto& node : graph.getAllNodes())
+    {
+        nodeIds.emplace(node.get(), nodeIds.size());
+    }
+    const auto nodeName = [&nodeIds](const BaseMappingGraphNode* node)
+    {
+        return "Node_" + std::to_string(nodeIds.at(node));
+    };
+
     // 1. Add all nodes (vertices)
     for (const auto& node : graph.getAllNodes())
     {
         const std::string label = "[" + getType(node.get()) + "]" + node->getName();
 
         // Assuming a unique name or ID can be generated for the node in DOT format
-        ss << "  \"Node_" << std::to_string(reinterpret_cast<uintptr_t>(node.get()))
+        ss << "  \"" << nodeName(node.get())
             << "\" [label=\""<< label << "\", color=\"" << getColor(node.get()) << "\", shape=\""
             << getShape(node.get()) << "\"];\n";
     }
@@ -93,10 +106,10 @@ std::string exportToDotFormat(const MappingGraph& graph)
     // 2. Add all edges (dependencies)
     for (const auto& node : graph.getAllNodes())
     {
-        const std::string sourceName = "Node_" + std::to_string(reinterpret_cast<uintptr_t>(node.get()));
+        const std::string sourceName = nodeName(node.get());
         for (const auto& child : node->getChildren())
         {
-            const std::string targetName = "Node_" + std::to_string(reinterpret_cast<uintptr_t>(child));
+            const std::string targetName = nodeName(child);
 
             // Assuming edges represent dependencies (Source -> Target)
             ss << "  " << sourceName << " -> " << targetName << ";\n";

@@ -838,6 +838,50 @@ TEST(MappingGraph, MappingConnectedToGroupWhateverTheStateOrder)
     }
 }
 
+/**
+ * Two instances of the same scene give the same graph: same traversal orders and same export,
+ * although the components have different addresses.
+ */
+TEST(MappingGraph, SameSceneSameOrder)
+{
+    struct Result
+    {
+        std::vector<std::string> topDown, bottomUp, groups;
+        std::string dot;
+    };
+    const auto compute = []()
+    {
+        const auto root = createInteractionScene(true, true, false);
+        Result result;
+        {
+            const sofa::simulation::MappingGraph graph(root.get());
+            CollectNamesVisitor visitor;
+            graph.algorithms.traverseTopDown(visitor);
+            result.topDown = visitor.names;
+            visitor.names.clear();
+            graph.algorithms.traverseBottomUp(visitor);
+            result.bottomUp = visitor.names;
+            visitor.names.clear();
+            graph.algorithms.traverseComponentGroups(visitor);
+            result.groups = visitor.names;
+            result.dot = sofa::simulation::exportToDotFormat(graph);
+        }
+        sofa::simulation::node::unload(root);
+        return result;
+    };
+
+    const auto first = compute();
+    ASSERT_FALSE(first.topDown.empty());
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto other = compute();
+        EXPECT_EQ(other.topDown, first.topDown);
+        EXPECT_EQ(other.bottomUp, first.bottomUp);
+        EXPECT_EQ(other.groups, first.groups);
+        EXPECT_EQ(other.dot, first.dot);
+    }
+}
+
 /// The graph nodes are released when the graph is rebuilt, cleared or destroyed.
 TEST(MappingGraph, GraphNodesAreReleased)
 {
