@@ -8,14 +8,63 @@
 #include <ranges>
 #include <unordered_map>
 #include <unordered_set>
+#include <sofa/core/ExecParams.h>
+#include <sofa/simulation/Visitor.h>
 
 namespace sofa::simulation
 {
 
+namespace
+{
+/// Collects all the components required by the mapping graph in a single traversal of the scene
+/// graph. The components are visited in the same order as BaseContext::getObjects(SearchDown), but
+/// the scene graph is traversed once instead of once per component type, and the type checks use
+/// the virtual cast methods of Base instead of dynamic_cast.
+class CollectMappingGraphInputsVisitor final : public Visitor
+{
+public:
+    explicit CollectMappingGraphInputsVisitor(MappingGraph::InputLists& inputLists)
+        : Visitor(core::execparams::defaultInstance())
+        , m_inputLists(inputLists)
+    {}
+
+    Result processNodeTopDown(Node* node) override
+    {
+        for (const auto& object : node->object)
+        {
+            auto* component = object.get();
+            if (auto* mstate = component->toBaseMechanicalState())
+                m_inputLists.mechanicalStates.push_back(mstate);
+            if (auto* mapping = component->toBaseMapping())
+                m_inputLists.mappings.push_back(mapping);
+            if (auto* forceField = component->toBaseForceField())
+                m_inputLists.forceFields.push_back(forceField);
+            if (auto* mass = component->toBaseMass())
+                m_inputLists.masses.push_back(mass);
+            if (auto* projectiveConstraint = component->toBaseProjectiveConstraintSet())
+                m_inputLists.projectedConstraints.push_back(projectiveConstraint);
+        }
+        return RESULT_CONTINUE;
+    }
+
+    bool isThreadSafe() const override { return false; }
+    const char* getCategoryName() const override { return "CollectMappingGraphInputsVisitor"; }
+    const char* getClassName() const override { return "CollectMappingGraphInputsVisitor"; }
+
+private:
+    MappingGraph::InputLists& m_inputLists;
+};
+}
+
 MappingGraph::InputLists MappingGraph::InputLists::makeFromNode(core::objectmodel::BaseContext* node)
 {
     InputLists inputLists;
-    if (node)
+    if (auto* simulationNode = dynamic_cast<Node*>(node))
+    {
+        CollectMappingGraphInputsVisitor visitor(inputLists);
+        simulationNode->executeVisitor(&visitor);
+    }
+    else if (node)
     {
         node->getObjects(inputLists.mechanicalStates, core::objectmodel::BaseContext::SearchDirection::SearchDown);
         node->getObjects(inputLists.mappings, core::objectmodel::BaseContext::SearchDirection::SearchDown);
