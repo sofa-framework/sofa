@@ -796,6 +796,48 @@ sofa::simulation::Node::SPtr createInteractionScene(bool reversedSpringStates, b
     return root;
 }
 
+const sofa::simulation::BaseMappingGraphNode* findGraphNode(const sofa::simulation::MappingGraph& graph, const std::string& name)
+{
+    for (const auto& node : graph.getAllNodes())
+    {
+        if (node->getName() == name)
+        {
+            return node.get();
+        }
+    }
+    return nullptr;
+}
+
+/**
+ * A mapping whose inputs are the states of an existing group is connected to the group, whatever
+ * the order of the states in the group and in the mapping inputs. It used to depend on the
+ * addresses of the states: the mapping was connected to the group only if the states of the group
+ * were sorted by address. With both orders of the spring states, one of them is not sorted.
+ */
+TEST(MappingGraph, MappingConnectedToGroupWhateverTheStateOrder)
+{
+    for (const bool reversedSpring : {false, true})
+    for (const bool reversed : {false, true})
+    {
+        SCOPED_TRACE("reversedSpring=" + std::to_string(reversedSpring) + " reversedMapping=" + std::to_string(reversed));
+        const auto root = createInteractionScene(reversedSpring, reversed, false);
+        const sofa::simulation::MappingGraph graph(root.get());
+
+        const auto* mapping = findGraphNode(graph, "M");
+        const auto* spring = findGraphNode(graph, "spring");
+        ASSERT_NE(mapping, nullptr);
+        ASSERT_NE(spring, nullptr);
+
+        ASSERT_EQ(mapping->getParents().size(), 1);
+        const auto* group = mapping->getParents().front();
+        EXPECT_EQ(group->getType(), sofa::simulation::BaseMappingGraphNode::NodeType::Group);
+        ASSERT_EQ(spring->getParents().size(), 1);
+        EXPECT_EQ(spring->getParents().front(), group);
+
+        sofa::simulation::node::unload(root);
+    }
+}
+
 /// The graph nodes are released when the graph is rebuilt, cleared or destroyed.
 TEST(MappingGraph, GraphNodesAreReleased)
 {

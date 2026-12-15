@@ -93,6 +93,7 @@ void MappingGraph::clear()
     m_totalNbMainDofs = 0;
     m_positionInGlobalMatrix.clear();
     m_groupLookup.clear();
+    m_groupLookupBySet.clear();
     m_allNodes.clear();
     m_rootStates.clear();
     m_stateIndex.clear();
@@ -441,7 +442,7 @@ void MappingGraph::build(const InputLists& input)
     {
         BaseMappingGraphNode* mappingNode = mappingNodePtrs[i];
         const auto mappingInputs = input.mappings[i]->getMechFrom();
-        if (auto groupNode = findInGroupNodes(std::set(mappingInputs.begin(), mappingInputs.end())))
+        if (auto groupNode = findInGroupNodes(mappingInputs))
         {
             addEdge(groupNode.get(), mappingNode);
         }
@@ -520,6 +521,7 @@ ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
     {
         key.push_back(state.get());
     }
+    auto setKey = makeStateSetKey(key);
     const auto [it, inserted] = m_groupLookup.try_emplace(std::move(key), nullptr);
     if (!inserted)
         return it->second;
@@ -533,17 +535,29 @@ ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
         }
     }
     it->second = group;
+    // try_emplace: if a group with the same set of states (in another order) already exists, the
+    // first created one is kept, so the lookup by set is deterministic.
+    m_groupLookupBySet.try_emplace(std::move(setKey), group);
     m_groupIndex.emplace_back(states, group);
     m_allNodes.push_back(group);
     return group;
 }
 
-ComponentGroupMappingGraphNode::SPtr MappingGraph::findInGroupNodes(
-    const std::set<core::behavior::BaseMechanicalState*>& states)
+std::vector<core::behavior::BaseMechanicalState*> MappingGraph::makeStateSetKey(
+    std::vector<core::behavior::BaseMechanicalState*> states)
 {
-    const auto it = m_groupLookup.find(
-        std::vector<core::behavior::BaseMechanicalState*>(states.begin(), states.end()));
-    if (it != m_groupLookup.end())
+    // Sorting by address only gives a canonical form to compare sets: the key is never iterated,
+    // so the addresses do not influence any order in the graph.
+    std::sort(states.begin(), states.end());
+    states.erase(std::unique(states.begin(), states.end()), states.end());
+    return states;
+}
+
+ComponentGroupMappingGraphNode::SPtr MappingGraph::findInGroupNodes(const MappingInputs& states) const
+{
+    const auto it = m_groupLookupBySet.find(
+        makeStateSetKey(std::vector<core::behavior::BaseMechanicalState*>(states.begin(), states.end())));
+    if (it != m_groupLookupBySet.end())
         return it->second;
     return nullptr;
 }
