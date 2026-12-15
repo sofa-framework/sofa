@@ -252,6 +252,10 @@ private:
         ComponentGroupMappingGraphNode::SPtr>> m_groupIndex; ///< Indexing mechanism for group nodes.
     /// Quick lookup for a group node from the ordered list of its states (same keys as m_groupIndex).
     std::map<std::vector<core::behavior::BaseMechanicalState*>, ComponentGroupMappingGraphNode::SPtr> m_groupLookup;
+    /// Quick lookup for a group node from the set of its states, whatever their order. When several
+    /// groups have the same set of states, the first created one is stored: the result does not
+    /// depend on the addresses of the states.
+    std::map<std::vector<core::behavior::BaseMechanicalState*>, ComponentGroupMappingGraphNode::SPtr> m_groupLookupBySet;
 
     // ------------------------------------------------------------------
 
@@ -263,11 +267,17 @@ private:
     ComponentGroupMappingGraphNode::SPtr findGroupNode(const std::vector<core::behavior::BaseMechanicalState::SPtr>& states);
 
     /**
-     * @brief Locates or creates a component group node for a single state's context.
-     * @param state The mechanical state defining the scope of the group.
-     * @return A shared pointer to the found/created ComponentGroupMappingGraphNode.
+     * @brief Finds an existing component group node whose states are the given states, whatever
+     * their order and multiplicity.
+     * If several groups have the same set of states, the first created one is returned.
+     * @param states The mechanical states to look for (e.g. the inputs of a mapping).
+     * @return The group node, or nullptr if no group has this set of states.
      */
-    ComponentGroupMappingGraphNode::SPtr findInGroupNodes(const std::set<core::behavior::BaseMechanicalState*>& states);
+    ComponentGroupMappingGraphNode::SPtr findInGroupNodes(const MappingInputs& states) const;
+
+    /// Sorted list of the states without duplicates: a key independent of the order of the states.
+    static std::vector<core::behavior::BaseMechanicalState*> makeStateSetKey(
+        std::vector<core::behavior::BaseMechanicalState*> states);
 
     /**
      * @brief Finds the graph node corresponding to a raw mechanical state pointer.
