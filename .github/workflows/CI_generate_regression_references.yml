@@ -103,7 +103,7 @@ jobs:
   build-on:
     needs: setup
     if: ${{ needs.setup.outputs.SH_BUILDER_OS != '[]' }}
-    uses: ./.github/workflows/CI_build_and_test.yml
+    uses: sofa-framework/sofa/.github/workflows/CI_build_and_test.yml@master
     secrets:
       COMMIT_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
     with:
@@ -124,7 +124,7 @@ jobs:
   pixi-ci:
     needs: setup
     if: ${{ needs.setup.outputs.PIXI_BUILDER_OS != '[]' }}
-    uses: ./.github/workflows/CI_macos_linux_windows_pixi.yml
+    uses: sofa-framework/sofa/.github/workflows/CI_macos_linux_windows_pixi.yml@master
     secrets:
       COMMIT_TOKEN: ${{ secrets.AUTO_REGRESSION_GENERATION_TOKEN }}
     with:
