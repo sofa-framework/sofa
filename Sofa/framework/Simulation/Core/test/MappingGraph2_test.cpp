@@ -31,6 +31,7 @@
 #include <sofa/simulation/Node.h>
 #include <sofa/simulation/mechanicalvisitor/MechanicalResetConstraintVisitor.h>
 #include <sofa/testing/TestMessageHandler.h>
+#include <sofa/component/statecontainer/MechanicalObject.h>
 
 namespace sofa
 {
@@ -731,6 +732,139 @@ TEST(MappingGraph, CycleIsExcludedFromTraversals)
     visitor.names.clear();
     mappingGraph.algorithms.traverseTopDown(visitor);
     EXPECT_EQ(visitor.names, std::vector<std::string>{"[STATE]independent"});
+}
+
+/// A MechanicalObject counting its destructions, to check that the graph does not keep the
+/// components alive.
+class CountingState : public sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types>
+{
+public:
+    SOFA_CLASS(CountingState, SOFA_TEMPLATE(sofa::component::statecontainer::MechanicalObject, sofa::defaulttype::Vec3Types));
+    CountingState() = default;
+    ~CountingState() override { ++nbDestructions; }
+    static inline int nbDestructions = 0;
+};
+
+/**
+ * Two states connected by an interaction force field (a group node with 2 states), and a
+ * multi-mapping with the same 2 states as inputs.
+ */
+sofa::simulation::Node::SPtr createInteractionScene(bool reversedSpringStates, bool reversedMappingInputs, bool countingStates)
+{
+    sofa::simpleapi::importPlugin(Sofa.Component.Mapping.Linear);
+    sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
+    sofa::simpleapi::importPlugin(Sofa.Component.Mass);
+    sofa::simpleapi::importPlugin(Sofa.Component.SolidMechanics.Spring);
+
+    const sofa::simulation::Node::SPtr root = sofa::simpleapi::createRootNode(sofa::simulation::MainSimulation::getSimulation(), "root");
+
+    const auto addState = [countingStates](const sofa::simulation::Node::SPtr& node, const std::string& name)
+    {
+        if (countingStates)
+        {
+            const auto state = sofa::core::objectmodel::New<CountingState>();
+            state->setName(name);
+            node->addObject(state);
+        }
+        else
+        {
+            sofa::simpleapi::createObject(node, "MechanicalObject", {{"name", name}});
+        }
+    };
+
+    const auto node1 = root->createChild("node1");
+    addState(node1, "state1");
+    sofa::simpleapi::createObject(node1, "UniformMass", {{"name", "mass1"}});
+
+    const auto node2 = root->createChild("node2");
+    addState(node2, "state2");
+    sofa::simpleapi::createObject(node2, "UniformMass", {{"name", "mass2"}});
+
+    sofa::simpleapi::createObject(root, "SpringForceField", {{"name", "spring"},
+        {"object1", reversedSpringStates ? "@node2/state2" : "@node1/state1"},
+        {"object2", reversedSpringStates ? "@node1/state1" : "@node2/state2"}});
+
+    const auto node3 = root->createChild("node3");
+    addState(node3, "state3");
+    const std::string inputs = reversedMappingInputs ? "@/node2/state2 @/node1/state1" : "@/node1/state1 @/node2/state2";
+    sofa::simpleapi::createObject(node3, "SubsetMultiMapping", {
+        {"name", "M"}, {"template", "Vec3d,Vec3d"}, {"indexPairs", "0 0 1 0"},
+        {"input", inputs}, {"output", "@state3"}});
+    sofa::simpleapi::createObject(node3, "UniformMass", {{"name", "mass3"}});
+
+    sofa::simulation::node::initRoot(root.get());
+    return root;
+}
+
+/// The graph nodes are released when the graph is rebuilt, cleared or destroyed.
+TEST(MappingGraph, GraphNodesAreReleased)
+{
+    const auto root = createInteractionScene(false, false, false);
+
+    const auto observe = [](const sofa::simulation::MappingGraph& graph)
+    {
+        std::vector<std::weak_ptr<sofa::simulation::BaseMappingGraphNode>> nodes;
+        for (const auto& node : graph.getAllNodes())
+        {
+            nodes.push_back(node);
+        }
+        return nodes;
+    };
+    const auto allExpired = [](const auto& nodes)
+    {
+        return std::all_of(nodes.begin(), nodes.end(), [](const auto& n) { return n.expired(); });
+    };
+
+    std::vector<std::weak_ptr<sofa::simulation::BaseMappingGraphNode>> destroyedWithGraph;
+    {
+        sofa::simulation::MappingGraph graph(root.get());
+        const auto firstBuild = observe(graph);
+        ASSERT_FALSE(firstBuild.empty());
+        EXPECT_FALSE(allExpired(firstBuild));
+
+        graph.build(root.get());
+        EXPECT_TRUE(allExpired(firstBuild));
+
+        const auto secondBuild = observe(graph);
+        graph.clear();
+        EXPECT_TRUE(allExpired(secondBuild));
+
+        graph.build(root.get());
+        destroyedWithGraph = observe(graph);
+        EXPECT_FALSE(allExpired(destroyedWithGraph));
+    }
+    EXPECT_TRUE(allExpired(destroyedWithGraph));
+
+    sofa::simulation::node::unload(root);
+}
+
+/// The graph keeps the components alive while it exists, and releases them when it is cleared or destroyed.
+TEST(MappingGraph, ComponentsAreReleased)
+{
+    // the graph is cleared before the scene is destroyed
+    {
+        CountingState::nbDestructions = 0;
+        auto root = createInteractionScene(false, false, true);
+        sofa::simulation::MappingGraph graph(root.get());
+        graph.build(root.get());
+        graph.clear();
+        sofa::simulation::node::unload(root);
+        root.reset();
+        EXPECT_EQ(CountingState::nbDestructions, 3);
+    }
+
+    // the scene is destroyed before the graph
+    {
+        CountingState::nbDestructions = 0;
+        auto root = createInteractionScene(false, false, true);
+        {
+            sofa::simulation::MappingGraph graph(root.get());
+            sofa::simulation::node::unload(root);
+            root.reset();
+            EXPECT_EQ(CountingState::nbDestructions, 0); // still referenced by the graph
+        }
+        EXPECT_EQ(CountingState::nbDestructions, 3);
+    }
 }
 
 }
