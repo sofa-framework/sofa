@@ -31,9 +31,8 @@ bool BaseMappingGraphNode::isMapped() const
         return m_isMapped.value();
     }
 
-    const auto isMapped = std::any_of(m_parents.begin(), m_parents.end(), [](const std::weak_ptr<BaseMappingGraphNode>& weakNode)
+    const auto isMapped = std::any_of(m_parents.begin(), m_parents.end(), [](const BaseMappingGraphNode* node)
     {
-        const auto node = weakNode.lock();
         return node && (node->getType() == NodeType::Mapping || node->isMapped());
     });
 

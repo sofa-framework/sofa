@@ -284,11 +284,11 @@ sofa::type::vector<BaseMappingGraphNode*> MappingGraph::collectAncestors(BaseMap
         queue.pop();
         ancestors.push_back(current);
 
-        for (const auto& weakParent : current->m_parents)
+        for (auto* parent : current->m_parents)
         {
-            if (const auto parent = weakParent.lock(); parent && seen.insert(parent.get()).second)
+            if (seen.insert(parent).second)
             {
-                queue.push(parent.get());
+                queue.push(parent);
             }
         }
     }
@@ -328,11 +328,11 @@ void MappingGraph::computeTopologicalOrder()
         BaseMappingGraphNode* current = m_topologicalOrder[next];
         current->m_topologicalIndex = next;
 
-        for (const auto& child : current->m_children)
+        for (auto* child : current->m_children)
         {
             if (--child->m_topologicalIndex == 0)
             {
-                m_topologicalOrder.push_back(child.get());
+                m_topologicalOrder.push_back(child);
             }
         }
     }
@@ -549,8 +549,8 @@ BaseMappingGraphNode* MappingGraph::findStateNode(core::behavior::BaseMechanical
 
 void MappingGraph::addEdge(BaseMappingGraphNode* from, BaseMappingGraphNode* to)
 {
-    from->m_children.push_back(to->shared_from_this());
-    to->m_parents.push_back(from->weak_from_this());
+    from->m_children.push_back(to);
+    to->m_parents.push_back(from);
 }
 
 }  // namespace sofa::simulation
