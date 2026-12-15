@@ -120,10 +120,11 @@ public:
      * @brief Recursively finds top-most mechanical states that are unmapped but serve as 
      * inputs to a mapping involving the provided state.
      * 
-     * This search is recursive, handling multiple levels of dependencies.
-     * 
+     * This search is recursive, handling multiple levels of dependencies. Each top-most state
+     * appears once, even if it is reachable through several paths (diamond).
+     *
      * @param state The starting mechanical state for dependency checking.
-     * @return A list of top-most unmapped mechanical states required by `state`.
+     * @return A list of top-most unmapped mechanical states required by `state`, in top-down order.
      */
     MappingInputs getTopMostMechanicalStates(core::behavior::BaseMechanicalState* state) const;
 
@@ -186,10 +187,15 @@ public:
                                               core::behavior::BaseMechanicalState* b) const;
 
     /**
-     * @brief Retrieves all mapping components that depend on (receive input from) 
-     * the provided mechanical state. This is used for bottom-up dependency checks.
-     * @param mstate The mechanical state acting as an input source.
-     * @return A vector of shared pointers to dependent BaseMapping nodes.
+     * @brief Retrieves all the mappings located above the provided mechanical state, i.e. the
+     * mappings the state depends on, directly or not.
+     *
+     * The mappings are sorted bottom-up: a mapping comes after every mapping that writes into one
+     * of its outputs. Each mapping appears once, even if it is reachable through several paths
+     * (diamond). Applying applyJT in this order pulls a quantity back from the state to its
+     * top-most states. Mappings that do not lead to the state are not included.
+     * @param mstate The mechanical state from which the search starts.
+     * @return The mappings, in bottom-up order.
      */
     sofa::type::vector<core::BaseMapping*> getBottomUpMappingsFrom(
         core::behavior::BaseMechanicalState*) const;
@@ -283,6 +289,13 @@ private:
      * Reports an error if the graph contains a cycle: the nodes in the cycle cannot be ordered.
      */
     void computeTopologicalOrder();
+
+    /**
+     * @brief Collects the given node and all its ancestors, each one exactly once, sorted by
+     * topological index (top-down order).
+     * In a diamond, a node reachable through several paths is still collected once.
+     */
+    static sofa::type::vector<BaseMappingGraphNode*> collectAncestors(BaseMappingGraphNode* start);
 };
 
 

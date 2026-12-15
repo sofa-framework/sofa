@@ -89,9 +89,6 @@ private:
     /// so they can be nested or run concurrently. Nodes in a cycle keep the invalid value.
     std::size_t m_topologicalIndex = InvalidTopologicalIndex;
 
-    // Mutable counter used by the queries of MappingGraph (reset before each query).
-    mutable int m_pendingCount = 0;
-
     mutable std::optional<bool> m_isMapped;
 };
 
