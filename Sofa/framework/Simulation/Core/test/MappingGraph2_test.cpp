@@ -30,6 +30,7 @@
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/simulation/Node.h>
 #include <sofa/simulation/mechanicalvisitor/MechanicalResetConstraintVisitor.h>
+#include <sofa/testing/TestMessageHandler.h>
 
 namespace sofa
 {
@@ -684,6 +685,52 @@ TEST(MappingGraph, NestedTraversal)
     std::copy_if(expected.names.begin(), expected.names.end(), std::back_inserter(expectedMappings),
                  [](const std::string& name){ return name.starts_with("[MAPPING]"); });
     EXPECT_EQ(actual, expectedMappings);
+}
+
+TEST(MappingGraph, CycleIsExcludedFromTraversals)
+{
+    // required to be able to use EXPECT_MSG_EMIT
+    sofa::helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
+
+    const sofa::simulation::Node::SPtr root = sofa::simpleapi::createRootNode(sofa::simulation::MainSimulation::getSimulation(), "root");
+
+    sofa::simpleapi::importPlugin(Sofa.Component.Mapping.Linear);
+    sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
+
+    sofa::simpleapi::createObject(root, "MechanicalObject", {{"name", "independent"}});
+    sofa::simpleapi::createObject(root, "MechanicalObject", {{"name", "state1"}});
+    sofa::simpleapi::createObject(root, "MechanicalObject", {{"name", "state2"}});
+    // state1 -> state2 -> state1: a cycle
+    sofa::simpleapi::createObject(root, "IdentityMapping", {{"name", "mapping12"}, {"input", "@state1"}, {"output", "@state2"}});
+    sofa::simpleapi::createObject(root, "IdentityMapping", {{"name", "mapping21"}, {"input", "@state2"}, {"output", "@state1"}});
+
+    const auto inputs = sofa::simulation::MappingGraph::InputLists::makeFromNode(root.get());
+    ASSERT_EQ(inputs.mechanicalStates.size(), 3);
+    ASSERT_EQ(inputs.mappings.size(), 2);
+
+    sofa::simulation::MappingGraph mappingGraph;
+    {
+        EXPECT_MSG_EMIT(Error);
+        mappingGraph.build(inputs);
+    }
+    ASSERT_TRUE(mappingGraph.isBuilt());
+
+    CollectNamesVisitor visitor;
+    mappingGraph.algorithms.traverseTopDown(visitor);
+    EXPECT_EQ(visitor.names, std::vector<std::string>{"[STATE]independent"});
+
+    visitor.names.clear();
+    mappingGraph.algorithms.traverseBottomUp(visitor);
+    EXPECT_EQ(visitor.names, std::vector<std::string>{"[STATE]independent"});
+
+    // Rebuilding the same graph gives the same result
+    {
+        EXPECT_MSG_EMIT(Error);
+        mappingGraph.build(inputs);
+    }
+    visitor.names.clear();
+    mappingGraph.algorithms.traverseTopDown(visitor);
+    EXPECT_EQ(visitor.names, std::vector<std::string>{"[STATE]independent"});
 }
 
 }
