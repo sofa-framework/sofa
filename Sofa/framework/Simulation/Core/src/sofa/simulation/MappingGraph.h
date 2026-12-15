@@ -250,6 +250,8 @@ private:
     std::vector<std::pair<
         std::vector<core::behavior::BaseMechanicalState::SPtr>,
         ComponentGroupMappingGraphNode::SPtr>> m_groupIndex; ///< Indexing mechanism for group nodes.
+    /// Quick lookup for a group node from the ordered list of its states (same keys as m_groupIndex).
+    std::map<std::vector<core::behavior::BaseMechanicalState*>, ComponentGroupMappingGraphNode::SPtr> m_groupLookup;
 
     // ------------------------------------------------------------------
 

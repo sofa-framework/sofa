@@ -92,6 +92,7 @@ void MappingGraph::clear()
     m_hasAnyMapping = false;
     m_totalNbMainDofs = 0;
     m_positionInGlobalMatrix.clear();
+    m_groupLookup.clear();
     m_allNodes.clear();
     m_rootStates.clear();
     m_stateIndex.clear();
@@ -488,9 +489,14 @@ void MappingGraph::build(core::objectmodel::BaseContext* rootNode)
 ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
     const std::vector<core::behavior::BaseMechanicalState::SPtr>& states)
 {
-    auto it = std::find_if(m_groupIndex.begin(), m_groupIndex.end(),
-        [&states](auto& group){ return group.first == states; });
-    if (it != m_groupIndex.end())
+    std::vector<core::behavior::BaseMechanicalState*> key;
+    key.reserve(states.size());
+    for (const auto& state : states)
+    {
+        key.push_back(state.get());
+    }
+    const auto [it, inserted] = m_groupLookup.try_emplace(std::move(key), nullptr);
+    if (!inserted)
         return it->second;
 
     auto group = ComponentGroupMappingGraphNode::SPtr{new ComponentGroupMappingGraphNode};
@@ -501,6 +507,7 @@ ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
             addEdge(sn, group.get());
         }
     }
+    it->second = group;
     m_groupIndex.emplace_back(states, group);
     m_allNodes.push_back(group);
     return group;
@@ -509,13 +516,9 @@ ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
 ComponentGroupMappingGraphNode::SPtr MappingGraph::findInGroupNodes(
     const std::set<core::behavior::BaseMechanicalState*>& states)
 {
-    auto it = std::find_if(m_groupIndex.begin(), m_groupIndex.end(),
-        [&states](auto& group)
-        {
-            return group.first.size() == states.size() &&
-                std::equal(states.begin(), states.end(), group.first.begin());
-        });
-    if (it != m_groupIndex.end())
+    const auto it = m_groupLookup.find(
+        std::vector<core::behavior::BaseMechanicalState*>(states.begin(), states.end()));
+    if (it != m_groupLookup.end())
         return it->second;
     return nullptr;
 }
