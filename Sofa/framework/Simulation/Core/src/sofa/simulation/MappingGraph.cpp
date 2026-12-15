@@ -308,38 +308,48 @@ void MappingGraph::computeTopologicalOrder()
     m_topologicalOrder.clear();
     m_topologicalOrder.reserve(m_allNodes.size());
 
-    // Kahn's algorithm. The counters are local: the nodes are only written with their final index.
-    std::unordered_map<const BaseMappingGraphNode*, std::size_t> pendingParents;
-    std::queue<BaseMappingGraphNode*> ready;
+    // Kahn's algorithm. m_topologicalOrder is also the queue of the nodes ready to be ordered: the
+    // nodes before 'next' are ordered, the nodes after are ready.
+    // While a node is not ready, its m_topologicalIndex is used as the counter of its parents not
+    // ordered yet. This avoids an associative container. When a node becomes ready, the counter is
+    // 0 and it is not modified anymore until the node gets its final index. The graph is not
+    // traversed during build(), so no traversal can see the counters.
     for (const auto& node : m_allNodes)
     {
-        node->m_topologicalIndex = BaseMappingGraphNode::InvalidTopologicalIndex;
-        pendingParents[node.get()] = node->m_parents.size();
+        node->m_topologicalIndex = node->m_parents.size();
         if (node->m_parents.empty())
         {
-            ready.push(node.get());
+            m_topologicalOrder.push_back(node.get());
         }
     }
 
-    while (!ready.empty())
+    for (std::size_t next = 0; next < m_topologicalOrder.size(); ++next)
     {
-        BaseMappingGraphNode* current = ready.front();
-        ready.pop();
-
-        current->m_topologicalIndex = m_topologicalOrder.size();
-        m_topologicalOrder.push_back(current);
+        BaseMappingGraphNode* current = m_topologicalOrder[next];
+        current->m_topologicalIndex = next;
 
         for (const auto& child : current->m_children)
         {
-            if (--pendingParents[child.get()] == 0)
+            if (--child->m_topologicalIndex == 0)
             {
-                ready.push(child.get());
+                m_topologicalOrder.push_back(child.get());
             }
         }
     }
 
     if (m_topologicalOrder.size() != m_allNodes.size())
     {
+        // The nodes in a cycle still hold a counter: they are the nodes that are not found at
+        // their index in the order.
+        for (const auto& node : m_allNodes)
+        {
+            const auto index = node->m_topologicalIndex;
+            if (index >= m_topologicalOrder.size() || m_topologicalOrder[index] != node.get())
+            {
+                node->m_topologicalIndex = BaseMappingGraphNode::InvalidTopologicalIndex;
+            }
+        }
+
         msg_error("MappingGraph") << "The mapping graph contains a cycle: "
             << m_allNodes.size() - m_topologicalOrder.size()
             << " node(s) cannot be ordered and will be ignored by the traversals.";
