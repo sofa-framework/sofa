@@ -22,7 +22,6 @@
 #pragma once
 #include <limits>
 #include <memory>
-#include <optional>
 #include <sofa/simulation/config.h>
 #include <sofa/simulation/mappinggraph/MappingGraphVisitor.h>
 
@@ -67,7 +66,8 @@ public:
     virtual NodeType getType() const = 0;
 
     /**
-     * @return True if the node has an ancestor which is a mapping node
+     * @return True if the node has an ancestor which is a mapping node. The value is computed when
+     * the graph is built.
      */
     bool isMapped() const;
 
@@ -90,7 +90,10 @@ private:
     /// so they can be nested or run concurrently. Nodes in a cycle keep the invalid value.
     std::size_t m_topologicalIndex = InvalidTopologicalIndex;
 
-    mutable std::optional<bool> m_isMapped;
+    /// True if the node has an ancestor which is a mapping node. Computed by MappingGraph::build
+    /// (in topological order), so that isMapped() does not modify the node during a traversal.
+    /// Nodes in a cycle are not ordered and keep false.
+    bool m_isMapped = false;
 };
 
 

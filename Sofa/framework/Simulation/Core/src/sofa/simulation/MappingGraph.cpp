@@ -328,6 +328,13 @@ void MappingGraph::computeTopologicalOrder()
         BaseMappingGraphNode* current = m_topologicalOrder[next];
         current->m_topologicalIndex = next;
 
+        // All the parents are already ordered, so their m_isMapped is final.
+        current->m_isMapped = std::any_of(current->m_parents.begin(), current->m_parents.end(),
+            [](const BaseMappingGraphNode* parent)
+            {
+                return parent->getType() == BaseMappingGraphNode::NodeType::Mapping || parent->m_isMapped;
+            });
+
         for (auto* child : current->m_children)
         {
             if (--child->m_topologicalIndex == 0)
