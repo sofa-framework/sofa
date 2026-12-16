@@ -72,6 +72,15 @@ bool TriangleSubdivider::checkInputs(const sofa::type::fixed_array<sofa::type::V
         }
     }
 
+    for (const auto& ptA : m_snappedPoints)
+    {
+        if (localVertexId(ptA->getIdPoint()) == InvalidID)
+        {
+            msg_error("TriangleSubdivider") << "PointToAdd snapped on vertex " << ptA->getIdPoint() << " which is not a vertex of triangle " << m_triangleId << ": " << m_triangle;
+            return false;
+        }
+    }
+
     return true;
 }
 
@@ -122,7 +131,7 @@ bool TriangleSubdivider::subdivide(const sofa::type::fixed_array<sofa::type::Vec
 
     if (m_points.empty() && !m_snappedPoints.empty())
     {
-        // Backup data of current triangle as new triangle will be created with vertex renumbered due to snapping
+        // Only snapped points: the triangle is kept as it is, cutTriangles may later switch a snapped vertex to its clone
         type::vector<TriangleID> ancestors = { m_triangleId };
         type::vector<SReal> coefs = { 1_sreal };
         auto TTA = new TriangleToAdd(1000000 * m_triangleId, m_triangle, ancestors, coefs);
