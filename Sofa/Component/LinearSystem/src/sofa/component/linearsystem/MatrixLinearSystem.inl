@@ -605,6 +605,95 @@ void MatrixLinearSystem<TMatrix, TVector>::makeIndependentLocalMatrixGroups()
 }
 
 template <class TMatrix, class TVector>
+template <Contribution c>
+void MatrixLinearSystem<TMatrix, TVector>::removeStaleLocalMatrices()
+{
+    auto& matrixMaps = getLocalMatrixMap<c>();
+
+    const auto contributors = getContributors<c>();
+    const std::unordered_set<sofa::core::matrixaccumulator::get_component_type<c>*> validComponents(contributors.begin(), contributors.end());
+
+    for (auto it = matrixMaps.componentLocalMatrix.begin(); it != matrixMaps.componentLocalMatrix.end();)
+    {
+        auto* component = it->first;
+
+        // The component must not be dereferenced unless it is found in the scene graph. The accumulators
+        // must not be dereferenced unless they are owned by the component.
+        bool isValid = validComponents.contains(component);
+        if (isValid)
+        {
+            const auto& slaves = component->getSlaves();
+            isValid = std::all_of(it->second.begin(), it->second.end(), [&slaves](const auto& pairMatrix)
+            {
+                return std::any_of(slaves.begin(), slaves.end(), [&pairMatrix](const auto& slave)
+                {
+                    return dynamic_cast<BaseAssemblingMatrixAccumulator<c>*>(slave.get()) == pairMatrix.second;
+                });
+            });
+        }
+
+        if (isValid)
+        {
+            ++it;
+            continue;
+        }
+
+        matrixMaps.mappedLocalMatrix.erase(component);
+        matrixMaps.indexVerificationStrategy.erase(component);
+        if constexpr (c == Contribution::STIFFNESS)
+        {
+            m_stiffness.erase(component);
+        }
+        else if constexpr (c == Contribution::DAMPING)
+        {
+            m_damping.erase(component);
+        }
+        else if constexpr (c == Contribution::GEOMETRIC_STIFFNESS)
+        {
+            m_geometricStiffness.erase(component);
+        }
+        else if constexpr (c == Contribution::MASS)
+        {
+            m_mass.erase(component);
+            m_mappedMassMatrixObservers.erase(
+                std::remove_if(m_mappedMassMatrixObservers.begin(), m_mappedMassMatrixObservers.end(),
+                    [component](const auto& observer) { return observer->getObservableMass() == component; }),
+                m_mappedMassMatrixObservers.end());
+        }
+        it = matrixMaps.componentLocalMatrix.erase(it);
+    }
+}
+
+template <class TMatrix, class TVector>
+template <Contribution c>
+void MatrixLinearSystem<TMatrix, TVector>::removeForgottenLocalMatrices(
+    sofa::core::matrixaccumulator::get_component_type<c>* component)
+{
+    sofa::type::vector<sofa::core::objectmodel::BaseComponent::SPtr> toRemove;
+    for (const auto& slave : component->getSlaves())
+    {
+        const auto* accumulator = dynamic_cast<const BaseAssemblingMatrixAccumulator<c>*>(slave.get());
+        if (accumulator && accumulator->isCreatedBy(this))
+        {
+            toRemove.push_back(slave);
+        }
+    }
+    for (const auto& slave : toRemove)
+    {
+        component->removeSlave(slave);
+    }
+}
+
+template <class TMatrix, class TVector>
+void MatrixLinearSystem<TMatrix, TVector>::removeStaleLocalMatrices()
+{
+    removeStaleLocalMatrices<Contribution::STIFFNESS>();
+    removeStaleLocalMatrices<Contribution::MASS>();
+    removeStaleLocalMatrices<Contribution::DAMPING>();
+    removeStaleLocalMatrices<Contribution::GEOMETRIC_STIFFNESS>();
+}
+
+template <class TMatrix, class TVector>
 void MatrixLinearSystem<TMatrix, TVector>::cleanLocalMatrices()
 {
     getLocalMatrixMap<Contribution::STIFFNESS>().clear();
@@ -639,6 +728,8 @@ template<class TMatrix, class TVector>
 void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixToComponents(const core::MechanicalParams* mparams)
 {
     SCOPED_TIMER("InitializeSystem");
+
+    removeStaleLocalMatrices();
 
     m_needClearLocalMatrices.updateIfDirty();
     if (m_needClearLocalMatrices.getValue())
@@ -774,6 +865,11 @@ void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixTo(
 
     // The factor that will be applied to all contributions from this component
     const auto factor = Inherit1::template getContributionFactor<c>(mparams, component);
+
+    if (!matrixMaps.componentLocalMatrix.contains(component))
+    {
+        removeForgottenLocalMatrices<c>(component);
+    }
 
     // index checking strategy
     auto& strategy = matrixMaps.indexVerificationStrategy[component];
@@ -947,13 +1043,15 @@ std::unique_ptr<CreateMatrixDispatcher<c>> MatrixLinearSystem<TMatrix, TVector>
  */
 template <core::matrixaccumulator::Contribution c>
 void configureCreatedMatrixComponent(typename BaseAssemblingMatrixAccumulator<c>::SPtr mat,
-    typename BaseAssemblingMatrixAccumulator<c>::ComponentType* object, const SReal factor, bool printLog)
+    typename BaseAssemblingMatrixAccumulator<c>::ComponentType* object, const SReal factor, bool printLog,
+    const void* creator = nullptr)
 {
     constexpr std::string_view contribution = core::matrixaccumulator::GetContributionName<c>();
     mat->setName(std::string(contribution) + "_matrix");
     mat->f_printLog.setValue(printLog);
     mat->setFactor(factor);
     mat->associateObject(object);
+    mat->setCreator(creator);
     mat->addTag(core::objectmodel::Tag(core::behavior::tagSetupByMatrixLinearSystem));
     object->addSlave(mat);
 }
@@ -966,7 +1064,7 @@ BaseAssemblingMatrixAccumulator<c>* MatrixLinearSystem<TMatrix, TVector>::create
     this->makeCreateDispatcher();
     auto& dispatcher = std::get<std::unique_ptr<CreateMatrixDispatcher<c>>>(m_createDispatcher);
     typename BaseAssemblingMatrixAccumulator<c>::SPtr localMatrix = dispatcher->createLocalMatrix(d_checkIndices.getValue());
-    configureCreatedMatrixComponent<c>(localMatrix, object, factor, !this->notMuted());
+    configureCreatedMatrixComponent<c>(localMatrix, object, factor, !this->notMuted(), this);
 
     if (d_checkIndices.getValue())
     {
@@ -989,7 +1087,7 @@ MatrixLinearSystem<TMatrix, TVector>::createLocalMappedMatrixT(
     this->makeCreateDispatcher();
     auto& dispatcher = std::get<std::unique_ptr<CreateMatrixDispatcher<c>>>(m_createDispatcher);
     typename BaseAssemblingMatrixAccumulator<c>::SPtr m = dispatcher->createLocalMappedMatrix();
-    configureCreatedMatrixComponent<c>(m, object, factor, !this->notMuted());
+    configureCreatedMatrixComponent<c>(m, object, factor, !this->notMuted(), this);
     return dynamic_cast<AssemblingMappedMatrixAccumulator<c, Real>*>(m.get());
 }
 

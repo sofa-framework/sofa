@@ -45,6 +45,10 @@ public:
     [[nodiscard]]
     type::Vec<2, unsigned> getPositionInGlobalMatrix() const;
 
+    /// Identify the linear system which created this accumulator. The pointer is only compared, never dereferenced.
+    void setCreator(const void* creator) { m_creator = creator; }
+    [[nodiscard]] bool isCreatedBy(const void* creator) const { return m_creator == creator; }
+
     void addContributionsToMatrix(sofa::linearalgebra::BaseMatrix* /* globalMatrix */, SReal /* factor */, const sofa::type::Vec2u& /* positionInMatrix */) {}
 
 protected:
@@ -59,6 +63,8 @@ protected:
 
     sofa::type::Vec<2, sofa::SignedIndex> m_cachedPositionInGlobalMatrix;
     SReal m_cachedFactor{};
+
+    const void* m_creator { nullptr };
 };
 
 template<core::matrixaccumulator::Contribution c>

@@ -113,7 +113,7 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixMapped(c
                 const auto factor = Inherit1::template getContributionFactor<c>(mparams, component);
 
                 auto mat = sofa::core::objectmodel::New<ConstantLocalMappedMatrix<c, Real>>();
-                configureCreatedMatrixComponent<c>(mat, component, factor, !this->notMuted());
+                configureCreatedMatrixComponent<c>(mat, component, factor, !this->notMuted(), this);
 
                 msg_info() << "Replacing " << sparsityPatternMatrix->getPathName() << " (class "
                 << sparsityPatternMatrix->getClass()->className << ") by " << mat->getPathName() << " (class "
@@ -186,7 +186,7 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixNonMappe
     SReal factor = Inherit1::template getContributionFactor<c>(mparams, component);
 
     auto mat = sofa::core::objectmodel::New<ConstantLocalMatrix<TMatrix, c, TStrategy>>();
-    configureCreatedMatrixComponent<c>(mat, component, factor, !this->notMuted());
+    configureCreatedMatrixComponent<c>(mat, component, factor, !this->notMuted(), this);
 
     msg_info() << "Replacing " << sparsityPatternMatrix->getPathName() << " (class "
                 << sparsityPatternMatrix->getClass()->className
