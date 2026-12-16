@@ -126,7 +126,7 @@ void MappingGraphAlgorithms::traverse(MappingGraphVisitor& visitor,
     }
     else
     {
-        traverse(visitor);
+        traverse(visitor, scope);
     }
 }
 
@@ -227,7 +227,7 @@ void MappingGraphAlgorithms::traverseComponentGroups(MappingGraphVisitor& visito
     }
     else
     {
-        traverseComponentGroups(visitor);
+        traverseComponentGroups(visitor, scope);
     }
 }
 

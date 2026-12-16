@@ -27,6 +27,9 @@
 #include <sofa/helper/IotaView.h>
 #include <sofa/simulation/events/AnimateEndEvent.h>
 
+#include <algorithm>
+#include <limits>
+
 namespace sofa::component::solidmechanics::fem::elastic
 {
 
@@ -35,6 +38,9 @@ VonMisesStress<DataTypes, ElementType>::VonMisesStress()
     : d_nodalStress(initData(&d_nodalStress, sofa::type::vector<LocalStressValues>{}, "nodalStress",
                              "Local nodal von Mises stress values"))
     , d_colorMap(initData(&d_colorMap, sofa::helper::ColorMap(), "colorMap", "Color map"))
+    , d_fixedRange(initData(&d_fixedRange, false, "fixedRange", "If true, the color map covers the fixed range [minStress, maxStress], so that colors are comparable between time steps. Otherwise, the range is computed from the stress values at each time step."))
+    , d_minStress(initData(&d_minStress, static_cast<sofa::Real_t<DataTypes>>(0), "minStress", "Stress mapped to the first color of the color map. Lower values are clamped. Used only if fixedRange is true."))
+    , d_maxStress(initData(&d_maxStress, static_cast<sofa::Real_t<DataTypes>>(0), "maxStress", "Stress mapped to the last color of the color map. Higher values are clamped. Used only if fixedRange is true. Must be greater than minStress, otherwise the range is computed automatically."))
     , d_lighting(initData(&d_lighting, true, "lighting", "If true, light is simulated on the mesh. Otherwise, no lighting effect."))
     , d_elementSpace(initData(&d_elementSpace, type::ClampedScalar<sofa::Real_t<DataTypes>>(static_cast<sofa::Real_t<DataTypes>>(0.125)), "elementSpace", "When rendering, the space between elements"))
     , d_showEdges(initData(&d_showEdges, false, "showEdges", "If true, the mesh also show the edges of the elements. Warning: for quads and hexas, topology may have computed edges based on triangles."))
@@ -47,6 +53,9 @@ VonMisesStress<DataTypes, ElementType>::VonMisesStress()
 
     static std::string visualizationGroup { "Visualization" };
     d_colorMap.setGroup(visualizationGroup);
+    d_fixedRange.setGroup(visualizationGroup);
+    d_minStress.setGroup(visualizationGroup);
+    d_maxStress.setGroup(visualizationGroup);
     d_lighting.setGroup(visualizationGroup);
     d_elementSpace.setGroup(visualizationGroup);
     d_showEdges.setGroup(visualizationGroup);
@@ -58,6 +67,14 @@ template <class DataTypes, class ElementType>
 void VonMisesStress<DataTypes, ElementType>::init()
 {
     core::behavior::SingleStateAccessor<DataTypes>::init();
+
+    if (d_fixedRange.getValue() && !(d_minStress.getValue() < d_maxStress.getValue()))
+    {
+        msg_warning() << "'" << d_maxStress.getName() << "' (" << d_maxStress.getValue()
+                      << ") must be greater than '" << d_minStress.getName() << "' ("
+                      << d_minStress.getValue()
+                      << "). The range is computed automatically until it is valid.";
+    }
 
     if (!this->isComponentStateInvalid())
     {
@@ -329,18 +346,14 @@ VonMisesStress<DataTypes, ElementType>::vonMisesStress(const StressVoigtVector& 
 }
 
 template <class DataTypes, class ElementType>
-void VonMisesStress<DataTypes, ElementType>::draw(const core::visual::VisualParams* vparams)
+auto VonMisesStress<DataTypes, ElementType>::computeColorMapRange(
+    const sofa::type::vector<LocalStressValues>& nodalStress) const
+-> std::pair<sofa::Real_t<DataTypes>, sofa::Real_t<DataTypes>>
 {
-    const auto stateLifeCycle = vparams->drawTool()->makeStateLifeCycle();
-
-    vparams->drawTool()->setLightingEnabled(d_lighting.getValue());
-
-    const auto nodalStress = d_nodalStress.getValue();
-    if (nodalStress.empty())
-        return;
-
-    const auto positions = this->mstate->readPositions();
-    const auto& colorMap = d_colorMap.getValue();
+    if (d_fixedRange.getValue() && d_minStress.getValue() < d_maxStress.getValue())
+    {
+        return {d_minStress.getValue(), d_maxStress.getValue()};
+    }
 
     Real_t<DataTypes> minStress = std::numeric_limits<Real_t<DataTypes>>::max();
     Real_t<DataTypes> maxStress = std::numeric_limits<Real_t<DataTypes>>::lowest();
@@ -354,6 +367,24 @@ void VonMisesStress<DataTypes, ElementType>::draw(const core::visual::VisualPara
         }
     }
 
+    return {minStress, maxStress};
+}
+
+template <class DataTypes, class ElementType>
+void VonMisesStress<DataTypes, ElementType>::draw(const core::visual::VisualParams* vparams)
+{
+    const auto stateLifeCycle = vparams->drawTool()->makeStateLifeCycle();
+
+    vparams->drawTool()->setLightingEnabled(d_lighting.getValue());
+
+    const auto nodalStress = d_nodalStress.getValue();
+    if (nodalStress.empty())
+        return;
+
+    const auto positions = this->mstate->readPositions();
+    const auto& colorMap = d_colorMap.getValue();
+
+    const auto [minStress, maxStress] = computeColorMapRange(nodalStress);
     const auto evaluator = colorMap.getEvaluator(minStress, maxStress);
 
     sofa::type::vector<std::array<type::RGBAColor, NumberOfNodesInElement>> nodesColors;
@@ -362,7 +393,7 @@ void VonMisesStress<DataTypes, ElementType>::draw(const core::visual::VisualPara
         std::array<type::RGBAColor, NumberOfNodesInElement> nodesColorsInElement;
         for (sofa::Size i = 0; i < NumberOfNodesInElement; ++i)
         {
-            nodesColorsInElement[i] = (evaluator(elementStress[i]));
+            nodesColorsInElement[i] = evaluator(std::clamp(elementStress[i], minStress, maxStress));
         }
         nodesColors.push_back(nodesColorsInElement);
     }
