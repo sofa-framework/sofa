@@ -145,7 +145,7 @@ protected:
 
     BarycentricMapperTopologyContainer(sofa::core::topology::TopologyContainer* fromTopology, core::topology::BaseMeshTopology* toTopology);
 
-    ~BarycentricMapperTopologyContainer() override = default;
+    ~BarycentricMapperTopologyContainer() override { delete m_matrixJ; }
 
     virtual type::vector<Element> getElements()=0;
     virtual std::array<Real, Element::NumberOfNodes>getBarycentricCoefficients(const std::array<Real, MappingDataType::NumberOfCoordinates>& barycentricCoordinates)=0;
