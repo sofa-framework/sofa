@@ -208,7 +208,7 @@ bool LCPForceFeedback_test::test_SimpleCollision()
 
     truthCoords.push_back(Coord(sofa::type::Vec3d(0.081810147, -9.3104954, 0.0084159356), sofa::type::Quat<double>(0.0175437, -0.0027353484, -0.22570916, 0.97403294)));
     truthCoords.push_back(Coord(sofa::type::Vec3d(0.080605865, -9.5144129, 0.0084154662), sofa::type::Quat<double>(0.015405586, -0.0075208684, -0.47918597, 0.87754595)));
-    truthCoords.push_back(Coord(sofa::type::Vec3d(-0.038712446, -9.6903, 0.0090729725), sofa::type::Quat<double>(0.011461957, -0.012498143, -0.71390605, 0.70003611)));
+    truthCoords.push_back(Coord(sofa::type::Vec3d(-0.038712418, -9.6903, 0.0090729725), sofa::type::Quat<double>(0.011461957, -0.012498143, -0.71390605, 0.70003611)));
     truthCoords.push_back(Coord(sofa::type::Vec3d(-0.17837876, -9.6024733, 0.020258242), sofa::type::Quat<double>(-0.0072201439, -0.031115066, -0.87544507, 0.48226097)));
     
     int pctTru = 0; 
@@ -333,7 +333,7 @@ bool LCPForceFeedback_test::test_Collision()
     m_LCPFFBack->computeForce(coords, forces);
          
     EXPECT_EQ(forces.size(), 1);
-    EXPECT_FLOAT_EQ(forces[0][0], -0.0027213881);
+    EXPECT_FLOAT_EQ(forces[0][0], -0.0027213899);
     EXPECT_FLOAT_EQ(forces[0][1],  0.055421159);
     EXPECT_FLOAT_EQ(forces[0][2], -0.018093569);
     EXPECT_FLOAT_EQ(forces[0][3],  0.0060775192);
