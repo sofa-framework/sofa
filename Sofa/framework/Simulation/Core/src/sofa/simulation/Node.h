@@ -562,6 +562,7 @@ public:
     /// computed from its objects and children.
     bool bboxIsFixed() const { return m_bboxIsFixed || f_bbox.isSet(); }
 
+    /// return the SnapshotManager inside the root node of the scene
     SnapshotManager& getSnapshotManager();
 
 protected:
@@ -599,7 +600,7 @@ private:
     // init all contextObject.
     void initializeContexts();
 
-    std::shared_ptr<SnapshotManager> m_snapshotManager;
+    std::unique_ptr<SnapshotManager> m_snapshotManager;
 
 protected:
     BaseContext* _context;

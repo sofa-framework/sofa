@@ -1882,9 +1882,11 @@ void Node::getLocalObjects( const sofa::core::objectmodel::ClassInfo& class_info
 
 SnapshotManager& Node::getSnapshotManager()
 {
-    if (!m_snapshotManager)
-        m_snapshotManager = std::make_shared<SnapshotManager>();
-    return *m_snapshotManager;
+    Node* root = static_cast<Node*>(getRoot());
+    if (!root->m_snapshotManager)
+        root->m_snapshotManager = std::make_unique<SnapshotManager>();
+
+    return *root->m_snapshotManager;
 }
 
 #define NODE_DEFINE_SEQUENCE_ACCESSOR( CLASSNAME, FUNCTIONNAME, SEQUENCENAME ) \
