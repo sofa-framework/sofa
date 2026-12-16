@@ -81,7 +81,7 @@ public:
     typedef type::vector<Index> InverseHierarchicalCubeMap; ///< a fine cube indice -> corresponding coarser cube indice
     InverseHierarchicalCubeMap _inverseHierarchicalCubeMap;
 
-    typedef std::map<Index,float> AHierarchicalPointMap;
+    typedef std::map<Index,SReal> AHierarchicalPointMap;
     typedef type::vector< AHierarchicalPointMap > HierarchicalPointMap; ///< a point indice -> corresponding 27 child indices on the potential _finerSparseGrid with corresponding weight
     HierarchicalPointMap _hierarchicalPointMap;
     typedef type::vector< AHierarchicalPointMap > InverseHierarchicalPointMap; ///< a fine point indice -> corresponding some parent points for interpolation
@@ -153,9 +153,9 @@ public:
     virtual Type getType(Index i );
 
     /// return the stiffness coefficient of the i-th cube
-    virtual float getStiffnessCoef(Index elementIdx);
+    virtual SReal getStiffnessCoef(Index elementIdx);
     /// return the mass coefficient of the i-th cube
-    virtual float getMassCoef(Index elementIdx);
+    virtual SReal getMassCoef(Index elementIdx);
 
     SparseGridTopology *getFinerSparseGrid() const {return _finerSparseGrid;}
     void setFinerSparseGrid( SparseGridTopology *fsp ) {_finerSparseGrid=fsp;}
@@ -222,8 +222,8 @@ protected:
 
     type::vector<Type> _types; ///< BOUNDARY or FULL filled cells
 
-    type::vector< float > _stiffnessCoefs; ///< a stiffness coefficient per hexa (BOUNDARY=.5, FULL=1)
-    type::vector< float > _massCoefs; ///< a stiffness coefficient per hexa (BOUNDARY=.5, FULL=1)
+    type::vector< SReal > _stiffnessCoefs; ///< a stiffness coefficient per hexa (BOUNDARY=.5, FULL=1)
+    type::vector< SReal > _massCoefs; ///< a stiffness coefficient per hexa (BOUNDARY=.5, FULL=1)
 
     /// start from a seed cell (i,j,k) the OUTSIDE filling is propagated to neighboor cells until meet a BOUNDARY cell (this function is called from all border cells of the RegularGrid)
     void launchPropagationFromSeed(const type::Vec3i& point,
