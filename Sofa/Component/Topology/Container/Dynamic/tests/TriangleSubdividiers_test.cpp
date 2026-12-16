@@ -602,8 +602,26 @@ TEST_F(TriangleSubdividers_test, testSubdivider_invalidInputs)
             trianglePoint(T.tri, Vec3(0.2, 0.3, 0.5), newPointId + 2), snappedPoint(newPointId + 3) }, T.coords));
     }
 
-    // only snapped points: the triangle is kept as it is
-    EXPECT_TRUE(subdivide({ snappedPoint(newPointId) }, T.coords));
+    {
+        // snapped on a vertex which is not part of the triangle
+        auto snapped = edgePoint(T.tri[0], T.tri[1], 1.0, newPointId);
+        snapped->snapOnVertex(999);
+        snapped->updatePointIDForDuplication(true);
+        EXPECT_MSG_EMIT(Error);
+        EXPECT_FALSE(subdivide({ snapped }, T.coords));
+    }
+
+    // only snapped points: the triangle is kept as it is, with itself as ancestor
+    TriangleSubdivider subdivider(T.id, T.tri);
+    subdivider.addPoint(snappedPoint(newPointId));
+    ASSERT_TRUE(subdivider.subdivide(T.coords));
+    const auto& kept = subdivider.getTrianglesToAdd();
+    ASSERT_EQ(kept.size(), 1u);
+    for (unsigned int i = 0; i < 3; ++i)
+        EXPECT_EQ(kept[0]->m_triangle[i], T.tri[i]);
+    ASSERT_EQ(kept[0]->m_ancestors.size(), 1u);
+    EXPECT_EQ(kept[0]->m_ancestors[0], T.id);
+    EXPECT_EQ(kept[0]->m_coefs[0], 1_sreal);
 }
 
 
