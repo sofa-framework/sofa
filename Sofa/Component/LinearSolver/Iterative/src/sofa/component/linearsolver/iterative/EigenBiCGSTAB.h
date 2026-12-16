@@ -23,6 +23,7 @@
 #include <sofa/component/linearsolver/iterative/config.h>
 
 #include <sofa/component/linearsolver/iterative/MatrixLinearSolver.h>
+#include <sofa/core/behavior/IterativeSolver.h>
 #include <sofa/helper/SelectableItem.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <sofa/linearalgebra/FullVector.h>
@@ -50,17 +51,18 @@ MAKE_SELECTABLE_ITEMS(EigenBiCGSTABPreconditioner,
 /// Unlike the conjugate gradient it does not assume A = Aᵗ, so the assembled system
 /// keeps its non-symmetric contributions.
 template<class TMatrix, class TVector>
-class EigenBiCGSTAB : public sofa::component::linearsolver::MatrixLinearSolver<TMatrix, TVector>
+class EigenBiCGSTAB : public sofa::component::linearsolver::MatrixLinearSolver<TMatrix, TVector>,
+                      public sofa::core::behavior::IterativeSolver
 {
 public:
-    SOFA_CLASS(SOFA_TEMPLATE2(EigenBiCGSTAB, TMatrix, TVector), SOFA_TEMPLATE2(sofa::component::linearsolver::MatrixLinearSolver, TMatrix, TVector));
+    SOFA_CLASS2(SOFA_TEMPLATE2(EigenBiCGSTAB, TMatrix, TVector),
+                SOFA_TEMPLATE2(sofa::component::linearsolver::MatrixLinearSolver, TMatrix, TVector),
+                sofa::core::behavior::IterativeSolver);
 
     using Matrix = TMatrix;
     using Vector = TVector;
     using Real = typename Matrix::Real;
 
-    Data<unsigned> d_maxIter; ///< Maximum number of iterations
-    Data<Real> d_tolerance; ///< Desired accuracy, evaluating |r|/|b|
     Data<bool> d_warmStart; ///< Use the previous solution as the initial estimate
     Data<EigenBiCGSTABPreconditioner> d_preconditioner; ///< Preconditioner of the iterations
     Data<Real> d_dropTolerance; ///< IncompleteLUT only: threshold below which entries of the factors are dropped

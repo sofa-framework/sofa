@@ -30,9 +30,7 @@ namespace sofa::component::linearsolver::iterative
 
 template<class TMatrix, class TVector>
 EigenBiCGSTAB<TMatrix, TVector>::EigenBiCGSTAB()
-    : d_maxIter(initData(&d_maxIter, 25u, "iterations", "Maximum number of iterations"))
-    , d_tolerance(initData(&d_tolerance, static_cast<Real>(1e-5), "tolerance", "Desired accuracy, evaluating |r|/|b| (ratio of current residual norm over right-hand side norm)"))
-    , d_warmStart(initData(&d_warmStart, false, "warmStart", "Use the previous solution as the initial estimate, instead of starting from zero"))
+    : d_warmStart(initData(&d_warmStart, false, "warmStart", "Use the previous solution as the initial estimate, instead of starting from zero"))
     , d_preconditioner(initData(&d_preconditioner, EigenBiCGSTABPreconditioner("Diagonal"), "preconditioner", ("Preconditioner of the iterations:\n" + EigenBiCGSTABPreconditioner::dataDescription()).c_str()))
     , d_dropTolerance(initData(&d_dropTolerance, static_cast<Real>(1e-4), "dropTolerance", "IncompleteLUT only: threshold below which entries of the factors are dropped"))
     , d_fillFactor(initData(&d_fillFactor, 10, "fillFactor", "IncompleteLUT only: maximum number of entries kept per row of the factors, as a multiple of the average number per row of the matrix"))
