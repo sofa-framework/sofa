@@ -23,6 +23,7 @@
 #include <sofa/component/linearsolver/iterative/EigenBiCGSTAB.h>
 #include <sofa/helper/ScopedAdvancedTimer.h>
 
+#include <cmath>
 #include <type_traits>
 
 namespace sofa::component::linearsolver::iterative
@@ -30,10 +31,9 @@ namespace sofa::component::linearsolver::iterative
 
 template<class TMatrix, class TVector>
 EigenBiCGSTAB<TMatrix, TVector>::EigenBiCGSTAB()
-    : d_warmStart(initData(&d_warmStart, false, "warmStart", "Use the previous solution as the initial estimate, instead of starting from zero"))
-    , d_preconditioner(initData(&d_preconditioner, EigenBiCGSTABPreconditioner("Diagonal"), "preconditioner", ("Preconditioner of the iterations:\n" + EigenBiCGSTABPreconditioner::dataDescription()).c_str()))
-    , d_dropTolerance(initData(&d_dropTolerance, static_cast<Real>(1e-4), "dropTolerance", "IncompleteLUT only: threshold below which entries of the factors are dropped"))
-    , d_fillFactor(initData(&d_fillFactor, 10, "fillFactor", "IncompleteLUT only: maximum number of entries kept per row of the factors, as a multiple of the average number per row of the matrix"))
+    : d_preconditioner(initData(&d_preconditioner, PreconditionerType("Diagonal"), "preconditioner", ("Preconditioner of the iterations:\n" + PreconditionerType::dataDescription()).c_str()))
+    , d_ILUTDropTolerance(initData(&d_ILUTDropTolerance, Eigen::NumTraits<Real>::dummy_precision(), "ILUTDropTolerance", "Threshold below which entries of the IncompleteLUT factors are dropped. Defaults to Eigen's."))
+    , d_ILUTFillFactor(initData(&d_ILUTFillFactor, 10, "ILUTFillFactor", "Maximum number of entries kept per row of the IncompleteLUT factors, as a multiple of the average number per row of the matrix. Defaults to Eigen's."))
 {
 }
 
@@ -42,9 +42,9 @@ void EigenBiCGSTAB<TMatrix, TVector>::init()
 {
     Inherit1::init();
 
-    if (d_fillFactor.getValue() < 1)
+    if (d_ILUTFillFactor.getValue() < 1)
     {
-        msg_error() << "fillFactor must be at least 1, got " << d_fillFactor.getValue();
+        msg_error() << "ILUTFillFactor must be at least 1, got " << d_ILUTFillFactor.getValue();
         this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
         return;
     }
@@ -53,87 +53,92 @@ void EigenBiCGSTAB<TMatrix, TVector>::init()
 }
 
 template<class TMatrix, class TVector>
+template<std::size_t Id>
+void EigenBiCGSTAB<TMatrix, TVector>::selectPreconditioner(const std::size_t selectedId)
+{
+    if (selectedId == Id)
+    {
+        m_eigenSolver.template emplace<Id>();
+    }
+    else
+    {
+        if constexpr (Id > 0)
+        {
+            selectPreconditioner<Id - 1>(selectedId);
+        }
+    }
+}
+
+template<class TMatrix, class TVector>
 void EigenBiCGSTAB<TMatrix, TVector>::invert(Matrix& A)
 {
-    m_preconditionerComputed = false;
-
-    if (this->isComponentStateInvalid())
-    {
-        return;
-    }
+    if (this->isComponentStateInvalid()) return;
 
     {
         SCOPED_TIMER_VARNAME(copyTimer, "copyMatrixData");
-        m_filtered.copyNonZeros(A);
-        m_filtered.compress();
+        m_csrMatrix.copyNonZeros(A);
+        m_csrMatrix.compress();
     }
 
-    // Eigen expects one row offset per row, plus one, and copyNonZeros() drops the
-    // rows which are entirely zero.
-    m_filtered.fullRows();
+    m_csrMatrix.fullRows();
 
-    if (m_filtered.rowBegin.size() != static_cast<std::size_t>(m_filtered.rows()) + 1)
+    if (m_csrMatrix.rowBegin.size() != static_cast<std::size_t>(m_csrMatrix.rows()) + 1)
     {
-        msg_error() << "Cannot solve a matrix of size " << m_filtered.rows() << "x"
-                    << m_filtered.cols() << " described by " << m_filtered.rowBegin.size()
-                    << " row offsets (" << m_filtered.rows() + 1 << " expected)"
+        msg_error() << "Cannot solve a matrix of size " << m_csrMatrix.rows() << "x"
+                    << m_csrMatrix.cols() << " described by " << m_csrMatrix.rowBegin.size()
+                    << " row offsets (" << m_csrMatrix.rows() + 1 << " expected)"
                     << ": it likely contains entries outside its bounds.";
+        this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
         return;
     }
 
-    m_map = std::make_unique<EigenSparseMatrixMap>(m_filtered.rows(), m_filtered.cols(), m_filtered.getColsValue().size(),
-                                                   reinterpret_cast<typename EigenSparseMatrixMap::StorageIndex*>(m_filtered.rowBegin.data()),
-                                                   reinterpret_cast<typename EigenSparseMatrixMap::StorageIndex*>(m_filtered.colsIndex.data()),
-                                                   m_filtered.colsValue.data());
+    const EigenSparseMatrixMap map(m_csrMatrix.rows(), m_csrMatrix.cols(), m_csrMatrix.getColsValue().size(),
+                                   reinterpret_cast<typename EigenSparseMatrixMap::StorageIndex*>(m_csrMatrix.rowBegin.data()),
+                                   reinterpret_cast<typename EigenSparseMatrixMap::StorageIndex*>(m_csrMatrix.colsIndex.data()),
+                                   m_csrMatrix.colsValue.data());
 
-    bool analyzePattern = m_analysedRowBegin != m_filtered.rowBegin || m_analysedColsIndex != m_filtered.colsIndex;
+    bool analyzePattern = m_analysedRowBegin != m_csrMatrix.rowBegin || m_analysedColsIndex != m_csrMatrix.colsIndex;
 
-    const auto selected = static_cast<std::size_t>(d_preconditioner.getValue());
-    if (selected != m_solver.index())
+    // A preconditioner changed at run time needs a new solver and a new pattern analysis
+    const std::size_t selectedId = d_preconditioner.getValue();
+    if (selectedId != m_eigenSolver.index())
     {
-        switch (selected)
-        {
-            case 0: m_solver.template emplace<0>(); break;
-            case 1: m_solver.template emplace<1>(); break;
-            default: m_solver.template emplace<2>(); break;
-        }
+        selectPreconditioner<std::variant_size_v<decltype(m_eigenSolver)> - 1>(selectedId);
         analyzePattern = true;
     }
 
-    std::visit([this, analyzePattern](auto& solver)
+    const auto computePreconditioner = [this, &map, analyzePattern](auto& solver)
     {
-        using Preconditioner = typename std::decay_t<decltype(solver)>::Preconditioner;
-        if constexpr (std::is_same_v<Preconditioner, Eigen::IncompleteLUT<Real>>)
+        if constexpr (std::is_same_v<typename std::decay_t<decltype(solver)>::Preconditioner, typename IncompleteLUTPreconditioner::EigenType>)
         {
-            solver.preconditioner().setDroptol(d_dropTolerance.getValue());
-            solver.preconditioner().setFillfactor(d_fillFactor.getValue());
+            solver.preconditioner().setDroptol(d_ILUTDropTolerance.getValue());
+            solver.preconditioner().setFillfactor(d_ILUTFillFactor.getValue());
         }
 
         if (analyzePattern)
         {
             SCOPED_TIMER_VARNAME(patternAnalysisTimer, "patternAnalysis");
-            solver.analyzePattern(*m_map);
+            solver.analyzePattern(map);
         }
 
         {
             SCOPED_TIMER_VARNAME(preconditionerTimer, "computePreconditioner");
-            solver.factorize(*m_map);
+            solver.factorize(map);
         }
 
         // Eigen reports a row with no entry at all as a numerical issue
         if (solver.info() != Eigen::Success)
         {
             msg_error() << "Cannot compute the preconditioner: the matrix has an empty row.";
-            return;
+            this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
         }
-
-        m_preconditionerComputed = true;
-    }, m_solver);
+    };
+    std::visit(computePreconditioner, m_eigenSolver);
 
     if (analyzePattern)
     {
-        m_analysedRowBegin = m_filtered.rowBegin;
-        m_analysedColsIndex = m_filtered.colsIndex;
+        m_analysedRowBegin = m_csrMatrix.rowBegin;
+        m_analysedColsIndex = m_csrMatrix.colsIndex;
     }
 }
 
@@ -142,41 +147,36 @@ void EigenBiCGSTAB<TMatrix, TVector>::solve(Matrix& A, Vector& x, Vector& b)
 {
     SOFA_UNUSED(A);
 
-    if (!m_preconditionerComputed)
-    {
-        return;
-    }
+    if (this->isComponentStateInvalid()) return;
 
     EigenVectorMap xMap(x.ptr(), x.size());
     EigenVectorMap bMap(b.ptr(), b.size());
 
-    std::visit([this, &xMap, &bMap](auto& solver)
-    {
-        const Real tolerance = d_tolerance.getValue();
-        solver.setMaxIterations(d_maxIter.getValue());
-#if SOFA_EIGEN_BICGSTAB_ABSOLUTE_TOLERANCE
-        solver.setTolerance(tolerance * bMap.stableNorm());
+    // The tolerance bounds |r|²/|b|², while Eigen bounds |r|/|b|
+    const Real tolerance = d_tolerance.getValue();
+#if SOFA_EIGEN_BICGSTAB_USES_ABSOLUTE_TOLERANCE
+    const Real eigenTolerance = std::sqrt(tolerance) * bMap.stableNorm();
 #else
-        solver.setTolerance(tolerance);
+    const Real eigenTolerance = std::sqrt(tolerance);
 #endif
+
+    const auto solveSystem = [this, &xMap, &bMap, tolerance, eigenTolerance](auto& solver)
+    {
+        solver.setMaxIterations(d_maxIter.getValue());
+        solver.setTolerance(eigenTolerance);
 
         {
             SCOPED_TIMER_VARNAME(solveTimer, "EigenBiCGSTAB::solve");
-            if (d_warmStart.getValue())
-            {
-                xMap = solver.solveWithGuess(bMap, xMap);
-            }
-            else
-            {
-                xMap = solver.solve(bMap);
-            }
+            xMap = solver.solveWithGuess(bMap, xMap);
         }
 
-        msg_info() << "Solved in " << solver.iterations() << " iterations, relative residual " << solver.error();
-        msg_warning_when(solver.error() > tolerance)
-            << "Did not converge: relative residual " << solver.error() << " after "
+        const Real error = solver.error() * solver.error();
+        msg_info() << "Solved in " << solver.iterations() << " iterations, sqr(|r|)/sqr(|b|) = " << error;
+        msg_warning_when(error > tolerance)
+            << "Did not converge: sqr(|r|)/sqr(|b|) = " << error << " after "
             << solver.iterations() << " iterations, for a tolerance of " << tolerance;
-    }, m_solver);
+    };
+    std::visit(solveSystem, m_eigenSolver);
 }
 
 } // namespace sofa::component::linearsolver::iterative
