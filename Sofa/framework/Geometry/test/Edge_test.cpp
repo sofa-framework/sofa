@@ -555,4 +555,94 @@ TEST(GeometryEdge_test, closestPointWithEdge3f_skew)
     EXPECT_NEAR(pY[2], 0.f, 1e-4);
 }
 
+// Same configurations at several scales must give the same answer: thresholds are relative.
+static const std::array<double, 5> edgeTestScales{ 1e-9, 1e-5, 1e-4, 1., 1e4 };
+
+TEST(GeometryEdge_test, intersectionWithEdge2d_scaleInvariant)
+{
+    using V = sofa::type::Vec2d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        type::Vec2d bary(type::NOINIT);
+
+        // crossing at (1,1)
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(0, 2) * s, V(2, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // parallel
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(0, 2) * s, V(2, 4) * s, bary));
+
+        // non parallel, lines cross outside both segments
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(3, 0) * s, V(4, 2) * s, bary));
+
+        // touching at the end point B
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(2, 2) * s, V(4, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0., 1e-9);
+        EXPECT_NEAR(bary[1], 1., 1e-9);
+    }
+}
+
+TEST(GeometryEdge_test, intersectionWithEdge3d_scaleInvariant)
+{
+    using V = sofa::type::Vec3d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        type::Vec2d bary(type::NOINIT);
+
+        // crossing at (1,1,1)
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(0, 0, 2) * s, V(2, 2, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // parallel
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(0, 0, 1) * s, V(2, 0, 1) * s, bary));
+
+        // skew, closest points 1*s apart
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(1, 1, -1) * s, V(1, 1, 1) * s, bary));
+
+        // touching at the end point B
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(2, 2, 2) * s, V(4, 0, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0., 1e-9);
+        EXPECT_NEAR(bary[1], 1., 1e-9);
+    }
+}
+
+TEST(GeometryEdge_test, closestPointWithEdge3d_scaleInvariant)
+{
+    using V = sofa::type::Vec3d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        sofa::type::Vec<2, double> bary(sofa::type::NOINIT);
+
+        // crossing at (1,1,1)
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(0, 0, 2) * s, V(2, 2, 0) * s, bary);
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // parallel: (0,0)
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(0, 0, 1) * s, V(2, 0, 1) * s, bary);
+        EXPECT_EQ(bary[0], 0.);
+        EXPECT_EQ(bary[1], 0.);
+
+        // skew
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(1, 1, -1) * s, V(1, 1, 1) * s, bary);
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // touching at the end point B / C
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(2, 2, 2) * s, V(4, 0, 0) * s, bary);
+        EXPECT_NEAR(bary[0], 1., 1e-9);
+        EXPECT_NEAR(bary[1], 0., 1e-9);
+
+        // null edge: (0,0), no division by zero
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(0, 0, 0) * s, V(1, 1, -1) * s, V(1, 1, 1) * s, bary);
+        EXPECT_EQ(bary[0], 0.);
+        EXPECT_EQ(bary[1], 0.);
+    }
+}
+
 }// namespace sofa
