@@ -332,7 +332,8 @@ void SkinningMapping<TIn, TOut>::applyJT ( const sofa::core::ConstraintParams* c
 template <class TIn, class TOut>
 const sofa::type::vector<sofa::linearalgebra::BaseMatrix*>* SkinningMapping<TIn, TOut>::getJs()
 {
-    return new sofa::type::vector<sofa::linearalgebra::BaseMatrix*>(1, (sofa::linearalgebra::BaseMatrix*)&_J);
+    m_baseMatrices.assign(1, &_J);
+    return &m_baseMatrices;
 }
 
 template <class TIn, class TOut>
