@@ -79,15 +79,15 @@ public:
 
 protected :
     Data< type::vector< std::string > > d_fileTopologies; ///< All topology filenames
-    Data< type::vector< float > > d_dataStiffnessCoefs; ///< A stiffness coefficient for each topology filename
-    Data< type::vector< float > > d_dataMassCoefs; ///< A mass coefficient for each topology filename
+    Data< type::vector< SReal > > d_dataStiffnessCoefs; ///< A stiffness coefficient for each topology filename
+    Data< type::vector< SReal > > d_dataMassCoefs; ///< A mass coefficient for each topology filename
     Data<bool> d_computeRamifications; ///< Are ramifications wanted?
     Data<bool> d_erasePreviousCoef; ///< Does a new stiffness/mass coefficient replace the previous or blend half/half with it?
 
     void buildFromTriangleMesh(helper::io::Mesh*, unsigned fileIdx);
     type::vector< RegularGridTopology::SPtr > _regularGrids;
     type::vector< type::vector<Type> > _regularGridTypes;
-    void assembleRegularGrids(type::vector<Type>& regularGridTypes,type::vector< float >& regularStiffnessCoefs,type::vector< float >& regularMassCoefs);
+    void assembleRegularGrids(type::vector<Type>& regularGridTypes,type::vector< SReal >& regularStiffnessCoefs,type::vector< SReal >& regularMassCoefs);
 };
 
 } // namespace sofa::component::topology::container::grid
