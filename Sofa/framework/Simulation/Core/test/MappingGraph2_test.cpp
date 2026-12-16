@@ -29,6 +29,8 @@
 #include <sofa/core/ConstraintParams.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/simulation/Node.h>
+#include <sofa/simulation/task/MainTaskSchedulerFactory.h>
+#include <sofa/simulation/task/TaskScheduler.h>
 #include <sofa/simulation/mechanicalvisitor/MechanicalResetConstraintVisitor.h>
 #include <sofa/testing/TestMessageHandler.h>
 #include <sofa/component/statecontainer/MechanicalObject.h>
@@ -732,6 +734,102 @@ TEST(MappingGraph, CycleIsExcludedFromTraversals)
     visitor.names.clear();
     mappingGraph.algorithms.traverseTopDown(visitor);
     EXPECT_EQ(visitor.names, std::vector<std::string>{"[STATE]independent"});
+}
+
+/**
+ * root -> state1 <-> state2 -> state3: state1 and state2 are in a cycle, state3 is below it. None of
+ * them can be ordered, so they must be ignored by every traversal, with their components.
+ */
+TEST(MappingGraph, NodesInOrBelowCycleAreIgnored)
+{
+    // required to be able to use EXPECT_MSG_EMIT
+    sofa::helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
+
+    const sofa::simulation::Node::SPtr root = sofa::simpleapi::createRootNode(sofa::simulation::MainSimulation::getSimulation(), "root");
+
+    sofa::simpleapi::importPlugin(Sofa.Component.Mapping.Linear);
+    sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
+    sofa::simpleapi::importPlugin(Sofa.Component.Mass);
+
+    const auto main = sofa::simpleapi::createChild(root, "main");
+    sofa::simpleapi::createObject(main, "MechanicalObject", {{"name", "rootState"}});
+    sofa::simpleapi::createObject(main, "UniformMass", {{"name", "rootMass"}, {"totalMass", "1"}});
+
+    const auto cycle = sofa::simpleapi::createChild(root, "cycle");
+    sofa::simpleapi::createObject(cycle, "MechanicalObject", {{"name", "state1"}});
+    sofa::simpleapi::createObject(cycle, "MechanicalObject", {{"name", "state2"}});
+
+    const auto below = sofa::simpleapi::createChild(root, "below");
+    const auto state3 = sofa::simpleapi::createObject(below, "MechanicalObject", {{"name", "state3"}});
+    sofa::simpleapi::createObject(below, "UniformMass", {{"name", "mass3"}, {"totalMass", "1"}});
+
+    const auto addMapping = [&root](const std::string& name, const std::string& input, const std::string& output)
+    {
+        sofa::simpleapi::createObject(root, "IdentityMapping", {{"name", name}, {"input", input}, {"output", output}});
+    };
+    addMapping("m0", "@main/rootState", "@cycle/state1");
+    addMapping("m12", "@cycle/state1", "@cycle/state2");
+    addMapping("m21", "@cycle/state2", "@cycle/state1");
+    addMapping("m23", "@cycle/state2", "@below/state3");
+
+    const auto inputs = sofa::simulation::MappingGraph::InputLists::makeFromNode(root.get());
+    ASSERT_EQ(inputs.mechanicalStates.size(), 4);
+    ASSERT_EQ(inputs.mappings.size(), 4);
+    ASSERT_EQ(inputs.masses.size(), 2);
+
+    // The masses are associated to their state, as initialization would do
+    for (auto* mass : inputs.masses)
+    {
+        mass->init();
+        ASSERT_EQ(mass->getMechanicalStates().size(), 1);
+    }
+
+    sofa::simulation::MappingGraph mappingGraph;
+    {
+        EXPECT_MSG_EMIT(Error);
+        mappingGraph.build(inputs);
+    }
+    ASSERT_TRUE(mappingGraph.isBuilt());
+
+    using sofa::simulation::VisitorApplication;
+    auto* taskScheduler = sofa::simulation::MainTaskSchedulerFactory::createInRegistry();
+    ASSERT_NE(taskScheduler, nullptr);
+    taskScheduler->init(1);
+
+    const auto ignored = [](const std::string& name)
+    {
+        return name.ends_with("state1") || name.ends_with("state2") || name.ends_with("state3")
+            || name.ends_with("mass3") || name.ends_with("m12") || name.ends_with("m21") || name.ends_with("m23");
+    };
+    const auto contains = [](const std::vector<std::string>& names, const std::string& name)
+    {
+        return std::find(names.begin(), names.end(), name) != names.end();
+    };
+
+    for (auto* scheduler : {static_cast<sofa::simulation::TaskScheduler*>(nullptr), taskScheduler})
+    {
+        for (const auto scope : {VisitorApplication::ALL_NODES, VisitorApplication::ONLY_MAIN_NODES, VisitorApplication::ONLY_MAPPED_NODES})
+        {
+            CollectNamesVisitor nodes;
+            mappingGraph.algorithms.traverse(nodes, scope, scheduler);
+            EXPECT_TRUE(std::none_of(nodes.names.begin(), nodes.names.end(), ignored));
+            EXPECT_EQ(contains(nodes.names, "[STATE]rootState"), scope != VisitorApplication::ONLY_MAPPED_NODES);
+
+            CollectNamesVisitor groups;
+            mappingGraph.algorithms.traverseComponentGroups(groups, scope, scheduler);
+            EXPECT_TRUE(std::none_of(groups.names.begin(), groups.names.end(), ignored));
+            EXPECT_EQ(contains(groups.names, "[MASS]rootMass"), scope != VisitorApplication::ONLY_MAPPED_NODES);
+        }
+    }
+
+    // Only the mapping above the cycle can be ordered
+    auto* bottom = state3->toBaseMechanicalState();
+    ASSERT_NE(bottom, nullptr);
+    EXPECT_EQ(getBottomUpMappingNames(mappingGraph, bottom), sofa::type::vector<std::string>{"m0"});
+
+    const auto topMost = mappingGraph.getTopMostMechanicalStates(bottom);
+    ASSERT_EQ(topMost.size(), 1);
+    EXPECT_EQ(topMost[0]->getName(), "rootState");
 }
 
 /// A MechanicalObject counting its destructions, to check that the graph does not keep the

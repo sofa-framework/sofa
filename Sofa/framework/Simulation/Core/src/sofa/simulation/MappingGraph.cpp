@@ -283,7 +283,12 @@ sofa::type::vector<BaseMappingGraphNode*> MappingGraph::collectAncestors(BaseMap
     {
         BaseMappingGraphNode* current = queue.front();
         queue.pop();
-        ancestors.push_back(current);
+
+        // The nodes in or below a cycle cannot be ordered: they are ignored, but not their ancestors.
+        if (current->isOrdered())
+        {
+            ancestors.push_back(current);
+        }
 
         for (auto* parent : current->m_parents)
         {
@@ -294,8 +299,8 @@ sofa::type::vector<BaseMappingGraphNode*> MappingGraph::collectAncestors(BaseMap
         }
     }
 
-    // stable_sort: the order is deterministic even for nodes in a cycle (invalid index)
-    std::stable_sort(ancestors.begin(), ancestors.end(),
+    // The indices are unique: the order is deterministic.
+    std::sort(ancestors.begin(), ancestors.end(),
         [](const BaseMappingGraphNode* a, const BaseMappingGraphNode* b)
         {
             return a->m_topologicalIndex < b->m_topologicalIndex;
@@ -347,7 +352,7 @@ void MappingGraph::computeTopologicalOrder()
 
     if (m_topologicalOrder.size() != m_allNodes.size())
     {
-        // The nodes in a cycle still hold a counter: they are the nodes that are not found at
+        // The nodes in or below a cycle still hold a counter: they are the nodes that are not found at
         // their index in the order.
         for (const auto& node : m_allNodes)
         {
