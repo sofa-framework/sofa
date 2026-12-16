@@ -46,8 +46,10 @@ namespace sofa::component::mass
  * where \f$ c(\mathbf{x}) \f$ is the coefficient and \f$ N_i(\mathbf{x}) \f$ are the shape functions.
  *
  * In the finite element literature, this matrix is generically called the mass matrix, whatever
- * the physics. Derived components give it a physical meaning. For example, in solid mechanics, c is
- * the mass density and C is the mass matrix (see FEMMass).
+ * the physics. Derived components give it a physical meaning:
+ * - in solid mechanics, c is the mass density and C is the mass matrix (see FEMMass);
+ * - in diffusion problems, c is a capacity (e.g. volumetric heat capacity) and C is the capacity
+ *   matrix (see FEMCapacity).
  *
  * Since the contribution of each node is isotropic (identical on all the field components), only a
  * scalar is stored for each pair of nodes.

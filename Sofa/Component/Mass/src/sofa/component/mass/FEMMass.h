@@ -43,6 +43,8 @@ namespace sofa::component::mass
  * The degrees of freedom are the positions of the mesh nodes, and the gravity is applied as a body
  * force (f = M g).
  *
+ * For other fields (e.g. temperature in a diffusion problem), use FEMCapacity instead.
+ *
  * @tparam TDataTypes The data types used for positions, velocities, etc. (e.g., Vec3Types).
  * @tparam TElementType The type of finite element (e.g., sofa::geometry::Tetrahedron).
  */
