@@ -30,7 +30,8 @@ namespace
 {
 bool shouldVisit(const BaseMappingGraphNode* node, VisitorApplication scope)
 {
-    if (node)
+    // The nodes in or below a cycle are not ordered: they are ignored by all the traversals.
+    if (node && node->isOrdered())
     {
         switch (scope)
         {

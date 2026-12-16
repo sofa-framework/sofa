@@ -71,6 +71,12 @@ public:
      */
     bool isMapped() const;
 
+    /**
+     * @return True if the node has a position in the topological order computed when the graph is
+     * built. False for the nodes in or below a cycle: they are ignored by the traversals.
+     */
+    bool isOrdered() const { return m_topologicalIndex != InvalidTopologicalIndex; }
+
     /// The parents and children are owned by the MappingGraph: they are valid as long as the graph
     /// is not cleared, rebuilt or destroyed.
     const sofa::type::vector<BaseMappingGraphNode*>& getParents() const { return m_parents; }
@@ -87,12 +93,12 @@ private:
 
     /// Position of the node in the topological (top-down) order computed by MappingGraph::build.
     /// It is written once per build and only read afterward: traversals do not modify the nodes,
-    /// so they can be nested or run concurrently. Nodes in a cycle keep the invalid value.
+    /// so they can be nested or run concurrently. Nodes in or below a cycle keep the invalid value.
     std::size_t m_topologicalIndex = InvalidTopologicalIndex;
 
     /// True if the node has an ancestor which is a mapping node. Computed by MappingGraph::build
     /// (in topological order), so that isMapped() does not modify the node during a traversal.
-    /// Nodes in a cycle are not ordered and keep false.
+    /// Nodes in or below a cycle are not ordered and keep false.
     bool m_isMapped = false;
 };
 

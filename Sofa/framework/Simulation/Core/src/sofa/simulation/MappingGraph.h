@@ -193,7 +193,8 @@ public:
      * The mappings are sorted bottom-up: a mapping comes after every mapping that writes into one
      * of its outputs. Each mapping appears once, even if it is reachable through several paths
      * (diamond). Applying applyJT in this order pulls a quantity back from the state to its
-     * top-most states. Mappings that do not lead to the state are not included.
+     * top-most states. Mappings that do not lead to the state are not included, neither the
+     * mappings in or below a cycle.
      * @param mstate The mechanical state from which the search starts.
      * @return The mappings, in bottom-up order.
      */
@@ -243,7 +244,7 @@ private:
     sofa::type::vector<BaseMappingGraphNode::SPtr> m_allNodes; ///< All nodes in the graph.
 
     /// All nodes reachable from the roots, in top-down (topological) order: a node always comes
-    /// after all its parents. Computed once in build(). Nodes in a cycle are not included.
+    /// after all its parents. Computed once in build(). Nodes in or below a cycle are not included.
     sofa::type::vector<BaseMappingGraphNode*> m_topologicalOrder;
     sofa::type::vector<core::behavior::BaseMechanicalState*> m_rootStates {}; ///< List of initial, unmapped mechanical states (graph roots).
     std::unordered_map<core::behavior::BaseMechanicalState*, BaseMappingGraphNode*> m_stateIndex; ///< Quick lookup for a state's node.
@@ -298,7 +299,7 @@ private:
 
     /**
      * @brief Computes m_topologicalOrder and the topological index of every node (Kahn's algorithm).
-     * Reports an error if the graph contains a cycle: the nodes in the cycle cannot be ordered.
+     * Reports an error if the graph contains a cycle: the nodes in or below the cycle cannot be ordered.
      */
     void computeTopologicalOrder();
 
@@ -306,6 +307,7 @@ private:
      * @brief Collects the given node and all its ancestors, each one exactly once, sorted by
      * topological index (top-down order).
      * In a diamond, a node reachable through several paths is still collected once.
+     * Nodes in or below a cycle are not included.
      */
     static sofa::type::vector<BaseMappingGraphNode*> collectAncestors(BaseMappingGraphNode* start);
 };
