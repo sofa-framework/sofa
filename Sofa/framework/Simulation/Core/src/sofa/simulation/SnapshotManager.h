@@ -44,8 +44,8 @@ namespace sofa::simulation
  * - m_snapshotsFromMemory for in-memory snapshots.
  * - m_snapshotsFromFiles for snapshots stored on disk.
  *
- * New snapshots can be added using addSnapshotToMemory() and
- * addSnapshotToFile().
+ * New snapshots can be added using addSnapshotFromMemory() and
+ * addSnapshotFromFile().
  *
  * Although in-memory and on-disk snapshots are handled separately,
  * both follow the same overall design:
@@ -76,10 +76,10 @@ public:
     std::map<std::string, std::shared_ptr<sofa::core::objectmodel::Snapshot>> m_snapshotsFromMemory;
 
     /// Store every snapshot from files in m_recentSnapshotsFromFiles and sort them by filename
-    void addSnapshotToFile(const std::string& path);
+    void addSnapshotFromFile(const std::string& path);
 
     /// Store every snapshot in memory in m_recentSnapshotsFromMemory and sort them by simulation time
-    void addSnapshotToMemory(const std::shared_ptr<sofa::core::objectmodel::Snapshot>& snapshot,
+    void addSnapshotFromMemory(const std::shared_ptr<sofa::core::objectmodel::Snapshot>& snapshot,
                            double snapshotTime);
 
     /// Save and store a Snapshot in memory
@@ -105,6 +105,8 @@ public:
 
 protected:
 
+    /// Count the number of Snapshots inside the scene
+    /// Refresh the data d_numberOfSnapshots in parallel with m_snapshotsFromFiles and m_snapshotsFromMemory
     void refreshNumberOfSnapshots();
 
 };

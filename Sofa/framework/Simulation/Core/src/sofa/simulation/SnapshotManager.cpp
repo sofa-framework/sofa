@@ -54,27 +54,27 @@ SnapshotManager::~SnapshotManager()
 
 }
 
-void SnapshotManager::addSnapshotToFile(const std::string& path)
+void SnapshotManager::addSnapshotFromFile(const std::string& path)
 {
     m_snapshotsFromFiles.erase(std::remove(m_snapshotsFromFiles.begin(), m_snapshotsFromFiles.end(), path), m_snapshotsFromFiles.end());
     m_snapshotsFromFiles.push_back(path);
-    d_numberOfSnapshots.setValue(d_numberOfSnapshots.getValue() + 1);
+    refreshNumberOfSnapshots();
 }
 
-void SnapshotManager::addSnapshotToMemory(const std::shared_ptr<sofa::core::objectmodel::Snapshot>& snapshot,
+void SnapshotManager::addSnapshotFromMemory(const std::shared_ptr<sofa::core::objectmodel::Snapshot>& snapshot,
                                         double snapshotTime)
 {
     static int index = 0;
     m_snapshotsFromMemory["Memory_Snapshot " + std::to_string(index++) + " at " + std::to_string(snapshotTime)] = snapshot;
-    d_numberOfSnapshots.setValue(d_numberOfSnapshots.getValue() + 1);
+    refreshNumberOfSnapshots();
 }
 
 void SnapshotManager::memorySave()
 {
     auto snapshot = std::make_shared<sofa::core::objectmodel::Snapshot>();
     auto visitor = SaveSnapshotVisitor(nullptr, *snapshot);
-    this->getContext()->getRootContext()->executeVisitor(&visitor);
-    addSnapshotToMemory(snapshot, this->getContext()->getTime());
+    this->getContext()->executeVisitor(&visitor);
+    addSnapshotFromMemory(snapshot, this->getContext()->getTime());
 
 }
 
@@ -88,14 +88,14 @@ void SnapshotManager::memoryLoad()
 
     const auto& snapshot = m_snapshotsFromMemory.rbegin()->second;
     auto visitor = LoadSnapshotVisitor(nullptr, *snapshot);
-    this->getContext()->getRootContext()->executeVisitor(&visitor);
+    this->getContext()->executeVisitor(&visitor);
 }
 
 void SnapshotManager::saveTo(const std::string& savePath, bool isSet)
 {
     auto m_snapshot = std::make_shared<sofa::core::objectmodel::Snapshot>();
     auto visitor = SaveSnapshotVisitor(nullptr,*m_snapshot);
-    this->getContext()->getRootContext()->executeVisitor(&visitor);
+    this->getContext()->executeVisitor(&visitor);
 
 
     std::string FileExtension = FileSystem::getExtension(savePath);
@@ -106,7 +106,7 @@ void SnapshotManager::saveTo(const std::string& savePath, bool isSet)
     else
         msg_error("SaveSnapshot") << "Snapshot " << savePath << " not supported";
 
-    addSnapshotToFile(savePath);
+    addSnapshotFromFile(savePath);
     msg_info("SaveSnapshot") << "Snapshot " << savePath << " saved";
 }
 
@@ -126,8 +126,8 @@ void SnapshotManager::loadTo(const std::string& outPath)
         return;
     }
     auto visitor = LoadSnapshotVisitor(nullptr,*m_snapshot);
-    this->getContext()->getRootContext()->executeVisitor(&visitor);
-    addSnapshotToFile(outPath);
+    this->getContext()->executeVisitor(&visitor);
+    addSnapshotFromFile(outPath);
     msg_info("LoadSnapshot") << "Snapshot " << outPath << " loaded";
 }
 
@@ -142,7 +142,7 @@ void SnapshotManager::loadToSet(const std::string& filename)
 
     for (const auto&[snapshot, snapshotTime] : snapshots)
     {
-        addSnapshotToMemory(snapshot, snapshotTime);
+        addSnapshotFromMemory(snapshot, snapshotTime);
     }
 
     msg_info("LoadSnapshot") << "Snapshot " << filename << " loaded";
@@ -157,6 +157,12 @@ std::shared_ptr<core::objectmodel::Snapshot::SnapshotObject> SnapshotManager::sa
 void SnapshotManager::loadSnapshot(const std::shared_ptr<core::objectmodel::Snapshot::SnapshotObject>& snapshotObject) const
 {
     SOFA_UNUSED(snapshotObject);
+}
+
+void SnapshotManager::refreshNumberOfSnapshots()
+{
+    const auto total = m_snapshotsFromFiles.size() + m_snapshotsFromMemory.size();
+    d_numberOfSnapshots.setValue(static_cast<Index>(total));
 }
 
 } // namespace sofa::simulation
