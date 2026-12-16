@@ -60,7 +60,7 @@ public:
         }
         void operator=(double v)
         {
-            type::Vec<N,T>::fill(v);
+            type::Vec<N,T>::fill(static_cast<T>(v));
         }
     };
 
