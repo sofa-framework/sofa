@@ -17,11 +17,14 @@ jobs:
     if: ${{ github.repository_owner == 'sofa-framework' }}
 
     steps:
+      - name: Propagate machine token into GITHUB_ENV
+        run: echo "GITHUB_TOKEN_POST_in_PR=${GH_TOKEN}" >> "$GITHUB_ENV"
+
       - name: Check Age and fast-merge Label
         id: check_age
         uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ env.GITHUB_TOKEN_POST_in_PR }}
           script: |
             // Get PR labels
             const labels = context.payload.pull_request.labels.map(label => label.name);

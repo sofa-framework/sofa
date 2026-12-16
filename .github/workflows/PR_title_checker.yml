@@ -13,11 +13,14 @@ jobs:
     if: ${{ github.repository_owner == 'sofa-framework' }}
 
     steps:
+    - name: Propagate machine token into GITHUB_ENV
+      run: echo "GITHUB_TOKEN_POST_in_PR=${GH_TOKEN}" >> "$GITHUB_ENV"
+
     - name: Check Pull Request Title
       id: title_check
       uses: actions/github-script@v7
       with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
+        github-token: ${{ env.GITHUB_TOKEN_POST_in_PR }}
         script: |
           const title = context.payload.pull_request.title;
           const prNumber = context.payload.pull_request.number;
