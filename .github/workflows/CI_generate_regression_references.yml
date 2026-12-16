@@ -1,4 +1,3 @@
-# >>> CI-UPDATE-REF BEGIN
 name: Generate regression references
 
 # ===============================================================
@@ -166,4 +165,3 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           python3 ci/scripts/ci_update_ref_finish.py
-# <<< CI-UPDATE-REF END
