@@ -178,6 +178,8 @@ bool MeshVTKLoader::doLoad()
     // -- Reading file
     if(!canLoad())
     {
+        delete reader;
+        reader = nullptr;
         return false;
     }
 
@@ -186,6 +188,7 @@ bool MeshVTKLoader::doLoad()
     this->setInputsData();
 
     delete reader;
+    reader = nullptr;
 
     return fileRead;
 }
@@ -523,27 +526,6 @@ bool MeshVTKLoader::setInputsMesh()
         }
 
     }
-    if (reader->inputPoints)
-    {
-        delete reader->inputPoints;
-    }
-    if (reader->inputNormals)
-    {
-        delete reader->inputNormals;
-    }
-    if (reader->inputPolygons)
-    {
-        delete reader->inputPolygons;
-    }
-    if (reader->inputCells)
-    {
-        delete reader->inputCells;
-    }
-    if (reader->inputCellTypes)
-    {
-        delete reader->inputCellTypes;
-    }
-
     return true;
 }
 
@@ -555,6 +537,7 @@ bool MeshVTKLoader::setInputsData()
         const char* dataname = inputPointData->name.c_str();
 
         BaseData* basedata = inputPointData->createSofaData();
+        m_dynamicData.emplace_back(basedata);
         this->addData(basedata, dataname);
         addOutputsToCallback("filename", {basedata});
 
@@ -565,6 +548,7 @@ bool MeshVTKLoader::setInputsData()
     {
         const char* dataname = inputCellData->name.c_str();
         BaseData* basedata = inputCellData->createSofaData();
+        m_dynamicData.emplace_back(basedata);
         this->addData(basedata, dataname);
         addOutputsToCallback("filename", {basedata});
     }
