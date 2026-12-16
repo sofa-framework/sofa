@@ -13,30 +13,30 @@
     <DefaultAnimationLoop/>
 
     <Node name="Beam">
-        <EigenBiCGSTAB name="linearSolver" template="CompressedRowSparseMatrixd" preconditioner="IncompleteLUT"
-                       iterations="1000" tolerance="1e-10"/>
-        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Preconditioner"/>
-        <RequiredPlugin pluginName="Sofa.Component.LinearSystem"/>
-        <MatrixLinearSystem name="preconditionerSystem" template="CompressedRowSparseMatrixd"/>
-        <SSORPreconditioner name="preconditioner" linearSystem="@preconditionerSystem"/>
-        <PreconditionedMatrixFreeSystem name="system" preconditionerSystem="@preconditionerSystem"/>
-        <PCGLinearSolver name="linearSolver" linearSystem="@system" preconditioner="@preconditioner" iterations="1000" tolerance="1e-20"/>
+        <EigenBiCGSTAB name="linearSolver" template="CompressedRowSparseMatrixd" 
+                       iterations="1000" tolerance="1e-20"
+                       preconditioner="IncompleteLUT"/>
+
         <StaticEquilibriumIntegrationScheme name="ode" linearSolver="@linearSolver" maxNbIterationsNewton="60"
                                             maxNbIterationsLineSearch="0" alwaysAdvanceNewton="true"
-                                            residualThreshold="1e-16" printLog="true"/>
+                                            residualThreshold="1e-16"/>
+
         <RegularGridTopology name="topology" n="21 3 3" min="0 0 0" max="10 1 1"/>
 
-        <BoxROI name="clampedFace" position="@topology.position" box="-0.1 -0.1 -0.1  0.1 1.1 1.1"/>
-        <BoxROI name="freeFace" position="@topology.position" box="9.9 -0.1 -0.1  10.1 1.1 1.1"/>
-        <BoxROI name="rest" position="@topology.position" box="-0.1 -0.1 -0.1  9.9 1.1 1.1"/>
-        <TransformPosition name="bent" input_position="@topology.position" fixedIndices="@rest.indices"
+        <BoxROI name="clampedEnd" position="@topology.position" box="-0.1 -0.1 -0.1  0.1 1.1 1.1"/>
+        <BoxROI name="rotatedEnd" position="@topology.position" box="9.9 -0.1 -0.1  10.1 1.1 1.1"/>
+        <BoxROI name="notRotated" position="@topology.position" box="-0.1 -0.1 -0.1  9.9 1.1 1.1"/>
+
+        <TransformPosition name="endRotation" input_position="@topology.position" fixedIndices="@notRotated.indices"
                            method="scaleRotationTranslation" rotation="0 0 70" translation="4.74114 -3.68230 0"/>
 
-        <MechanicalObject name="dofs" template="Vec3" rest_position="@topology.position"
-                          position="@bent.output_position"/>
-        <FixedProjectiveConstraint indices="@clampedFace.indices"/>
-        <FixedProjectiveConstraint indices="@freeFace.indices"/>
+        <MechanicalObject name="dofs" template="Vec3" rest_position="@topology.position" position="@endRotation.output_position"/>
+
+        <FixedProjectiveConstraint indices="@clampedEnd.indices"/>
+        <FixedProjectiveConstraint indices="@rotatedEnd.indices"/>
+
         <CorotationalFEMForceField name="fem" template="Vec3,Hexahedron" topology="@topology"
-                                   youngModulus="3000" poissonRatio="0.3" symmetrizeTangent="false"/>
+                                   youngModulus="3000" poissonRatio="0.3" 
+                                   consistentTangent="true" symmetrizeTangent="false"/>
     </Node>
 </Node>
