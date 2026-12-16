@@ -109,7 +109,7 @@ public:
      * It is the tangent (child-space) counterpart of applyDJT, which is its adjoint:
      * @f$ f^T \phi''(u, w) = u^T \, \mathrm{applyDJT}(f, w) @f$.
      *
-     * The default implementation does nothing, which is exact for linear mappings.
+     * The default implementation does nothing, and reports it if the mapping is not linear.
      *
      * @param mparams Mechanical parameters
      * @param out Child tangent vector, in which the result is accumulated
@@ -216,6 +216,11 @@ public:
 
 protected:
     bool testMechanicalState(BaseState* state);
+
+    /// Called by the default implementations of accumulateHessianTangents, which do nothing. If the
+    /// mapping is not linear, warn (once per mapping) that the method is not implemented and that
+    /// the second derivative is considered as null.
+    void reportMissingHessianTangents() const;
 
 public:
     bool insertInNode( objectmodel::BaseNode* node ) override;

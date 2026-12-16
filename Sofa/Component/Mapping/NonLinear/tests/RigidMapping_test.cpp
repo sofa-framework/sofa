@@ -83,6 +83,7 @@ struct RigidMappingTest : public sofa::mapping_test::Mapping_test<_RigidMapping>
     RigidMappingTest()
     {
         this->errorFactorDJ = 200;
+        this->setTestExecution(Inherit::TEST_accumulateHessianTangents, true);
 
         rigidMapping = static_cast<RigidMapping*>( this->mapping );
 

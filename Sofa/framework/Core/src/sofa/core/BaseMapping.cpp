@@ -61,7 +61,17 @@ bool BaseMapping::setTo( BaseState*  )
 void BaseMapping::accumulateHessianTangents(const MechanicalParams* /*mparams*/, MultiVecDerivId /*out*/,
                           ConstMultiVecDerivId /*u*/, ConstMultiVecDerivId /*w*/)
 {
-    // Default: null second derivative, i.e. a linear mapping
+    reportMissingHessianTangents();
+}
+
+void BaseMapping::reportMissingHessianTangents() const
+{
+    if (!isLinear())
+    {
+        msg_warning_once() << "'accumulateHessianTangents' is not implemented in this mapping, although "
+            "the mapping is not declared as linear: the second derivative of the mapping is considered "
+            "as null. If the mapping is linear, override isLinear() to return true.";
+    }
 }
 
 bool BaseMapping::areForcesMapped() const

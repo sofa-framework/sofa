@@ -192,7 +192,7 @@ public:
     void accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w) override;
 
     /// This method must be reimplemented by nonlinear mappings.
-    /// The default implementation does nothing, which is exact for linear mappings.
+    /// The default implementation does nothing, and reports it if the mapping is not linear.
     virtual void doAccumulateHessianTangents(
         const MechanicalParams* /* mparams */, const type::vector< DataVecDeriv_t<Out>*>& /* dataVecOut */,
         const type::vector<const DataVecDeriv_t<In1>*>& /* dataVecIn1U */,
@@ -200,6 +200,7 @@ public:
         const type::vector<const DataVecDeriv_t<In1>*>& /* dataVecIn1W */,
         const type::vector<const DataVecDeriv_t<In2>*>& /* dataVecIn2W */)
     {
+        this->reportMissingHessianTangents();
     }
 
     void init() override;

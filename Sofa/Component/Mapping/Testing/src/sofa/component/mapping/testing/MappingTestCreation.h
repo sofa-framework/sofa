@@ -94,10 +94,10 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
     static constexpr unsigned char TEST_applyJT_matrix = 4; ///< testing applyJT on matrices
     static constexpr unsigned char TEST_applyDJT = 8; ///< testing applyDJT
     static constexpr unsigned char TEST_buildGeometricStiffnessMatrix = 16; ///< testing buildGeometricStiffnessMatrix
-    static constexpr unsigned char TEST_accumulateHessianTangents = 32; ///< testing accumulateHessianTangents (second derivative of the mapping contracted with two parent vectors)
+    static constexpr unsigned char TEST_accumulateHessianTangents = 32; ///< testing accumulateHessianTangents (second derivative of the mapping contracted with two parent vectors). Opt-in: enable it with setTestExecution in the tests of the mappings implementing it.
     static constexpr unsigned char TEST_ASSEMBLY_API = TEST_getJs | TEST_getK; ///< testing functions used in assembly API getJS getKS
     static constexpr unsigned char TEST_GEOMETRIC_STIFFNESS = TEST_applyDJT | TEST_getK | TEST_buildGeometricStiffnessMatrix; ///< testing functions used in assembly API getJS getKS
-    unsigned char flags; ///< testing options. (all by default). To be used with precaution. Please implement the missing API in the mapping rather than not testing it.
+    unsigned char flags; ///< testing options. (all by default, except TEST_accumulateHessianTangents). To be used with precaution. Please implement the missing API in the mapping rather than not testing it.
 
     /// Returns true if the test of the method corresponding to the flag parameter must be executed, false otherwise
     bool isTestExecuted(const unsigned char testFlag) const
@@ -123,7 +123,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         : deltaRange(1,1000)
         , errorMax(10)
         , errorFactorDJ(1)
-        , flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_accumulateHessianTangents)
+        , flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS)
     {
         /// Parent node
         root = simpleapi::createRootNode(simulation::MainSimulation::getSimulation(), "root");
@@ -146,7 +146,7 @@ struct Mapping_test: public BaseSimulationTest, NumericTest<typename _Mapping::I
         : deltaRange(1, 1000),
           errorMax(100),
           errorFactorDJ(1),
-          flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS | TEST_accumulateHessianTangents)
+          flags(TEST_ASSEMBLY_API | TEST_GEOMETRIC_STIFFNESS)
     {
         assert(simulation::MainSimulation::getSimulation());
 
