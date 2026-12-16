@@ -36,8 +36,8 @@ using namespace sofa::defaulttype;
 using namespace core::behavior;
 
 NewmarkIntegrationScheme::NewmarkIntegrationScheme()
-: d_beta(initData(&d_beta,0.25,"beta","Factor controlling the 'implicitness' of the position computation with respect to the acceleration. 0.0 means explicit central difference, 1.0/0.6 means linear accelerations scheme") )
-, d_gamma(initData(&d_gamma,0.5,"gamma","Factor controlling the 'implicitness' of the velocity computation with respect to the acceleration. To insure unconditional stability, gamma must belong to [2*beta, 1/2]. ") )
+: d_beta(initData(&d_beta,0.25_sreal,"beta","Factor controlling the 'implicitness' of the position computation with respect to the acceleration. 0.0 means explicit central difference, 1.0/0.6 means linear accelerations scheme") )
+, d_gamma(initData(&d_gamma,0.5_sreal,"gamma","Factor controlling the 'implicitness' of the velocity computation with respect to the acceleration. To insure unconditional stability, gamma must belong to [2*beta, 1/2]. ") )
 {  }
 
 SReal NewmarkIntegrationScheme::getPositionUpdateDerivedFromAcceleration() const
