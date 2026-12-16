@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<Node name="root" dt="1">
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint] -->
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI] -->
+    <RequiredPlugin pluginName="Sofa.Component.Engine.Transform"/> <!-- Needed to use components [TransformPosition] -->
+    <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [StaticEquilibriumIntegrationScheme] -->
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [EigenBiCGSTAB] -->
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [CorotationalFEMForceField] -->
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/> <!-- Needed to use components [RegularGridTopology] -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
+    <VisualStyle displayFlags="showBehaviorModels showForceFields"/>
+    <DefaultAnimationLoop/>
+
+    <Node name="Beam">
+        <EigenBiCGSTAB name="linearSolver" template="CompressedRowSparseMatrixd" preconditioner="IncompleteLUT"
+                       iterations="1000" tolerance="1e-10"/>
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Preconditioner"/>
+        <RequiredPlugin pluginName="Sofa.Component.LinearSystem"/>
+        <MatrixLinearSystem name="preconditionerSystem" template="CompressedRowSparseMatrixd"/>
+        <SSORPreconditioner name="preconditioner" linearSystem="@preconditionerSystem"/>
+        <PreconditionedMatrixFreeSystem name="system" preconditionerSystem="@preconditionerSystem"/>
+        <PCGLinearSolver name="linearSolver" linearSystem="@system" preconditioner="@preconditioner" iterations="1000" tolerance="1e-20"/>
+        <StaticEquilibriumIntegrationScheme name="ode" linearSolver="@linearSolver" maxNbIterationsNewton="60"
+                                            maxNbIterationsLineSearch="0" alwaysAdvanceNewton="true"
+                                            residualThreshold="1e-16" printLog="true"/>
+        <RegularGridTopology name="topology" n="21 3 3" min="0 0 0" max="10 1 1"/>
+
+        <BoxROI name="clampedFace" position="@topology.position" box="-0.1 -0.1 -0.1  0.1 1.1 1.1"/>
+        <BoxROI name="freeFace" position="@topology.position" box="9.9 -0.1 -0.1  10.1 1.1 1.1"/>
+        <BoxROI name="rest" position="@topology.position" box="-0.1 -0.1 -0.1  9.9 1.1 1.1"/>
+        <TransformPosition name="bent" input_position="@topology.position" fixedIndices="@rest.indices"
+                           method="scaleRotationTranslation" rotation="0 0 70" translation="4.74114 -3.68230 0"/>
+
+        <MechanicalObject name="dofs" template="Vec3" rest_position="@topology.position"
+                          position="@bent.output_position"/>
+        <FixedProjectiveConstraint indices="@clampedFace.indices"/>
+        <FixedProjectiveConstraint indices="@freeFace.indices"/>
+        <CorotationalFEMForceField name="fem" template="Vec3,Hexahedron" topology="@topology"
+                                   youngModulus="3000" poissonRatio="0.3" symmetrizeTangent="false"/>
+    </Node>
+</Node>
