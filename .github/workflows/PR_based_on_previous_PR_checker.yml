@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: Check label pr based on previous PR
         env:
-          GITHUB_TOKEN:  ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN:  ${{ env.GH_TOKEN }}
         uses: actions/github-script@v7
         with:
           script: |
