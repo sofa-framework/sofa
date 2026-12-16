@@ -64,6 +64,12 @@ public:
 
     /// @brief Returns the set of available collision response types.
     std::set< std::string > getResponseList() const override;
+
+    /// @brief Adds the collision model to every sub-pipeline, so it is tested against all their models.
+    void addCollisionModel(sofa::core::CollisionModel* collisionModel) override;
+
+    /// @brief Removes the collision model from every sub-pipeline.
+    void removeCollisionModel(sofa::core::CollisionModel* collisionModel) override;
 protected:
     // -- Pipeline interface
 

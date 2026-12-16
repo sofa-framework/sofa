@@ -108,6 +108,18 @@ public:
 
     /// get the set of response available with the current collision pipeline
     virtual std::set< std::string > getResponseList() const=0;
+
+    /**
+     * Register a collision model added to the scene after initialization (e.g. the GUI mouse
+     * ray), so that it takes part in the collision detection.
+     * The default implementation does nothing, for pipelines gathering the scene collision
+     * models at each step.
+     */
+    virtual void addCollisionModel(CollisionModel* /*collisionModel*/) {}
+
+    /// Unregister a collision model previously registered with addCollisionModel.
+    virtual void removeCollisionModel(CollisionModel* /*collisionModel*/) {}
+
 protected:
     /// Remove collision response from last step
     virtual void doCollisionReset() = 0;
