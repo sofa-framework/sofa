@@ -21,7 +21,7 @@ jobs:
         id: check_age
         uses: actions/github-script@v7
         with:
-          github-token: ${{ env.GH_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             // Get PR labels
             const labels = context.payload.pull_request.labels.map(label => label.name);
