@@ -31,6 +31,8 @@
 
 #include <sofa/gui/component/performer/FixParticlePerformer.h>
 
+#include <limits>
+
 namespace collisionobbcapsule::detection::intersection
 {
 
@@ -62,20 +64,20 @@ bool RigidDiscreteIntersection::testIntersection(Ray& /*rRay*/, OBB& /*rOBB*/, c
     return false;
 }
 
-static float const c_fMin = -3.402823466e+38f;
-static float const c_fMax = 3.402823466e+38f;
+static constexpr SReal c_fMin = std::numeric_limits<SReal>::lowest();
+static constexpr SReal c_fMax = std::numeric_limits<SReal>::max();
 typedef Mat<3, 3, SReal> Mat33;
 
 int  RigidDiscreteIntersection::computeIntersection(Ray& rRay, OBB& rObb, OutputVector* contacts, const core::collision::Intersection*)
 {
     //Near intersection: ray to closest plat of slab
-    float fNear = c_fMin;
+    SReal fNear = c_fMin;
 
     //Far intersection: ray to farthest plane of slab
-    float fFar = c_fMax;
+    SReal fFar = c_fMax;
 
     //Epsilon: for checks between planes and direction of ray
-    float fEPSILON = 1e-4f;
+    constexpr SReal fEPSILON = SReal(1e-4);
 
     //Ray
     const type::Vec3& v3Origin = rRay.origin();
@@ -99,10 +101,10 @@ int  RigidDiscreteIntersection::computeIntersection(Ray& rRay, OBB& rObb, Output
     for (unsigned int i = 0; i < 3; i++)
     {
         type::Vec3 v3CurrAxis = m33Orientation.col(i); //TODO: implement the return of a reference instead of a copy of the column
-        float fR = (float)(v3CurrAxis * v3RayOriginToBoxCenter);
-        float fBoxMax = (float)v3HalfExtents[i];
-        float fBoxMin = (float)-v3HalfExtents[i];
-        float fNormal = 1.f;
+        SReal fR = (v3CurrAxis * v3RayOriginToBoxCenter);
+        SReal fBoxMax = v3HalfExtents[i];
+        SReal fBoxMin = -v3HalfExtents[i];
+        SReal fNormal = 1.f;
 
         //Check if planes are parallel
         if (fabs(v3Direction * v3CurrAxis) < fEPSILON)
@@ -115,15 +117,15 @@ int  RigidDiscreteIntersection::computeIntersection(Ray& rRay, OBB& rObb, Output
         else
         {
             // Ray not parallel to planes, so find intersection parameters
-            float fS = (float)(v3Direction * v3CurrAxis);
-            float fT0 = (fR + fBoxMax) / fS;
-            float fT1 = (fR + fBoxMin) / fS;
+            SReal fS = (v3Direction * v3CurrAxis);
+            SReal fT0 = (fR + fBoxMax) / fS;
+            SReal fT1 = (fR + fBoxMin) / fS;
 
             // Check ordering
             if (fT0 > fT1)
             {
                 //Swap them
-                float fTemp = fT0;
+                SReal fTemp = fT0;
                 fT0 = fT1;
                 fT1 = fTemp;
                 fNormal = -1.f;
@@ -163,7 +165,7 @@ int  RigidDiscreteIntersection::computeIntersection(Ray& rRay, OBB& rObb, Output
 
     bool bHit = false;
 
-    float fHitFraction = 0;
+    SReal fHitFraction = 0;
     type::Vec3 v3Normal;
     type::Vec3 v3HitLocation;
     // If ray starts inside box
@@ -173,7 +175,7 @@ int  RigidDiscreteIntersection::computeIntersection(Ray& rRay, OBB& rObb, Output
         if (fFar <= rRay.l())
         {
             bHit = true;
-            fHitFraction = fFar / (float)rRay.l();
+            fHitFraction = fFar / rRay.l();
             v3Normal = v3NormalAtFar;
             v3HitLocation = rRay.origin() + rRay.direction() * rRay.l() * fHitFraction;
         }
@@ -185,14 +187,14 @@ int  RigidDiscreteIntersection::computeIntersection(Ray& rRay, OBB& rObb, Output
         if (fabs(fNear - fFar) < fEPSILON)
         {
             bHit = true;
-            fHitFraction = fNear / (float)rRay.l();
+            fHitFraction = fNear / rRay.l();
             v3Normal = v3NormalAtNear;
             v3HitLocation = rRay.origin() + rRay.direction() * rRay.l();
         }
         else
         {
             bHit = true;
-            fHitFraction = fNear / (float)rRay.l();
+            fHitFraction = fNear / rRay.l();
             v3Normal = v3NormalAtNear;
             v3HitLocation = rRay.origin() + rRay.direction() * fNear;
 
