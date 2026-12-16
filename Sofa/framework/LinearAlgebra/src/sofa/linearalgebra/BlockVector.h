@@ -52,7 +52,7 @@ public:
         }
         void operator=(int v)
         {
-            type::Vec<N,T>::fill((float)v);
+            type::Vec<N,T>::fill(static_cast<T>(v));
         }
         void operator=(float v)
         {
