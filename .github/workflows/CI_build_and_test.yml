@@ -206,8 +206,10 @@ jobs:
           cd $WORKSPACE
 
           ## Clone Regression and use ci-depends-on structure
-          regression_branch=${{ inputs.sofa-branch-name }}
-          regression_repo_url="https://www.github.com/sofa-framework/Regression"
+          # regression_branch=${{ inputs.sofa-branch-name }}
+          # regression_repo_url="https://www.github.com/sofa-framework/Regression"
+          regression_branch=26_11_add_references_for_all_os
+          regression_repo_url="https://www.github.com/bakpaul/Regression"
 
 
           # check if ci has a ci-depends-on
