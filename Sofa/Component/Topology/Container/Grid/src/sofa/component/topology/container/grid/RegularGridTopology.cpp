@@ -23,6 +23,9 @@
 
 #include <sofa/core/ObjectFactory.h>
 
+#include <cmath>
+#include <limits>
+
 namespace sofa::component::topology::container::grid
 {
 
@@ -95,10 +98,18 @@ void RegularGridTopology::init()
     {
         const SReal w = d_cellWidth.getValue();
 
-        type::Vec3i grid;
-        grid[0]= (int)ceil((d_max.getValue()[0]-d_min.getValue()[0]) / w)+1;
-        grid[1]= (int)ceil((d_max.getValue()[1]-d_min.getValue()[1]) / w)+1;
-        grid[2]= (int)ceil((d_max.getValue()[2]-d_min.getValue()[2]) / w)+1;
+        // ceil must not create an additional cell when the extent is a multiple of the cell width up
+        // to rounding errors, e.g. (0.9 - 0.6) / 0.1 = 3.0000000000000004. The tolerance depends on the
+        // magnitude of the bounds because their subtraction amplifies their own rounding errors.
+        const auto computeNbNodes = [w, &min = d_min.getValue(), &max = d_max.getValue()](const int axis)
+        {
+            const SReal nbCells = (max[axis] - min[axis]) / w;
+            const SReal tolerance = 8 * std::numeric_limits<SReal>::epsilon()
+                * (std::abs(min[axis]) + std::abs(max[axis])) / std::abs(w);
+            return static_cast<int>(std::ceil(nbCells - tolerance)) + 1;
+        };
+
+        const type::Vec3i grid { computeNbNodes(0), computeNbNodes(1), computeNbNodes(2) };
         d_n.setValue(grid);
         setNbGridPoints();
     }
