@@ -522,13 +522,13 @@ bool PrecomputedWarpPreconditioner<TDataTypes>::addJMInvJt(linearalgebra::BaseMa
     if (linearalgebra::SparseMatrix<double>* j = dynamic_cast<linearalgebra::SparseMatrix<double>*>(J))
     {
         computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
+        ComputeResult(result, *j, fact);
         return true;
     }
     else if (linearalgebra::SparseMatrix<float>* j = dynamic_cast<linearalgebra::SparseMatrix<float>*>(J))
     {
         computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
+        ComputeResult(result, *j, fact);
         return true;
     }
 
@@ -536,7 +536,7 @@ bool PrecomputedWarpPreconditioner<TDataTypes>::addJMInvJt(linearalgebra::BaseMa
 }
 
 template<class TDataTypes> template<class JMatrix>
-void PrecomputedWarpPreconditioner<TDataTypes>::ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, float fact)
+void PrecomputedWarpPreconditioner<TDataTypes>::ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, SReal fact)
 {
     unsigned nl = 0;
     internalData.JRMinv.clear();
