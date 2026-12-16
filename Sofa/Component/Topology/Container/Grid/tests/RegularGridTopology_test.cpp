@@ -24,6 +24,7 @@
 using sofa::testing::BaseTest;
 
 #include <sofa/component/topology/container/grid/RegularGridTopology.h>
+#include <sofa/core/objectmodel/BaseObjectDescription.h>
 
 using sofa::core::objectmodel::New;
 using sofa::type::Vec3;
@@ -207,6 +208,58 @@ TEST_F(RegularGridTopology_test, regularGridPosition)
 TEST_F(RegularGridTopology_test, regularGridFindPoint)
 {
     ASSERT_TRUE(regularGridFindPoint());
+}
+
+/// The number of nodes is deduced from the bounds and the cell width
+TEST_F(RegularGridTopology_test, regularGridCellWidth)
+{
+    const auto checkGrid = [](const std::string& min, const std::string& max,
+                              const std::string& cellWidth, const int expectedNbNodes)
+    {
+        SCOPED_TRACE("min=" + min + " max=" + max + " cellWidth=" + cellWidth);
+        const sofa::type::Vec3i expected(expectedNbNodes, expectedNbNodes, expectedNbNodes);
+
+        // bounds given by the attributes xmin, xmax...
+        {
+            sofa::core::objectmodel::BaseObjectDescription description("grid", "RegularGridTopology");
+            for (const std::string axis : {"x", "y", "z"})
+            {
+                description.setAttribute(axis + "min", min);
+                description.setAttribute(axis + "max", max);
+            }
+            description.setAttribute("cellWidth", cellWidth);
+
+            const auto grid = New<RegularGridTopology>();
+            grid->parse(&description);
+            grid->init();
+            EXPECT_EQ(grid->d_n.getValue(), expected);
+        }
+
+        // bounds given by the Data min and max
+        {
+            sofa::core::objectmodel::BaseObjectDescription description("grid", "RegularGridTopology");
+            description.setAttribute("min", min + " " + min + " " + min);
+            description.setAttribute("max", max + " " + max + " " + max);
+            description.setAttribute("cellWidth", cellWidth);
+
+            const auto grid = New<RegularGridTopology>();
+            grid->parse(&description);
+            grid->init();
+            EXPECT_EQ(grid->d_n.getValue(), expected);
+        }
+    };
+
+    // the extent is a multiple of the cell width, but the division is not exact
+    checkGrid("0.6", "0.9", "0.1", 4);
+    checkGrid("-1.5", "-1.2", "0.1", 4);
+    checkGrid("100.6", "100.9", "0.1", 4);
+
+    // exact division
+    checkGrid("0", "1", "0.25", 5);
+
+    // the extent is not a multiple of the cell width: the number of cells is rounded up
+    checkGrid("0", "0.35", "0.1", 5);
+    checkGrid("0", "0.3001", "0.1", 5);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
