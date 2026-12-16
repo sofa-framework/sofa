@@ -24,6 +24,9 @@
 #include <sofa/geometry/config.h>
 #include <sofa/geometry/ElementType.h>
 #include <sofa/geometry/Edge.h>
+#include <sofa/type/fixed_array.h>
+#include <algorithm>
+#include <limits>
 
 namespace sofa::geometry
 {
@@ -258,6 +261,97 @@ struct Triangle
         return true;
     }
 
+
+    /**
+    * @brief    Compute where the segment [pA, pB], projected on the plane of Triangle (n0, n1, n2), crosses the edges of the triangle.
+    * @remark   Implementation for 3D only. Edge i is the edge opposite to node i: (n[i+1], n[i+2]).
+    * @remark   Each node is classified once by side of line (AB), with a tolerance relative to the triangle size: edges sharing
+    *           a node always agree on whether the line goes through it, and the result does not depend on the mesh scale.
+    * @param    n0, n1, n2 nodes of the triangle
+    * @param    pA, pB extremities of the segment
+    * @param    crossedEdges output: true for each edge crossed by the segment
+    * @param    edgeCoefs output: for each crossed edge i, barycentric coefficient of its first node n[i+1] at the intersection
+    * @return   true if at least one edge is crossed, false also if the triangle is degenerated or the projected segment too short
+    */
+    template<typename TReal>
+    [[nodiscard]]
+    static constexpr bool segmentIntersectionInPlane(const sofa::type::Vec<3, TReal>& n0, const sofa::type::Vec<3, TReal>& n1, const sofa::type::Vec<3, TReal>& n2,
+        const sofa::type::Vec<3, TReal>& pA, const sofa::type::Vec<3, TReal>& pB,
+        sofa::type::fixed_array<bool, 3>& crossedEdges, sofa::type::Vec<3, TReal>& edgeCoefs)
+    {
+        using Vec3 = sofa::type::Vec<3, TReal>;
+        constexpr TReal epsilon = std::numeric_limits<TReal>::epsilon();
+        constexpr TReal tol = static_cast<TReal>(EQUALITY_THRESHOLD);
+        constexpr TReal tol2 = tol * tol;
+
+        crossedEdges = { false, false, false };
+        edgeCoefs = { 0, 0, 0 };
+
+        // Work in triangle size unit (the only sqrt): all tolerances below are then relative and compared squared
+        const TReal size2 = std::max({ (n1 - n0).norm2(), (n2 - n1).norm2(), (n0 - n2).norm2() });
+        if (size2 <= 0)
+            return false;
+        const TReal invSize = static_cast<TReal>(1) / std::sqrt(size2);
+        const sofa::type::fixed_array<Vec3, 3> p = { Vec3(0, 0, 0), (n1 - n0) * invSize, (n2 - n0) * invSize };
+        const Vec3 a = (pA - n0) * invSize;
+
+        const Vec3 normal = sofa::type::cross(p[1], p[2]);
+        const TReal normal2 = sofa::type::dot(normal, normal);
+        if (normal2 <= epsilon * epsilon) // degenerated triangle
+            return false;
+
+        // [AB] projected on the triangle plane
+        Vec3 ab = (pB - pA) * invSize;
+        ab -= normal * (sofa::type::dot(ab, normal) / normal2);
+        const TReal ab2 = sofa::type::dot(ab, ab);
+        if (ab2 <= tol2)
+            return false;
+
+        // Side of each node regarding line (AB): triple product = signed distance * |normal| * |AB|, A does not need to be projected.
+        // Nodes closer than tol are set on the line, so an edge is crossed iff its nodes are on different sides or one is on the line.
+        const TReal sideTol2 = tol2 * normal2 * ab2;
+        sofa::type::fixed_array<TReal, 3> side;
+        for (unsigned int i = 0; i < 3; ++i)
+        {
+            side[i] = sofa::type::dot(normal, sofa::type::cross(ab, p[i] - a));
+            if (side[i] * side[i] < sideTol2)
+                side[i] = 0;
+        }
+
+        bool crossed = false;
+        for (unsigned int i = 0; i < 3; ++i)
+        {
+            const unsigned int i0 = (i + 1) % 3;
+            const unsigned int i1 = (i + 2) % 3;
+            const TReal s0 = side[i0];
+            const TReal s1 = side[i1];
+
+            TReal coef0 = 0;
+            if (s0 == 0 && s1 == 0) // edge on line (AB), not considered
+                continue;
+            else if (s0 == 0)
+                coef0 = 1;
+            else if (s1 == 0)
+                coef0 = 0;
+            else if ((s0 > 0) == (s1 > 0)) // both nodes on the same side
+                continue;
+            else
+                coef0 = s1 / (s1 - s0);
+
+            // Intersection parameter on [AB] should be in [-tol / |AB|, 1 + tol / |AB|], tested on d = parameter * |AB|^2
+            const Vec3 inter = p[i0] * coef0 + p[i1] * (1 - coef0);
+            const TReal d = sofa::type::dot(inter - a, ab);
+            const TReal dEnd = d - ab2;
+            if ((d < 0 && d * d > tol2 * ab2) || (dEnd > 0 && dEnd * dEnd > tol2 * ab2))
+                continue;
+
+            crossedEdges[i] = true;
+            edgeCoefs[i] = coef0;
+            crossed = true;
+        }
+
+        return crossed;
+    }
 
     /**
     * @brief	Test if a ray intersects a triangle, and gives barycentric coordinates of the intersection if applicable
