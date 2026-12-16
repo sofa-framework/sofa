@@ -601,7 +601,7 @@ typename HexahedronFEMForceField<DataTypes>::Mat33 HexahedronFEMForceField<DataT
     Real t180 = t172*signy0;                      // m^-2            (J2J2       sy0   )
     Real t181 = t180*signz0;                      // m^-2            (J2J2       sy0sz0)
     // kg m^-6 s^-2
-    K(0,0) = (float)(t4*t7/36.0+t10*signz0*t13/12.0+t16*t18/24.0+t4*t21/72.0+
+    K(0,0) = (Real)(t4*t7/36.0+t10*signz0*t13/12.0+t16*t18/24.0+t4*t21/72.0+
             t24*t25/24.0+t24*t28/24.0+t1*signz0*t32/8.0+t10*t12/8.0+t16*t37/24.0+t2*t17/8.0);
     // K00 = (J0J0    sx0sy0sz0)(W       sx1sy1sz1)/36
     //     + (J0J0       sy0sz0)(W          sy1sz1)/12
@@ -613,25 +613,25 @@ typename HexahedronFEMForceField<DataTypes>::Mat33 HexahedronFEMForceField<DataT
     //     + (J0J0       sy0   )(W          sy1   )/8
     //     + (J0J0    sx0   sz0)(W       sx1   sz1)/24
     //     + (J0J0    sx0      )(U       sx1      )/8
-    K(0,1) = (float)(t43*signz0*t45*t6/24.0+t50*t53/24.0+t43*t56/8.0+t49*t51*
+    K(0,1) = (Real)(t43*signz0*t45*t6/24.0+t50*t53/24.0+t43*t56/8.0+t49*t51*
             signx1/8.0);
     // K01 = (J0      sx0   sz0)(VJ1        sy1sz1)/24
     //     + (J0         sy0sz0)(WJ1     sx1   sz1)/24
     //     + (J0      sx0      )(VJ1        sy1   )/8
     //     + (J0         sy0   )(WJ1     sx1      )/8
-    K(0,2) = (float)(t43*signy0*t64*t6/24.0+t50*t70/24.0+t43*t73/8.0+J_1(0,0)*signz0
+    K(0,2) = (Real)(t43*signy0*t64*t6/24.0+t50*t70/24.0+t43*t73/8.0+J_1(0,0)*signz0
             *t68*signx1/8.0);
     // K02 = (J0      sx0sy0   )(VJ2        sy1sz1)/24
     //     + (J0         sy0sz0)(WJ2     sx1sy1   )/24
     //     + (J0      sx0      )(VJ2           sz1)/8
     //     + (J0            sz0)(WJ2     sx1      )/8
-    K(1,0) = (float)(t81*signz0*t83*t52/24.0+t88*t90/24.0+t81*t93/8.0+t87*t89*
+    K(1,0) = (Real)(t81*signz0*t83*t52/24.0+t88*t90/24.0+t81*t93/8.0+t87*t89*
             signy1/8.0);
     // K10 = (J1         sy0sz0)(VJ0     sx1   sz1)/24
     //     + (J1      sx0   sz0)(WJ0        sy1sz1)/24
     //     + (J1         sy0   )(VJ0     sx1      )/8
     //     + (J1      sx0      )(WJ0        sy1   )/8
-    K(1,1) = (float)(t102*t7/36.0+t102*t21/72.0+t101*signz0*t37/12.0+t111*t113
+    K(1,1) = (Real)(t102*t7/36.0+t102*t21/72.0+t101*signz0*t37/12.0+t111*t113
             /24.0+t116*t28/24.0+t100*signz0*t32/8.0+t111*t13/24.0+t116*t25/24.0+t110*t112/
             8.0+t101*t5/8.0);
     // K11 = (J1J1    sx0sy0sz0)(W       sx1sy1sz1)/36
@@ -644,25 +644,25 @@ typename HexahedronFEMForceField<DataTypes>::Mat33 HexahedronFEMForceField<DataT
     //     + (J1J1    sx0sy0   )(U       sx1sy1   )/24
     //     + (J1J1       sy0   )(U          sy1   )/8
     //     + (J1J1    sx0      )(W       sx1      )/8
-    K(1,2) = (float)(t87*signy0*t64*t52/24.0+t88*t70/24.0+t81*t73/8.0+J_1(1,1)*
+    K(1,2) = (Real)(t87*signy0*t64*t52/24.0+t88*t70/24.0+t81*t73/8.0+J_1(1,1)*
             signz0*t68*signy1/8.0);
     // K12 = (J1      sx0sy0   )(VJ2     sx1   sz1)/24
     //     + (J1      sx0   sz0)(WJ2     sx1sy1   )/24
     //     + (J1         sy0   )(VJ2           sz1)/8
     //     + (J1            sz0)(WJ2        sy1   )/8
-    K(2,0) = (float)(t144*signz0*t83*t69/24.0+t150*t90/24.0+t153*t93/8.0+t149*
+    K(2,0) = (Real)(t144*signz0*t83*t69/24.0+t150*t90/24.0+t153*t93/8.0+t149*
             t89*signz1/8.0);
     // K20 = (J2         sy0sz0)(VJ0     sx1sy1   )/24
     //     + (J2      sx0sy0   )(WJ0        sy1sz1)/24
     //     + (J2            sz0)(VJ0     sx1      )/8
     //     + (J2      sx0      )(WJ0           sz1)/8
-    K(2,1) = (float)(t149*signz0*t45*t69/24.0+t150*t53/24.0+t153*t56/8.0+t144*
+    K(2,1) = (Real)(t149*signz0*t45*t69/24.0+t150*t53/24.0+t153*t56/8.0+t144*
             t51*signz1/8.0);
     // K21 = (J2      sx0   sz0)(VJ1     sx1sy1   )/24
     //     + (J2      sx0sy0   )(WJ1     sx1   sz1)/24
     //     + (J2            sz0)(VJ1        sy1   )/8
     //     + (J2         sy0   )(WJ1           sz1)/8
-    K(2,2) = (float)(t174*t7/36.0+t177*t37/24.0+t181*t13/24.0+t174*t21/72.0+
+    K(2,2) = (Real)(t174*t7/36.0+t177*t37/24.0+t181*t13/24.0+t174*t21/72.0+
             t173*signy0*t28/12.0+t180*t12/8.0+t181*t113/24.0+t177*t18/24.0+t172*signz0*u*
             signz1/8.0+t173*t5/8.0);
     // K22 = (J2J2    sx0sy0sz0)(W       sx1sy1sz1)/36
