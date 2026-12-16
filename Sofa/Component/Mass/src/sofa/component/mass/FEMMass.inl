@@ -30,7 +30,7 @@ namespace sofa::component::mass
 
 template <class TDataTypes, class TElementType>
 FEMMass<TDataTypes, TElementType>::FEMMass()
-    : d_lumping(initData(&d_lumping, "lumping","If true, the mass matrix is lumped, meaning the mass matrix is approximated to a diagonal matrix (summing all mass values of a line on the diagonal)"))
+    : d_lumping(initData(&d_lumping, "lumping","If true, the mass matrix is lumped, meaning the mass matrix is approximated to a diagonal matrix. For linear elements, all the mass values of a line are summed on the diagonal. For quadratic elements, the diagonal is scaled to preserve the total mass"))
     , l_nodalMassDensity(initLink("nodalMassDensity", "Link to nodal mass density"))
 {
     this->addUpdateCallback("recomputeMass", {&this->d_lumping},
@@ -162,17 +162,51 @@ void FEMMass<TDataTypes, TElementType>::calculateElementMassMatrix(
 
             if (lumping)
             {
-                ElementMassMatrix lumped{};
-                for (sofa::Size i = 0; i < NumberOfNodesInElement; ++i)
-                {
-                    Real_t<DataTypes> rowSum = 0;
-                    for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
-                        rowSum += elementMassMatrix(i, j);
-                    lumped(i, i) = rowSum;
-                }
-                elementMassMatrix = lumped;
+                elementMassMatrix = lumpElementMassMatrix(elementMassMatrix);
             }
         });
+}
+
+template <class TDataTypes, class TElementType>
+auto FEMMass<TDataTypes, TElementType>::lumpElementMassMatrix(
+    const ElementMassMatrix& elementMassMatrix) -> ElementMassMatrix
+{
+    ElementMassMatrix lumped{};
+
+    if constexpr (FiniteElement::InterpolationOrder == 1)
+    {
+        for (sofa::Size i = 0; i < NumberOfNodesInElement; ++i)
+        {
+            for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
+            {
+                lumped(i, i) += elementMassMatrix(i, j);
+            }
+        }
+    }
+    else
+    {
+        Real_t<DataTypes> total = 0;
+        Real_t<DataTypes> trace = 0;
+        for (sofa::Size i = 0; i < NumberOfNodesInElement; ++i)
+        {
+            trace += elementMassMatrix(i, i);
+            for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
+            {
+                total += elementMassMatrix(i, j);
+            }
+        }
+
+        // the trace is zero if the element is degenerate, or if the density is zero
+        if (trace != 0)
+        {
+            for (sofa::Size i = 0; i < NumberOfNodesInElement; ++i)
+            {
+                lumped(i, i) = elementMassMatrix(i, i) * (total / trace);
+            }
+        }
+    }
+
+    return lumped;
 }
 
 template <class TDataTypes, class TElementType>

@@ -211,7 +211,8 @@ struct DenseMatrixAccumulator : public sofa::core::behavior::MassMatrixAccumulat
 /// by a different factor along each axis. `expected(i, j)` is the expected entry for the nodes i
 /// and j, in the reference element.
 template<class ElementType>
-void testElementMassMatrix(const sofa::type::vector<SReal>& nodalMassDensity, const auto& expected)
+void testElementMassMatrix(const sofa::type::vector<SReal>& nodalMassDensity, const auto& expected,
+                           bool lumping = false)
 {
     using DataTypes = defaulttype::Vec3Types;
     using FiniteElement = sofa::fem::FiniteElement<ElementType, DataTypes>;
@@ -253,6 +254,7 @@ void testElementMassMatrix(const sofa::type::vector<SReal>& nodalMassDensity, co
     root->addObject(density);
 
     const auto mass = sofa::core::objectmodel::New<FEMMass<DataTypes, ElementType>>();
+    mass->d_lumping.setValue(lumping);
     root->addObject(mass);
 
     sofa::simulation::node::initRoot(root.get());
@@ -454,6 +456,69 @@ TEST(FEMMass, quadraticTetrahedronEntries)
         .sameVertex = 6 * s, .differentVertices = s,
         .vertexOnEdge = -4 * s, .vertexOutOfEdge = -6 * s,
         .sameEdge = 32 * s, .adjacentEdges = 16 * s, .oppositeEdges = 8 * s});
+}
+
+namespace
+{
+/// The matrix must be diagonal. `expected(i)` is the expected entry of the node i.
+template<class ElementType>
+void testLumpedElement(const auto& expected)
+{
+    testElementMassMatrix<ElementType>({1},
+        [&](sofa::Size i, sofa::Size j) { return i == j ? expected(i) : 0.; }, true);
+}
+
+/// The lumped matrix of a quadratic edge, quad or hexahedron corresponds to the Simpson's rule
+template<class ElementType>
+void testLumpedQuadraticTensorProductElement()
+{
+    testLumpedElement<ElementType>([](sofa::Size i)
+    {
+        double entry = 1;
+        for (const auto q : referenceNodes<ElementType>[i])
+        {
+            entry *= q == 0 ? 4. / 3. : 1. / 3.;
+        }
+        return entry;
+    });
+}
+} // namespace
+
+TEST(FEMMass, lumpedTetrahedronEntries)
+{
+    constexpr double volume = 1. / 6.;
+    testLumpedElement<sofa::geometry::Tetrahedron>([](sofa::Size) { return volume / 4.; });
+}
+
+TEST(FEMMass, lumpedQuadraticEdgeEntries)
+{
+    testLumpedQuadraticTensorProductElement<sofa::geometry::QuadraticEdge>();
+}
+
+TEST(FEMMass, lumpedQuadraticQuadEntries)
+{
+    testLumpedQuadraticTensorProductElement<sofa::geometry::QuadraticQuad>();
+}
+
+TEST(FEMMass, lumpedQuadraticHexahedronEntries)
+{
+    testLumpedQuadraticTensorProductElement<sofa::geometry::QuadraticHexahedron>();
+}
+
+/// The sum of the rows would be zero at the vertices
+TEST(FEMMass, lumpedQuadraticTriangleEntries)
+{
+    constexpr double area = 1. / 2.;
+    testLumpedElement<sofa::geometry::QuadraticTriangle>(
+        [](sofa::Size i) { return i < 3 ? area / 19. : area * 16. / 57.; });
+}
+
+/// The sum of the rows would be negative at the vertices
+TEST(FEMMass, lumpedQuadraticTetrahedronEntries)
+{
+    constexpr double volume = 1. / 6.;
+    testLumpedElement<sofa::geometry::QuadraticTetrahedron>(
+        [](sofa::Size i) { return i < 4 ? volume / 36. : volume * 4. / 27.; });
 }
 
 } // namespace sofa::component::mass::testing

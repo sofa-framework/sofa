@@ -226,6 +226,16 @@ protected:
     void calculateElementMassMatrix(const auto& elements, sofa::type::vector<ElementMassMatrix> &elementMassMatrices);
 
     /**
+     * @brief Approximates an element mass matrix by a diagonal matrix with the same total mass.
+     *
+     * - Linear elements: the values of each row are summed on the diagonal.
+     * - Quadratic elements: the diagonal is scaled to preserve the total (HRZ lumping). The sum of
+     *   the rows is not suitable: at the vertices, it is zero for a triangle, and negative for a
+     *   tetrahedron.
+     */
+    static ElementMassMatrix lumpElementMassMatrix(const ElementMassMatrix& elementMassMatrix);
+
+    /**
      * @brief Assembles the global mass matrix from individual element mass matrices.
      *
      * This method takes the precomputed local mass matrices and distributes their contributions
