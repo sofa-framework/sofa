@@ -296,7 +296,10 @@ void TransformEngine<DataTypes>::doUpdate()
 
     if constexpr (!std::is_same_v<DataTypes, defaulttype::Rigid3Types>)
     {
-        msg_warning_when(localFrame) << "'" << d_localFrame.getName() << "' is only supported for Rigid3 and is ignored for template '" << DataTypes::Name() << "'";
+        if (localFrame)
+        {
+            msg_warning_once() << "'" << d_localFrame.getName() << "' is only supported for Rigid3 and is ignored for template '" << DataTypes::Name() << "'";
+        }
     }
 
     //Create the object responsible for the transformations
