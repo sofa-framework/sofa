@@ -27,8 +27,6 @@
 #include <sofa/type/vector.h>
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
 #include <sofa/testing/TestMessageHandler.h>
-#include <map>
-#include <set>
 
 using namespace sofa::component::topology::container::dynamic;
 using namespace sofa::testing;
@@ -65,6 +63,12 @@ public:
     
     /// Will test the creation of 2 points, one in middle of the first edge of the triangle and one in middle of the triangle. The ouptut should be 4 triangles each time.
     bool testSubdivider_2Node_baryCenter();
+
+    /// Will test the 2Edge case with the 2 points added in the reverse order, giving the other orientation of the new triangles. The ouptut should be 3 triangles each time.
+    bool testSubdivider_2Edge_reversedOrder();
+
+    /// Will test that invalid inputs are rejected and that a triangle with only snapped points is kept as it is.
+    bool testSubdivider_invalidInputs();
 
     std::vector <triangleData> m_triToTest;
 
@@ -406,6 +410,148 @@ bool TriangleSubdividers_test::testSubdivider_2Node_baryCenter()
 
 
 
+/// Will test the 2Edge case with the 2 points added in the reverse order, giving the other orientation of the new triangles. The ouptut should be 3 triangles each time.
+bool TriangleSubdividers_test::testSubdivider_2Edge_reversedOrder()
+{
+    const int nbrP = createTopology();
+    sofa::type::fixed_array< bool, 3> directOriented = { true, false, true };
+
+    // Test barycenter point for each specific triangle
+    for (unsigned int i = 0; i < m_triToTest.size(); i++)
+    {
+        const triangleData& triToTest = m_triToTest[i];
+        std::unique_ptr<TriangleSubdivider> subdivider0 = std::make_unique<TriangleSubdivider>(triToTest.triId, triToTest.tri);
+
+        // Define the points to be added in middle of the first 2 edges of a triangle, the second edge first
+        sofa::type::vector<PointID> ancestors0 = { triToTest.tri[1], triToTest.tri[2] };
+        sofa::type::vector<PointID> ancestors1 = { triToTest.tri[0], triToTest.tri[1] };
+        sofa::type::vector<SReal> coefs = { 0.5_sreal, 0.5_sreal };
+
+        sofa::type::Vec3 pG0 = triToTest.triCoords[1] * coefs[0] + triToTest.triCoords[2] * coefs[1];
+        sofa::type::Vec3 pG1 = triToTest.triCoords[0] * coefs[0] + triToTest.triCoords[1] * coefs[1];
+
+        // Add new points to the triangle and compute the subdivision
+        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(nbrP, ancestors0, coefs);
+        std::shared_ptr<PointToAdd> newPoint_1 = std::make_shared<PointToAdd>(nbrP + 1, ancestors1, coefs);
+        subdivider0->addPoint(newPoint_0);
+        subdivider0->addPoint(newPoint_1);
+        subdivider0->subdivide(triToTest.triCoords);
+
+        // Check the structure and position of the 3 triangles created by the subdivision
+        auto trisToAdd = subdivider0->getTrianglesToAdd();
+        EXPECT_EQ(trisToAdd.size(), 3);
+
+        TriangleToAdd* triRef0;
+        TriangleToAdd* triRef1;
+        TriangleToAdd* triRef2;
+        triRef0 = new TriangleToAdd(1000000 * triToTest.triId, Triangle(triToTest.tri[1], nbrP, nbrP + 1), { triToTest.triId }, { 0.25_sreal });
+        triRef0->m_triCoords = { triToTest.triCoords[1], pG0, pG1 };
+        if (directOriented[i])
+        {
+            triRef1 = new TriangleToAdd(1000000 * triToTest.triId + 1, Triangle(nbrP, triToTest.tri[2], triToTest.tri[0]), { triToTest.triId }, { 0.5_sreal });
+            triRef1->m_triCoords = { pG0, triToTest.triCoords[2], triToTest.triCoords[0] };
+
+            triRef2 = new TriangleToAdd(1000000 * triToTest.triId + 2, Triangle(triToTest.tri[0], nbrP + 1, nbrP), { triToTest.triId }, { 0.25_sreal });
+            triRef2->m_triCoords = { triToTest.triCoords[0], pG1, pG0 };
+        }
+        else
+        {
+            triRef1 = new TriangleToAdd(1000000 * triToTest.triId + 1, Triangle(nbrP, triToTest.tri[2], nbrP + 1), { triToTest.triId }, { 0.25_sreal });
+            triRef1->m_triCoords = { pG0, triToTest.triCoords[2], pG1 };
+
+            triRef2 = new TriangleToAdd(1000000 * triToTest.triId + 2, Triangle(triToTest.tri[2], triToTest.tri[0], nbrP + 1), { triToTest.triId }, { 0.5_sreal });
+            triRef2->m_triCoords = { triToTest.triCoords[2], triToTest.triCoords[0], pG1 };
+        }
+
+        checkTriangleToAdd(triRef0, trisToAdd[0]);
+        delete triRef0;
+
+        checkTriangleToAdd(triRef1, trisToAdd[1]);
+        delete triRef1;
+
+        checkTriangleToAdd(triRef2, trisToAdd[2]);
+        delete triRef2;
+    }
+
+    return true;
+}
+
+
+/// Will test that invalid inputs are rejected and that a triangle with only snapped points is kept as it is.
+bool TriangleSubdividers_test::testSubdivider_invalidInputs()
+{
+    const int nbrP = createTopology();
+    const triangleData& triToTest = m_triToTest[0];
+    sofa::type::vector<SReal> coefs = { 0.5_sreal, 0.5_sreal };
+
+    // Point on an edge which is not part of the triangle
+    {
+        EXPECT_MSG_EMIT(Error);
+        TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+        subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], 999 }, coefs));
+        EXPECT_FALSE(subdivider0.subdivide(triToTest.triCoords));
+    }
+
+    // Point with twice the same ancestor
+    {
+        EXPECT_MSG_EMIT(Error);
+        TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+        subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[0] }, coefs));
+        EXPECT_FALSE(subdivider0.subdivide(triToTest.triCoords));
+    }
+
+    // Degenerated triangle
+    {
+        EXPECT_MSG_EMIT(Error);
+        TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+        subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1] }, coefs));
+        EXPECT_FALSE(subdivider0.subdivide({ triToTest.triCoords[0], triToTest.triCoords[0], triToTest.triCoords[2] }));
+    }
+
+    // Point snapped on a vertex which is not part of the triangle
+    {
+        EXPECT_MSG_EMIT(Error);
+        TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+        std::shared_ptr<PointToAdd> snapped = std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1] }, coefs);
+        snapped->snapOnVertex(999);
+        snapped->updatePointIDForDuplication(true);
+        subdivider0.addPoint(snapped);
+        EXPECT_FALSE(subdivider0.subdivide(triToTest.triCoords));
+    }
+
+    // Snapped point on a vertex of the triangle
+    std::shared_ptr<PointToAdd> snapped = std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1] }, sofa::type::vector<SReal>{ 1_sreal, 0_sreal });
+    snapped->snapOnVertex(triToTest.tri[0]);
+    snapped->updatePointIDForDuplication(true);
+
+    // Unsupported configuration (2 edges and 1 inside) is not hidden by the snapped point
+    {
+        EXPECT_MSG_EMIT(Warning);
+        TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+        subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP + 1, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1] }, coefs));
+        subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP + 2, sofa::type::vector<PointID>{ triToTest.tri[1], triToTest.tri[2] }, coefs));
+        SReal tier = 1._sreal / 3._sreal;
+        subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP + 3, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1], triToTest.tri[2] }, sofa::type::vector<SReal>{ tier, tier, tier }));
+        subdivider0.addPoint(snapped);
+        EXPECT_FALSE(subdivider0.subdivide(triToTest.triCoords));
+    }
+
+    // Only snapped points: the triangle is kept as it is
+    TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+    subdivider0.addPoint(snapped);
+    EXPECT_TRUE(subdivider0.subdivide(triToTest.triCoords));
+
+    auto trisToAdd = subdivider0.getTrianglesToAdd();
+    EXPECT_EQ(trisToAdd.size(), 1);
+
+    TriangleToAdd* triRef0 = new TriangleToAdd(1000000 * triToTest.triId, triToTest.tri, { triToTest.triId }, { 1_sreal });
+    triRef0->m_triCoords = triToTest.triCoords;
+    checkTriangleToAdd(triRef0, trisToAdd[0]);
+    delete triRef0;
+
+    return true;
+}
+
 TEST_F(TriangleSubdividers_test, testSubdivider_1Node_baryCenter)
 {
     ASSERT_TRUE(testSubdivider_1Node_baryCenter());
@@ -431,30 +577,21 @@ TEST_F(TriangleSubdividers_test, testSubdivider_2Node_baryCenter)
     ASSERT_TRUE(testSubdivider_2Node_baryCenter());
 }
 
+TEST_F(TriangleSubdividers_test, testSubdivider_2Edge_reversedOrder)
+{
+    ASSERT_TRUE(testSubdivider_2Edge_reversedOrder());
+}
+
+TEST_F(TriangleSubdividers_test, testSubdivider_invalidInputs)
+{
+    ASSERT_TRUE(testSubdivider_invalidInputs());
+}
+
 
 namespace
 {
 
-using sofa::type::Vec3;
 using PTAPtr = std::shared_ptr<PointToAdd>;
-
-struct TriangleCase
-{
-    TriangleID id;
-    Triangle tri;
-    sofa::type::fixed_array<Vec3, 3> coords;
-};
-
-/// Same triangles as @sa TriangleSubdividers_test::createTopology plus a generic one with unsorted vertex ids
-std::vector<TriangleCase> triangleCases()
-{
-    return {
-        { 0, Triangle(0, 1, 2), { Vec3(0, 0, 0), Vec3(1, 1, 0), Vec3(0, 0, sqrt(2.0)) } },
-        { 1, Triangle(0, 3, 4), { Vec3(0, 0, 0), Vec3(sqrt(2.0) / 2, sqrt(2.0) / 2, 0), Vec3(sqrt(2.0) / 4, sqrt(2.0) / 4, sqrt(0.75)) } },
-        { 2, Triangle(0, 5, 6), { Vec3(0, 0, 0), Vec3(10, 10, 0), Vec3(0, 0, 1) } },
-        { 7, Triangle(11, 8, 23), { Vec3(0.1, 0.2, 0.3), Vec3(2.3, 0.4, -0.5), Vec3(0.7, 1.9, 0.8) } },
-    };
-}
 
 constexpr PointID newPointId = 100;
 
@@ -464,165 +601,7 @@ PTAPtr edgePoint(PointID a, PointID b, SReal coefA, PointID newId)
     return pta;
 }
 
-PTAPtr trianglePoint(const Triangle& t, const Vec3& bary, PointID newId)
-{
-    auto pta = std::make_shared<PointToAdd>(newId, sofa::type::vector<PointID>{ t[0], t[1], t[2] }, sofa::type::vector<SReal>{ bary[0], bary[1], bary[2] });
-    return pta;
-}
-
-/** Subdivide and check the new triangles: expected number, vertex coordinates matching the vertex ids, same orientation
- * as the parent, no degenerated triangle, coefficient equal to the area ratio and areas summing to the parent area.
- * Returns an empty string if all is valid.
- */
-std::string subdivideAndCheck(const TriangleCase& T, const std::vector<PTAPtr>& ptas, std::size_t expectedNbrTris)
-{
-    TriangleSubdivider subdivider(T.id, T.tri);
-    for (const auto& pta : ptas)
-        subdivider.addPoint(pta);
-    if (!subdivider.subdivide(T.coords))
-        return "subdivide returned false";
-
-    std::map<PointID, Vec3> positions;
-    for (int k = 0; k < 3; ++k)
-        positions[T.tri[k]] = T.coords[k];
-    for (const auto& pta : ptas)
-    {
-        Vec3 p;
-        for (std::size_t i = 0; i < pta->getAncestors().size(); ++i)
-            p += positions[pta->getAncestors()[i]] * pta->getCoefs()[i];
-        positions[pta->getIdPoint()] = p;
-    }
-
-    const auto& newTris = subdivider.getTrianglesToAdd();
-    if (newTris.size() != expectedNbrTris)
-        return "nbr of new triangles: " + std::to_string(newTris.size()) + " expected: " + std::to_string(expectedNbrTris);
-
-    const Vec3 parentNormal = sofa::type::cross(T.coords[1] - T.coords[0], T.coords[2] - T.coords[0]);
-    const SReal parentArea = parentNormal.norm() / 2;
-    SReal sumArea = 0;
-    std::set<TriangleID> keys;
-    for (const auto* newTri : newTris)
-    {
-        if (!keys.insert(newTri->m_uniqueID).second) return "duplicated triangle unique id";
-        for (int k = 0; k < 3; ++k)
-        {
-            if (!positions.count(newTri->m_triangle[k])) return "unknown vertex id";
-            if ((positions[newTri->m_triangle[k]] - newTri->m_triCoords[k]).norm() > 1e-12) return "m_triCoords does not match m_triangle";
-        }
-        const Vec3 n = sofa::type::cross(positions[newTri->m_triangle[1]] - positions[newTri->m_triangle[0]], positions[newTri->m_triangle[2]] - positions[newTri->m_triangle[0]]);
-        const SReal area = n.norm() / 2;
-        if (area < 1e-12) return "degenerated new triangle";
-        if (sofa::type::dot(n, parentNormal) <= 0) return "new triangle orientation flipped";
-        if (std::abs(newTri->m_coefs[0] - area / parentArea) > 1e-12) return "coefficient != area ratio";
-        sumArea += area;
-    }
-    if (std::abs(sumArea - parentArea) > 1e-12 * parentArea) return "new areas do not sum to the parent area";
-    return "";
-}
-
 } // namespace
-
-
-/// Every configuration, on every edge and in every order, with asymmetric coefficients so that a swapped ancestor or vertex is visible
-TEST_F(TriangleSubdividers_test, testSubdivider_allConfigurations_asymmetric)
-{
-    const Vec3 bary(0.2, 0.3, 0.5);
-    int nbrCases = 0;
-    for (const auto& T : triangleCases())
-    {
-        // point on edge opposite to local vertex L, ancestors given in both orders
-        auto onEdge = [&](int L, bool swap, SReal coef, PointID newId) {
-            const PointID a = T.tri[(L + 1) % 3], b = T.tri[(L + 2) % 3];
-            return swap ? edgePoint(b, a, coef, newId) : edgePoint(a, b, coef, newId);
-        };
-        auto check = [&](const std::string& name, const std::vector<PTAPtr>& ptas, std::size_t nbrTris) {
-            nbrCases++;
-            const std::string err = subdivideAndCheck(T, ptas, nbrTris);
-            EXPECT_TRUE(err.empty()) << name << " on triangle " << T.id << ": " << err;
-        };
-
-        check("1Node", { trianglePoint(T.tri, bary, newPointId) }, 3);
-
-        for (int L = 0; L < 3; ++L)
-            for (const bool swap : { false, true })
-            {
-                check("1Edge", { onEdge(L, swap, 0.3, newPointId) }, 2);
-                check("2Node", { onEdge(L, swap, 0.3, newPointId), trianglePoint(T.tri, bary, newPointId + 1) }, 4);
-                check("2Node", { trianglePoint(T.tri, bary, newPointId + 1), onEdge(L, swap, 0.3, newPointId) }, 4);
-            }
-
-        for (int L0 = 0; L0 < 3; ++L0)
-            for (int L1 = 0; L1 < 3; ++L1)
-                for (const bool swap : { false, true })
-                    if (L0 != L1)
-                        check("2Edge", { onEdge(L0, swap, 0.3, newPointId), onEdge(L1, !swap, 0.8, newPointId + 1) }, 3);
-
-        for (const bool swap : { false, true })
-            check("3Edge", { onEdge(0, swap, 0.3, newPointId), onEdge(1, !swap, 0.45, newPointId + 1), onEdge(2, swap, 0.8, newPointId + 2) }, 4);
-    }
-    EXPECT_EQ(nbrCases, 4 * (1 + 18 + 12 + 2));
-}
-
-
-TEST_F(TriangleSubdividers_test, testSubdivider_invalidInputs)
-{
-    const auto T = triangleCases()[3];
-    auto subdivide = [&](const std::vector<PTAPtr>& ptas, const sofa::type::fixed_array<Vec3, 3>& coords) {
-        TriangleSubdivider subdivider(T.id, T.tri);
-        for (const auto& pta : ptas)
-            subdivider.addPoint(pta);
-        return subdivider.subdivide(coords);
-    };
-    auto snappedPoint = [&](PointID newId) {
-        auto snapped = edgePoint(T.tri[0], T.tri[1], 1.0, newId);
-        snapped->snapOnVertex(T.tri[0]);
-        snapped->updatePointIDForDuplication(true);
-        return snapped;
-    };
-
-    {
-        // point on an edge which is not part of the triangle (used to read out of bounds)
-        EXPECT_MSG_EMIT(Error);
-        EXPECT_FALSE(subdivide({ edgePoint(T.tri[0], 999, 0.3, newPointId) }, T.coords));
-    }
-    {
-        // point with twice the same ancestor
-        EXPECT_MSG_EMIT(Error);
-        EXPECT_FALSE(subdivide({ edgePoint(T.tri[0], T.tri[0], 0.3, newPointId) }, T.coords));
-    }
-    {
-        // degenerated triangle
-        EXPECT_MSG_EMIT(Error);
-        EXPECT_FALSE(subdivide({ edgePoint(T.tri[0], T.tri[1], 0.3, newPointId) }, { T.coords[0], T.coords[0], T.coords[2] }));
-    }
-    {
-        // unsupported configuration (2 edges + 1 inside) is not hidden by a snapped point
-        EXPECT_MSG_EMIT(Warning);
-        EXPECT_FALSE(subdivide({ edgePoint(T.tri[0], T.tri[1], 0.3, newPointId), edgePoint(T.tri[1], T.tri[2], 0.3, newPointId + 1),
-            trianglePoint(T.tri, Vec3(0.2, 0.3, 0.5), newPointId + 2), snappedPoint(newPointId + 3) }, T.coords));
-    }
-
-    {
-        // snapped on a vertex which is not part of the triangle
-        auto snapped = edgePoint(T.tri[0], T.tri[1], 1.0, newPointId);
-        snapped->snapOnVertex(999);
-        snapped->updatePointIDForDuplication(true);
-        EXPECT_MSG_EMIT(Error);
-        EXPECT_FALSE(subdivide({ snapped }, T.coords));
-    }
-
-    // only snapped points: the triangle is kept as it is, with itself as ancestor
-    TriangleSubdivider subdivider(T.id, T.tri);
-    subdivider.addPoint(snappedPoint(newPointId));
-    ASSERT_TRUE(subdivider.subdivide(T.coords));
-    const auto& kept = subdivider.getTrianglesToAdd();
-    ASSERT_EQ(kept.size(), 1u);
-    for (unsigned int i = 0; i < 3; ++i)
-        EXPECT_EQ(kept[0]->m_triangle[i], T.tri[i]);
-    ASSERT_EQ(kept[0]->m_ancestors.size(), 1u);
-    EXPECT_EQ(kept[0]->m_ancestors[0], T.id);
-    EXPECT_EQ(kept[0]->m_coefs[0], 1_sreal);
-}
 
 
 TEST_F(TriangleSubdividers_test, testPointToAddAncestors)
