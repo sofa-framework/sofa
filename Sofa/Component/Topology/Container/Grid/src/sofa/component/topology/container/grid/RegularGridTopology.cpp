@@ -112,6 +112,9 @@ void RegularGridTopology::init()
         const type::Vec3i grid { computeNbNodes(0), computeNbNodes(1), computeNbNodes(2) };
         d_n.setValue(grid);
         setNbGridPoints();
+
+        // the spacing between the nodes depends on the grid resolution
+        changeGridResolutionPostProcess();
     }
 
     Inherit1::init();
