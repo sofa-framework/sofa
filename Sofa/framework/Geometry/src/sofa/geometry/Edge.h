@@ -309,8 +309,9 @@ struct Edge
             const T alphaNom = AC[1] * CD[0] - AC[0] * CD[1];
             const T alphaDenom = AB[1] * CD[0] - AB[0] * CD[1];
 
-            // alphaDenom = |AB| |CD| sin(theta): relative test, also catches null edges
-            if (std::abs(alphaDenom) <= std::numeric_limits<T>::epsilon() * std::sqrt(sofa::type::dot(AB, AB) * sofa::type::dot(CD, CD))) // collinear
+            // alphaDenom = |AB| |CD| sin(theta): relative test compared squared to avoid a sqrt, also catches null edges
+            constexpr T eps = std::numeric_limits<T>::epsilon();
+            if (alphaDenom * alphaDenom <= eps * eps * sofa::type::dot(AB, AB) * sofa::type::dot(CD, CD)) // collinear
             {
                 intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
                 return false;
