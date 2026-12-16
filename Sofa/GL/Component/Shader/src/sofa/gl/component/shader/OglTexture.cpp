@@ -63,8 +63,16 @@ OglTexture::OglTexture()
 
 OglTexture::~OglTexture()
 {
-    if (texture) delete texture;
-//    if (img) delete img; // should be deleted by the texture (but what happens if the texture is never created ?) Why not use smart pointers for that kind of stuff?
+    if (texture)
+    {
+        delete texture; // also deletes the image
+    }
+    else
+    {
+        // the texture has never been created (e.g. no OpenGL context): the
+        // image is still owned by this component
+        delete img;
+    }
 }
 
 void OglTexture::setActiveTexture(unsigned short unit)
