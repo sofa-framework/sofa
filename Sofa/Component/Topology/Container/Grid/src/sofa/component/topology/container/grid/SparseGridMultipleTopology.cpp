@@ -36,8 +36,8 @@ void registerSparseGridMultipleTopology(sofa::core::ObjectFactory* factory)
 SparseGridMultipleTopology::SparseGridMultipleTopology( bool _isVirtual ) 
     : SparseGridRamificationTopology(_isVirtual)
     , d_fileTopologies(initData(&d_fileTopologies, type::vector< std::string >() , "fileTopologies", "All topology filenames"))
-    , d_dataStiffnessCoefs(initData(&d_dataStiffnessCoefs, type::vector< float >() , "stiffnessCoefs", "A stiffness coefficient for each topology filename"))
-    , d_dataMassCoefs(initData(&d_dataMassCoefs, type::vector< float >() , "massCoefs", "A mass coefficient for each topology filename"))
+    , d_dataStiffnessCoefs(initData(&d_dataStiffnessCoefs, type::vector< SReal >() , "stiffnessCoefs", "A stiffness coefficient for each topology filename"))
+    , d_dataMassCoefs(initData(&d_dataMassCoefs, type::vector< SReal >() , "massCoefs", "A mass coefficient for each topology filename"))
     , d_computeRamifications(initData(&d_computeRamifications, true , "computeRamifications", "Are ramifications wanted?"))
     , d_erasePreviousCoef(initData(&d_erasePreviousCoef, false , "erasePreviousCoef", "Does a new stiffness/mass coefficient replace the previous or blend half/half with it?"))
 {
@@ -151,7 +151,7 @@ void SparseGridMultipleTopology::buildAsFinest()
 
 
     type::vector<Type> regularGridTypes; // to compute filling types (OUTSIDE, INSIDE, BOUNDARY)
-    type::vector< float > regularStiffnessCoefs,regularMassCoefs;
+    type::vector< SReal > regularStiffnessCoefs,regularMassCoefs;
 
     assembleRegularGrids( regularGridTypes, regularStiffnessCoefs, regularMassCoefs );
 
@@ -195,7 +195,7 @@ void SparseGridMultipleTopology::buildFromTriangleMesh(helper::io::Mesh* mesh, u
 }
 
 
-void SparseGridMultipleTopology::assembleRegularGrids(type::vector<Type>& regularGridTypes,type::vector< float >& regularStiffnessCoefs,type::vector< float >& regularMassCoefs)
+void SparseGridMultipleTopology::assembleRegularGrids(type::vector<Type>& regularGridTypes,type::vector< SReal >& regularStiffnessCoefs,type::vector< SReal >& regularMassCoefs)
 {
     _regularGrid->setSize(getNx(),getNy(),getNz());
     _regularGrid->setPos(getXmin(),getXmax(),getYmin(),getYmax(),getZmin(),getZmax());
@@ -219,8 +219,8 @@ void SparseGridMultipleTopology::assembleRegularGrids(type::vector<Type>& regula
             {
                 if( regularGridTypes[w] != INSIDE ) regularGridTypes[w] = BOUNDARY;
 
-                regularStiffnessCoefs[w] = (float)(d_erasePreviousCoef.getValue() ? d_dataStiffnessCoefs.getValue()[i] : (regularStiffnessCoefs[w] + d_dataStiffnessCoefs.getValue()[i]) * .5f);
-                regularMassCoefs[w] = (float)(d_erasePreviousCoef.getValue() ? d_dataMassCoefs.getValue()[i] : (regularMassCoefs[w] + d_dataMassCoefs.getValue()[i]) * .5f);
+                regularStiffnessCoefs[w] = (d_erasePreviousCoef.getValue() ? d_dataStiffnessCoefs.getValue()[i] : (regularStiffnessCoefs[w] + d_dataStiffnessCoefs.getValue()[i]) * 0.5_sreal);
+                regularMassCoefs[w] = (d_erasePreviousCoef.getValue() ? d_dataMassCoefs.getValue()[i] : (regularMassCoefs[w] + d_dataMassCoefs.getValue()[i]) * 0.5_sreal);
             }
         }
     }
