@@ -29,6 +29,7 @@
 #include <fstream>
 #include <cstring>
 #include <iomanip>
+#include <limits>
 
 
 namespace sofa::helper
@@ -37,7 +38,7 @@ namespace sofa::helper
 using namespace std;
 using namespace sofa::helper::system::thread;
 
-LCP::LCP() : maxConst(0), tol(0.00001), numItMax(1000), useInitialF(true), mu(0.0), dim(0)
+LCP::LCP() : maxConst(0), tol(0.00001_sreal), numItMax(1000), useInitialF(true), mu(0.0), dim(0)
 {
 
 }
@@ -315,7 +316,7 @@ int solveLCP(int dim, SReal * q, SReal ** M, SReal * res)
 
     // recherche de la ligne du pivot
     ligPiv=-1;
-    min = -EPSILON_LCP;
+    min = static_cast<SReal>(-EPSILON_LCP);
     for(compteur=0; compteur<dim; compteur++)
     {
         if (mat[compteur][2*dim]<min)
@@ -387,7 +388,7 @@ int solveLCP(int dim, SReal * q, SReal ** M, SReal * res)
 
             // recherche de la nouvelle ligne du pivot
             ligPiv=-1;
-            min = -EPSILON_LCP;
+            min = static_cast<SReal>(-EPSILON_LCP);
             for(compteur=0; compteur<dim; compteur++)
             {
                 if (mat[compteur][2*dim]<min)
@@ -1029,7 +1030,7 @@ int nlcp_multiGrid_2levels(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu,
     bool convergenceTest= false;
     fineLevel->setNumItMax(0);
     fineLevel->solveNLCP(convergenceTest, residuals1);
-    if (residuals1 && residuals2) while (residuals2->size() < residuals1->size()) residuals2->push_back(pow(10.0,0.0));
+    if (residuals1 && residuals2) while (residuals2->size() < residuals1->size()) residuals2->push_back(1_sreal);
 
     // projection step & construction of the coarse LCP
     LCP *coarseLevel = new LCP();
@@ -1048,7 +1049,7 @@ int nlcp_multiGrid_2levels(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu,
     coarseLevel->setNumItMax(numItMax);
     coarseLevel->setTol(tol);
     coarseLevel->solveNLCP(convergenceTest, residuals1);
-    if (residuals1 && residuals2) while (residuals2->size() < residuals1->size()) residuals2->push_back(pow(10.0,1.0));
+    if (residuals1 && residuals2) while (residuals2->size() < residuals1->size()) residuals2->push_back(10_sreal);
 
     if(verbose)
     {
@@ -1066,7 +1067,7 @@ int nlcp_multiGrid_2levels(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu,
     convergenceTest = true;
     fineLevel->setNumItMax(1000);
     fineLevel->solveNLCP(convergenceTest, residuals1);
-    if (residuals1 && residuals2) while (residuals2->size() < residuals1->size()) residuals2->push_back(pow(10.0,0.0));
+    if (residuals1 && residuals2) while (residuals2->size() < residuals1->size()) residuals2->push_back(1_sreal);
     if(verbose)
     {
         std::stringstream tmp;
@@ -1126,7 +1127,7 @@ int nlcp_multiGrid_Nlevels(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu, 
 
         if (residualsN && residualLevels)
             while(residualsN->size() > residualLevels->size())
-                residualLevels->push_back(pow(10.0,(SReal)h));
+                residualLevels->push_back(pow(10_sreal,(SReal)h));
 
         // projection step & construction of the coarse LCP
         hierarchicalLevels[h+1] = new LCP();
@@ -1150,7 +1151,7 @@ int nlcp_multiGrid_Nlevels(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu, 
 
     if (residualsN && residualLevels)
         while(residualsN->size() > residualLevels->size())
-            residualLevels->push_back(pow(10.0,(SReal)num_hierarchies));
+            residualLevels->push_back(pow(10_sreal,(SReal)num_hierarchies));
 
     if(verbose)
     {
@@ -1173,7 +1174,7 @@ int nlcp_multiGrid_Nlevels(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu, 
         hierarchicalLevels[h]->solveNLCP(convergenceTest, residualsN, violations);
         if (residualsN && residualLevels)
             while(residualsN->size() > residualLevels->size())
-                residualLevels->push_back(pow(10.0,(SReal)h));
+                residualLevels->push_back(pow(10_sreal,(SReal)h));
 
         if(verbose)
         {
@@ -1196,10 +1197,10 @@ int nlcp_multiGrid(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu, SReal to
 {
     msg_info("LCPcalc")<<"entering nlcp_multiGrid fct";
 
-    SReal test = dim/3;
+    SReal test = static_cast<SReal>(dim/3);
     SReal zero = 0.0;
     int numContacts =  (int) floor(test);
-    test = dim/3 - numContacts;
+    test = static_cast<SReal>(dim/3 - numContacts);
 
     if (test>0.01)
     {
@@ -1358,7 +1359,7 @@ int nlcp_multiGrid(int dim, SReal *dfree, SReal**W, SReal *f, SReal mu, SReal to
         {
             dmsg_warning("LCPcalc")<<"NO PROJECTION FOR GROUP "<<g<<" projection of the closest contact";
 
-            SReal dmin = 9.9e99;
+            SReal dmin = std::numeric_limits<SReal>::max();
             int projected_contact=-1;
             for (c1=0; c1<numContacts; c1++)
             {
