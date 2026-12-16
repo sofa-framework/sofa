@@ -110,6 +110,8 @@ void FEMMass<TDataTypes, TElementType>::calculateElementMassMatrix(
 
     const bool lumping = d_lumping.getValue();
 
+    static constexpr auto quadraturePoints = FiniteElement::template quadraturePoints<QuadratureDegree>();
+
     SCOPED_TIMER("elementMassMatrix");
     helper::IotaView indices{static_cast<decltype(nbElements)>(0ul), nbElements};
     std::for_each(
@@ -132,7 +134,7 @@ void FEMMass<TDataTypes, TElementType>::calculateElementMassMatrix(
                 nodeCoordinatesInElement[i] = restPositionAccessor[element[i]];
             }
 
-            for (const auto& [quadraturePoint, weight] : FiniteElement::quadraturePoints())
+            for (const auto& [quadraturePoint, weight] : quadraturePoints)
             {
                 // gradient of shape functions in the reference element evaluated at the quadrature
                 // point

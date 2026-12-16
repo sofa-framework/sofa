@@ -73,6 +73,14 @@ protected:
     static constexpr sofa::Size NumberOfDofsInElement = NumberOfNodesInElement * spatial_dimensions;
     static constexpr sofa::Size TopologicalDimension = FiniteElement::TopologicalDimension;
 
+    /// Degree of the quadrature integrating the element matrices. The integrand rho * N_i * N_j is
+    /// the product of three functions of the order of the element, since the mass density rho is
+    /// interpolated with the shape functions. The integration is exact if the mapping from the
+    /// reference element is affine. The default degree of the element must not be used: it is chosen
+    /// for the gradients of the shape functions, and leads to a rank-deficient matrix for most of the
+    /// elements.
+    static constexpr sofa::Size QuadratureDegree = 3 * FiniteElement::InterpolationOrder;
+
     using ElementMassMatrix = sofa::type::Mat<NumberOfNodesInElement, NumberOfNodesInElement, sofa::Real_t<DataTypes>>;
 
     using NodalMassDensity = ::sofa::component::mass::NodalMassDensity<sofa::Real_t<DataTypes>>;
