@@ -78,8 +78,8 @@ int RigidDistanceGridDiscreteIntersection::computeIntersection(RigidDistanceGrid
     const SReal margin = (SReal)((e1.getContactDistance() + e2.getContactDistance() + (intersection->getAlarmDistance() == 0.0 ? 0.001 : intersection->getAlarmDistance()))/2);
 
     // transform from grid1 to grid2
-    Vec3f translation;
-    Mat3x3f rotation;
+    type::Vec3 translation;
+    Matrix3 rotation;
 
     if (useXForm)
     {
