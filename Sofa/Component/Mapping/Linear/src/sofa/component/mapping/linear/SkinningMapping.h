@@ -81,6 +81,7 @@ protected:
     type::vector<type::vector<OutCoord> > f_localPos; /// initial child coordinates in local frame x weight :   dp = dMa_i (w_i \bar M_i f_localPos)
     type::vector<type::vector<OutCoord> > f_rotatedPos;  /// rotated child coordinates :  dp = Omega_i x f_rotatedPos  :
     SparseJMatrixEigen   _J; /// jacobian matrix for compliant API
+    type::vector<sofa::linearalgebra::BaseMatrix*> m_baseMatrices; ///< Non-owning vector returned by getJs()
 
     // data for dual quat blending
     Data< type::vector<unsigned int> > d_nbRef; ///< Number of primitives influencing each point.

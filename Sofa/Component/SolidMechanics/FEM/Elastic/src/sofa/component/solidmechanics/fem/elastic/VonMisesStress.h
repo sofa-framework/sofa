@@ -27,8 +27,11 @@
 #include <sofa/core/behavior/SingleStateAccessor.h>
 #include <sofa/core/behavior/TopologyAccessor.h>
 #include <sofa/core/visual/DrawColoredMesh.h>
+#include <sofa/core/visual/DrawMesh.h>
 #include <sofa/helper/ColorMap.h>
 #include <sofa/type/ClampedScalar.h>
+
+#include <utility>
 
 namespace sofa::component::solidmechanics::fem::elastic
 {
@@ -47,6 +50,9 @@ namespace sofa::component::solidmechanics::fem::elastic
  *
  * Once the stress tensor is projected to the nodes, the deviatoric part and the
  * resulting von Mises scalar are computed for visualization via a color map.
+ *
+ * By default, the color map spans the minimum and maximum stress of the current time step. A fixed
+ * range can be set instead, so that colors are comparable between time steps.
  *
  * @tparam DataTypes The SOFA DataTypes (e.g. Vec3d)
  * @tparam ElementType The geometric element type (e.g. Tetrahedron, Hexahedron)
@@ -85,8 +91,14 @@ public:
     Data<sofa::type::vector<LocalStressValues>> d_nodalStress;
 
     Data<helper::ColorMap> d_colorMap;
+    Data<bool> d_fixedRange;
+    Data<sofa::Real_t<DataTypes>> d_minStress;
+    Data<sofa::Real_t<DataTypes>> d_maxStress;
     Data<bool> d_lighting;
     Data<type::ClampedScalar<sofa::Real_t<DataTypes>>> d_elementSpace;
+    Data<bool> d_showEdges;
+    Data<type::RGBAColor> d_edgeColor;
+    Data<float> d_lineWidth;
 
     sofa::SingleLink<MyType, CauchyStressEvaluator<DataTypes>,
         sofa::BaseLink::FLAG_STOREPATH | sofa::BaseLink::FLAG_STRONGLINK> l_stressEvaluator;
@@ -98,6 +110,10 @@ public:
 protected:
 
     void validateStressEvaluatorLink();
+
+    /// Range of stress values covered by the color map: {min, max}
+    std::pair<sofa::Real_t<DataTypes>, sofa::Real_t<DataTypes>> computeColorMapRange(
+        const sofa::type::vector<LocalStressValues>& nodalStress) const;
 
     using ElementGramMatrix = sofa::type::Mat<NumberOfNodesInElement, NumberOfNodesInElement, sofa::Real_t<DataTypes>>;
     sofa::type::vector<ElementGramMatrix> m_elementInverseGramMatrices;
@@ -134,6 +150,7 @@ protected:
     static Real_t<DataTypes> vonMisesStress(const StressVoigtVector& deviatoricStress);
 
     core::visual::DrawElementColoredMesh<ElementType> m_renderer;
+    core::visual::DrawElementMesh<sofa::geometry::Edge> m_edgeRenderer;
 };
 
 }  // namespace sofa::component::solidmechanics::fem::elastic

@@ -106,7 +106,11 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solve(Matrix& M, Ve
 {
     SOFA_UNUSED(M);
 
-    Inherit1::solve_cpu(&x[0],&b[0], m_mainThreadInvertData);
+    if (!Inherit1::solve_cpu(x.ptr(), b.ptr(), m_mainThreadInvertData))
+    {
+        // the factorization failed: there is no valid solution
+        x.clear();
+    }
 }
 
 template <class TMatrix, class TVector, class TThreadManager>

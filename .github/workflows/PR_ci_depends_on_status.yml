@@ -8,7 +8,7 @@ on:
     types: [opened, edited]
 
 jobs:
-  post-status:
+  ci-depends-on:
     runs-on: launcher
     if: github.repository_owner == 'sofa-framework' && (github.event.action == 'opened' || github.event.changes.body != null)
     permissions:
