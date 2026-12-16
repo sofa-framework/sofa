@@ -40,7 +40,7 @@ TransformEngine<DataTypes>::TransformEngine()
     , quaternion(initData(&quaternion, type::Quat<SReal>(0_sreal,0_sreal,0_sreal,1_sreal), "quaternion", "rotation quaternion (qx,qy,qz,qw)") )
     , scale(initData(&scale, type::Vec3(1_sreal,1_sreal,1_sreal),"scale", "scale factor") )
     , inverse(initData(&inverse, false, "inverse", "true to apply inverse transformation"))
-    , d_localFrame(initData(&d_localFrame, false, "localFrame", "Rigid3 only: if true, the rotation is applied in the local frame of each rigid (position left untouched, orientation = orientation * q) instead of the world frame (position rotated around the origin, orientation = q * orientation)"))
+    , d_localFrame(initData(&d_localFrame, false, "localFrame", "Rigid2 and Rigid3 only: if true, the rotation is applied in the local frame of each rigid (position left untouched, orientation composed in the local frame) instead of the world frame (position rotated around the origin)"))
 {
     addInput(&f_inputX);
     addInput(&translation);
@@ -146,10 +146,14 @@ struct RotationSpecialized<DataTypes, 2, false> : public TransformOperation<Data
 
     void execute(typename DataTypes::Coord &p) const
     {
-        type::Vec3 pos;
-        DataTypes::get(pos[0],pos[1],pos[2],p);
-        pos=q.rotate(pos);
-        DataTypes::set(p,pos[0],pos[1],pos[2]);
+        if (!m_localFrame)
+        {
+            // rotate the center around the origin, otherwise the rigid rotates on itself
+            type::Vec3 pos;
+            DataTypes::get(pos[0],pos[1],pos[2],p);
+            pos=q.rotate(pos);
+            DataTypes::set(p,pos[0],pos[1],pos[2]);
+        }
 
 		p.getOrientation() += rotZ;
     }
@@ -169,12 +173,15 @@ struct RotationSpecialized<DataTypes, 2, false> : public TransformOperation<Data
         assert(false && "This method should not be called without been implemented");
     }
 
-    /// Not implemented for two-dimensional rigids, a warning is emitted by TransformEngine
-    void setLocalFrame(bool) {}
+    void setLocalFrame(bool localFrame)
+    {
+        m_localFrame = localFrame;
+    }
 
 private:
     Real rotZ;
 	type::Quat<SReal> q;
+    bool m_localFrame { false };
 };
 
 template <class DataTypes>
@@ -294,11 +301,11 @@ void TransformEngine<DataTypes>::doUpdate()
     const type::Quat<SReal> &q=quaternion.getValue();
     const bool localFrame = d_localFrame.getValue();
 
-    if constexpr (!std::is_same_v<DataTypes, defaulttype::Rigid3Types>)
+    if constexpr (!std::is_same_v<DataTypes, defaulttype::Rigid3Types> && !std::is_same_v<DataTypes, defaulttype::Rigid2Types>)
     {
         if (localFrame)
         {
-            msg_warning_once() << "'" << d_localFrame.getName() << "' is only supported for Rigid3 and is ignored for template '" << DataTypes::Name() << "'";
+            msg_warning_once() << "'" << d_localFrame.getName() << "' is only supported for Rigid2 and Rigid3 and is ignored for template '" << DataTypes::Name() << "'";
         }
     }
 

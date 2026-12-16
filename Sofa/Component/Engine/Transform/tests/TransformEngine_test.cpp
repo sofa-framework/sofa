@@ -333,6 +333,48 @@ TEST_F(TransformEngine_Rigid3_test, localFrameInverse)
     expectSameRotation(inputQuat, out.getOrientation());
 }
 
+/**
+ * Rigid2 specific tests of the rotation frame: with a rotation around Z, the angle is the same in both frames,
+ * only the position differs.
+ */
+class TransformEngine_Rigid2_test : public TransformEngine_test<defaulttype::Rigid2Types>
+{
+public:
+    static constexpr SReal halfPi = 1.57079632679489661923;
+
+    void setInput(const sofa::type::Vec2& pos, SReal angle)
+    {
+        VecCoord in;
+        in.push_back(Coord(pos, angle));
+        this->f_inputX.setValue(in);
+    }
+};
+
+// Default behavior: the position is rotated around the world origin
+TEST_F(TransformEngine_Rigid2_test, rotationWorldFrameByDefault)
+{
+    setInput(sofa::type::Vec2(1, 0), 0.5);
+    this->rotation.setValue(Vec3(0, 0, 90));
+
+    const Coord out = this->f_outputX.getValue()[0];
+    EXPECT_NEAR(0, out.getCenter()[0], 1e-5);
+    EXPECT_NEAR(1, out.getCenter()[1], 1e-5);
+    EXPECT_NEAR(0.5 + halfPi, out.getOrientation(), 1e-5);
+}
+
+// Local frame: the position does not move, the angle still changes
+TEST_F(TransformEngine_Rigid2_test, rotationLocalFrame)
+{
+    setInput(sofa::type::Vec2(1, 0), 0.5);
+    this->rotation.setValue(Vec3(0, 0, 90));
+    this->d_localFrame.setValue(true);
+
+    const Coord out = this->f_outputX.getValue()[0];
+    EXPECT_NEAR(1, out.getCenter()[0], 1e-5);
+    EXPECT_NEAR(0, out.getCenter()[1], 1e-5);
+    EXPECT_NEAR(0.5 + halfPi, out.getOrientation(), 1e-5);
+}
+
 }// namespace
 
 }// namespace sofa
