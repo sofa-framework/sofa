@@ -221,11 +221,6 @@ void Mapping<In,Out>::computeAccFromMapping(const MechanicalParams* mparams, Mul
 }// Mapping::computeAccFromMapping
 
 template <class In, class Out>
-void Mapping<In,Out>::disable()
-{
-}
-
-template <class In, class Out>
 void Mapping<In,Out>::setModels(State<In>* from, State<Out>* to)
 {
     this->fromModel.set( from );
