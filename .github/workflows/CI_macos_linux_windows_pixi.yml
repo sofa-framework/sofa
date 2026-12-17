@@ -415,6 +415,12 @@ jobs:
           if ($crashes  -ne '0') { exit 1 }
           if ($failures -ne '0') { exit 1 }
 
+      - name: Configure python for display
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          python3 -m pip install prettytable requests
+
 
       # >>> CI-UPDATE-REF BEGIN
       - name: Update references - prepare
@@ -488,11 +494,6 @@ jobs:
             ${{ env.SOFA_BUILD_DIR }}/tests_results/
 
 
-      - name: Configure python for display
-        if: always() && runner.os == 'Windows'
-        shell: bash
-        run: |
-          python3 -m pip install prettytable
 
       - name: Summarize results
         if: always() && runner.os == 'Windows'
