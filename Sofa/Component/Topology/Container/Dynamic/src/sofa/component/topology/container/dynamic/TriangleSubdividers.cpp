@@ -20,6 +20,8 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
+#include <algorithm>
+#include <limits>
 
 namespace sofa::component::topology::container::dynamic
 {
@@ -42,14 +44,58 @@ TriangleSubdivider::TriangleSubdivider(TriangleID triangleId, const sofa::core::
 
 }
 
+bool TriangleSubdivider::checkInputs(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords)
+{
+    const SReal areaFull = geometry::Triangle::area(triCoords[0], triCoords[1], triCoords[2]);
+    const SReal maxLength = std::max({ (triCoords[1] - triCoords[0]).norm(), (triCoords[2] - triCoords[1]).norm(), (triCoords[0] - triCoords[2]).norm() });
+    if (areaFull <= std::numeric_limits<SReal>::epsilon() * maxLength * maxLength)
+    {
+        msg_error("TriangleSubdivider") << "Triangle " << m_triangleId << " is degenerated, it can't be subdivided.";
+        return false;
+    }
+
+    for (const auto& ptA : m_points)
+    {
+        const auto& ancestors = ptA->getAncestors();
+        bool valid = (ancestors.size() == 2 || ancestors.size() == 3) && ancestors.size() == ptA->getCoefs().size();
+        for (unsigned int i = 0; i < ancestors.size() && valid; ++i)
+        {
+            valid = localVertexId(ancestors[i]) != InvalidID;
+            for (unsigned int j = 0; j < i && valid; ++j)
+                valid = ancestors[i] != ancestors[j];
+        }
+
+        if (!valid)
+        {
+            msg_error("TriangleSubdivider") << "PointToAdd with ancestors " << ancestors << " is not defined on an edge or inside triangle " << m_triangleId << ": " << m_triangle;
+            return false;
+        }
+    }
+
+    for (const auto& ptA : m_snappedPoints)
+    {
+        if (localVertexId(ptA->getIdPoint()) == InvalidID)
+        {
+            msg_error("TriangleSubdivider") << "PointToAdd snapped on vertex " << ptA->getIdPoint() << " which is not a vertex of triangle " << m_triangleId << ": " << m_triangle;
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
 bool TriangleSubdivider::subdivide(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords)
 {
+    if (!checkInputs(triCoords))
+        return false;
+
     sofa::Size nbrPT = 0;
     sofa::Size nbrPE = 0;
 
     for (auto ptA : m_points)
     {
-        if (ptA->m_ancestors.size() == 2)
+        if (ptA->getAncestors().size() == 2)
             nbrPE++;
         else
             nbrPT++;
@@ -83,9 +129,9 @@ bool TriangleSubdivider::subdivide(const sofa::type::fixed_array<sofa::type::Vec
         }
     }
 
-    if (!m_snappedPoints.empty())
+    if (m_points.empty() && !m_snappedPoints.empty())
     {
-        // Backup data of current triangle as new triangle will be created with vertex renumbered due to snapping
+        // Only snapped points: the triangle is kept as it is, cutTriangles may later switch a snapped vertex to its clone
         type::vector<TriangleID> ancestors = { m_triangleId };
         type::vector<SReal> coefs = { 1_sreal };
         auto TTA = new TriangleToAdd(1000000 * m_triangleId, m_triangle, ancestors, coefs);
@@ -101,7 +147,7 @@ bool TriangleSubdivider::subdivide(const sofa::type::fixed_array<sofa::type::Vec
 
 void TriangleSubdivider::addPoint(std::shared_ptr<PointToAdd> pTA)
 {
-    if (pTA->m_isSnapped)
+    if (pTA->isSnapped())
     {
         m_snappedPoints.push_back(pTA);
     }
@@ -110,10 +156,10 @@ void TriangleSubdivider::addPoint(std::shared_ptr<PointToAdd> pTA)
         bool found = false;
         for (auto ptAIt : m_points)
         {
-            if (ptAIt->m_uniqueID == pTA->m_uniqueID)
+            if (ptAIt->hasSameAncestors(*pTA))
             {
                 found = true;
-                msg_warning("TriangleSubdivider") << "PointToAdd with uniqId: " << pTA->m_uniqueID << " already added.";
+                msg_warning("TriangleSubdivider") << "PointToAdd with ancestors: " << pTA->getAncestors() << " already added.";
                 break;
             }
         }
@@ -139,10 +185,10 @@ PointID TriangleSubdivider::localVertexId(PointID vertexIndex)
 sofa::type::Vec3 TriangleSubdivider::computePointCoordinates(const PointToAdd* PTA, const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords)
 {
     sofa::type::Vec3 pG = sofa::type::Vec3(0, 0, 0);
-    for (unsigned int i = 0; i < PTA->m_ancestors.size(); ++i)
+    for (unsigned int i = 0; i < PTA->getAncestors().size(); ++i)
     {
-        PointID localId = localVertexId(PTA->m_ancestors[i]);
-        pG = pG + triCoords[localId] * PTA->m_coefs[i];
+        PointID localId = localVertexId(PTA->getAncestors()[i]);
+        pG = pG + triCoords[localId] * PTA->getCoefs()[i];
     }
 
     return pG;
@@ -169,7 +215,7 @@ bool TriangleSubdivider::subdivide_1Node(const sofa::type::fixed_array<sofa::typ
 
     for (unsigned int i = 0; i < 3; i++)
     {
-        Triangle newTri = Triangle(m_triangle[i], m_triangle[(i + 1) % 3], PTA->m_idPoint);
+        Triangle newTri = Triangle(m_triangle[i], m_triangle[(i + 1) % 3], PTA->getIdPoint());
 
         type::vector<SReal> coefs;
         SReal areaNewTri = geometry::Triangle::area(triCoords[i], triCoords[(i + 1) % 3], pG);
@@ -196,7 +242,7 @@ bool TriangleSubdivider::subdivide_1Edge(const sofa::type::fixed_array<sofa::typ
     EdgeID localEdgeId = InvalidID;
     for (unsigned int i = 0; i < 3; i++)
     {
-        if (m_triangle[i] != PTA->m_ancestors[0] && m_triangle[i] != PTA->m_ancestors[1])
+        if (m_triangle[i] != PTA->getAncestors()[0] && m_triangle[i] != PTA->getAncestors()[1])
         {
             localEdgeId = i;
             break;
@@ -209,8 +255,8 @@ bool TriangleSubdivider::subdivide_1Edge(const sofa::type::fixed_array<sofa::typ
         return false;
     }
 
-    Triangle newTri0 = Triangle(m_triangle[(localEdgeId + 1) % 3], PTA->m_idPoint, m_triangle[localEdgeId]);
-    Triangle newTri1 = Triangle(PTA->m_idPoint, m_triangle[(localEdgeId + 2) % 3], m_triangle[localEdgeId]);
+    Triangle newTri0 = Triangle(m_triangle[(localEdgeId + 1) % 3], PTA->getIdPoint(), m_triangle[localEdgeId]);
+    Triangle newTri1 = Triangle(PTA->getIdPoint(), m_triangle[(localEdgeId + 2) % 3], m_triangle[localEdgeId]);
 
     sofa::type::Vec3 pG = computePointCoordinates(PTA, triCoords);
     SReal areaFull = geometry::Triangle::area(triCoords[0], triCoords[1], triCoords[2]);
@@ -246,8 +292,8 @@ bool TriangleSubdivider::subdivide_2Edge(const sofa::type::fixed_array<sofa::typ
     const PointToAdd* PTA1 = m_points[1].get();
 
     // get commun point
-    const Edge theEdge0 = Edge(PTA0->m_ancestors[0], PTA0->m_ancestors[1]);
-    const Edge theEdge1 = Edge(PTA1->m_ancestors[0], PTA1->m_ancestors[1]);
+    const Edge theEdge0 = Edge(PTA0->getAncestors()[0], PTA0->getAncestors()[1]);
+    const Edge theEdge1 = Edge(PTA1->getAncestors()[0], PTA1->getAncestors()[1]);
 
     PointID communLocalID = InvalidID;
     PointID communID = InvalidID;
@@ -298,21 +344,21 @@ bool TriangleSubdivider::subdivide_2Edge(const sofa::type::fixed_array<sofa::typ
     sofa::type::fixed_array<PointID, 4> baseQuadriID;
     sofa::type::fixed_array<sofa::type::Vec3, 4> quadPoints;
 
-    sofa::type::Vec3 p0 = triCoords[theLocalEdge0[0]] * PTA0->m_coefs[0] + triCoords[theLocalEdge0[1]] * PTA0->m_coefs[1];
-    sofa::type::Vec3 p1 = triCoords[theLocalEdge1[0]] * PTA1->m_coefs[0] + triCoords[theLocalEdge1[1]] * PTA1->m_coefs[1];
+    sofa::type::Vec3 p0 = triCoords[theLocalEdge0[0]] * PTA0->getCoefs()[0] + triCoords[theLocalEdge0[1]] * PTA0->getCoefs()[1];
+    sofa::type::Vec3 p1 = triCoords[theLocalEdge1[0]] * PTA1->getCoefs()[0] + triCoords[theLocalEdge1[1]] * PTA1->getCoefs()[1];
 
     sofa::type::fixed_array<Triangle, 3> newTris;
     sofa::type::fixed_array<SReal, 3> newAreas;
     if (directOriented)
     {
-        newTris[0] = Triangle(communID, PTA1->m_idPoint, PTA0->m_idPoint); // top triangle
-        baseQuadriID = { PTA1->m_idPoint, nextID, m_triangle[(communLocalID + 2) % 3], PTA0->m_idPoint };
+        newTris[0] = Triangle(communID, PTA1->getIdPoint(), PTA0->getIdPoint()); // top triangle
+        baseQuadriID = { PTA1->getIdPoint(), nextID, m_triangle[(communLocalID + 2) % 3], PTA0->getIdPoint() };
         quadPoints = { p1 , triCoords[(communLocalID + 1) % 3], triCoords[(communLocalID + 2) % 3], p0 };
     }
     else
     {
-        newTris[0] = Triangle(communID, PTA0->m_idPoint, PTA1->m_idPoint); // top triangle
-        baseQuadriID = { PTA0->m_idPoint, nextID, m_triangle[(communLocalID + 2) % 3], PTA1->m_idPoint };
+        newTris[0] = Triangle(communID, PTA0->getIdPoint(), PTA1->getIdPoint()); // top triangle
+        baseQuadriID = { PTA0->getIdPoint(), nextID, m_triangle[(communLocalID + 2) % 3], PTA1->getIdPoint() };
         quadPoints = { p0 , triCoords[(communLocalID + 1) % 3], triCoords[(communLocalID + 2) % 3], p1 };
     }
 
@@ -324,7 +370,10 @@ bool TriangleSubdivider::subdivide_2Edge(const sofa::type::fixed_array<sofa::typ
     newAreas[0] = geometry::Triangle::area(triCoords[communLocalID], p1, p0);
 
     sofa::type::fixed_array<sofa::type::fixed_array<sofa::type::Vec3, 3>, 3> allTriCoords;
-    allTriCoords[0] = { triCoords[communLocalID], p1, p0 };
+    if (directOriented)
+        allTriCoords[0] = { triCoords[communLocalID], p1, p0 };
+    else
+        allTriCoords[0] = { triCoords[communLocalID], p0, p1 };
 
     if (diag0 < diag1)
     {
@@ -372,17 +421,16 @@ bool TriangleSubdivider::subdivide_3Edge(const sofa::type::fixed_array<sofa::typ
     sofa::type::fixed_array<sofa::type::Vec3, 3> newPoints;
     for (unsigned int i = 0; i < 3; i++)
     {
-        const PointID uniqID = getUniqueId(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]);
         bool found = false;
         for (auto PTA : m_points)
         {
-            if (PTA->m_uniqueID == uniqID)
+            if (PTA->isOnEdge(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]))
             {
-                newIDs[i] = PTA->m_idPoint;
-                if (m_triangle[(i + 1) % 3] == PTA->m_ancestors[0])
-                    newPoints[i] = triCoords[(i + 1) % 3] * PTA->m_coefs[0] + triCoords[(i + 2) % 3] * PTA->m_coefs[1];
+                newIDs[i] = PTA->getIdPoint();
+                if (m_triangle[(i + 1) % 3] == PTA->getAncestors()[0])
+                    newPoints[i] = triCoords[(i + 1) % 3] * PTA->getCoefs()[0] + triCoords[(i + 2) % 3] * PTA->getCoefs()[1];
                 else
-                    newPoints[i] = triCoords[(i + 1) % 3] * PTA->m_coefs[1] + triCoords[(i + 2) % 3] * PTA->m_coefs[0];
+                    newPoints[i] = triCoords[(i + 1) % 3] * PTA->getCoefs()[1] + triCoords[(i + 2) % 3] * PTA->getCoefs()[0];
 
                 found = true;
                 break;
@@ -391,7 +439,7 @@ bool TriangleSubdivider::subdivide_3Edge(const sofa::type::fixed_array<sofa::typ
 
         if (!found)
         {
-            msg_error("TriangleSubdivider_3Node") << "Unique ID not found in the list of future point to be added: " << uniqID;
+            msg_error("TriangleSubdivider_3Node") << "No point to add found on edge [" << m_triangle[(i + 1) % 3] << ", " << m_triangle[(i + 2) % 3] << "] of triangle " << m_triangleId;
             return false;
         }
     }
@@ -449,22 +497,20 @@ bool TriangleSubdivider::subdivide_2Node(const sofa::type::fixed_array<sofa::typ
 
     for (unsigned int i = 0; i < 3; i++)
     {
-        const PointID uniqID = getUniqueId(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]);
-
-        if (PTA0->m_uniqueID == uniqID)
+        if (PTA0->isOnEdge(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]))
         {
             localEdgeId = i;
-            ptOnEdgeId = PTA0->m_idPoint;
-            ptInTriId = PTA1->m_idPoint;
+            ptOnEdgeId = PTA0->getIdPoint();
+            ptInTriId = PTA1->getIdPoint();
             ptInTri = computePointCoordinates(PTA1, triCoords);
             ptOnEdge = computePointCoordinates(PTA0, triCoords);
             break;
         }
-        else if (PTA1->m_uniqueID == uniqID)
+        else if (PTA1->isOnEdge(m_triangle[(i + 1) % 3], m_triangle[(i + 2) % 3]))
         {
             localEdgeId = i;
-            ptOnEdgeId = PTA1->m_idPoint;
-            ptInTriId = PTA0->m_idPoint;
+            ptOnEdgeId = PTA1->getIdPoint();
+            ptInTriId = PTA0->getIdPoint();
             ptInTri = computePointCoordinates(PTA0, triCoords);
             ptOnEdge = computePointCoordinates(PTA1, triCoords);
             break;
