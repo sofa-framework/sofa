@@ -23,6 +23,7 @@
 
 #include <sofa/type/vector.h>
 #include <map>
+#include <type_traits>
 
 #include <sofa/core/config.h>
 
@@ -103,6 +104,14 @@ public:
     /// adds a message in the logError if the attribute cannot be totally parsed.
     virtual float getAttributeAsFloat(const std::string& attr, const float defaultVal=0.0);
 
+    /// Get an attribute converted to a floating-point type given its name.
+    /// The value is parsed with the precision of Real (SReal by default). Available for float and double.
+    /// The type is never deduced from defaultVal: use getAttributeAsReal<Real>(...) to choose it.
+    /// returns defaultVal if not present or in case the attribute cannot be parsed totally
+    /// adds a message in the logError if the attribute cannot be totally parsed.
+    template<class Real = SReal>
+    Real getAttributeAsReal(const std::string& attr, const std::type_identity_t<Real> defaultVal = 0);
+
     /// Get an attribute converted to a int given its name.
     /// returns defaultVal if not present or in case the attribute cannot be parsed totally
     /// adds a message in the logError if the attribute cannot be totally parsed.
@@ -127,4 +136,10 @@ protected:
     AttributeMap attributes;
     std::vector< std::string > errors;
 };
+
+#if !defined(SOFA_CORE_OBJECTMODEL_BASEOBJECTDESCRIPTION_CPP)
+extern template SOFA_CORE_API float BaseObjectDescription::getAttributeAsReal<float>(const std::string& attr, const float defaultVal);
+extern template SOFA_CORE_API double BaseObjectDescription::getAttributeAsReal<double>(const std::string& attr, const double defaultVal);
+#endif
+
 } // namespace sofa

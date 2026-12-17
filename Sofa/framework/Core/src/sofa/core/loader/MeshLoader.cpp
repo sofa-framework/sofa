@@ -185,7 +185,7 @@ void MeshLoader::parse(sofa::core::objectmodel::BaseObjectDescription* arg)
 
     if (arg->getAttribute("scale"))
     {
-        const SReal s = (SReal) arg->getAttributeAsFloat("scale", 1.0);
+        const SReal s = arg->getAttributeAsReal("scale", 1.0);
         d_scale.setValue(d_scale.getValue()*s);
     }
 

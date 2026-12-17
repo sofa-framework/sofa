@@ -198,12 +198,12 @@ bool PrecomputedLinearSolver<TMatrix,TVector>::addJMInvJt(linearalgebra::BaseMat
     if (SparseMatrix<double>* j = dynamic_cast<SparseMatrix<double>*>(J))
     {
         computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
+        ComputeResult(result, *j, fact);
     }
     else if (SparseMatrix<float>* j = dynamic_cast<SparseMatrix<float>*>(J))
     {
         computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
+        ComputeResult(result, *j, fact);
     } return false;
 
     return true;

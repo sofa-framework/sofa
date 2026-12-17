@@ -32,6 +32,7 @@
 #include <fstream>
 #include <string>
 #include <cmath>
+#include <limits>
 
 using std::pair;
 using sofa::core::loader::VoxelLoader;
@@ -520,7 +521,7 @@ void SparseGridTopology::buildFromVoxelLoader(VoxelLoader * loader)
     _indicesOfRegularCubeInSparseGrid.resize(nbCubesRG, InvalidID); // to redirect an indice of a cube in the regular grid to its indice in the sparse grid
     vector<Type> regularGridTypes(typename vector<Type>::Size(nbCubesRG), OUTSIDE); // to compute filling types (OUTSIDE, INSIDE, BOUNDARY)
 
-    vector<float> regularstiffnessCoef(typename vector<Type>::Size(nbCubesRG), 0.0);
+    vector<SReal> regularstiffnessCoef(typename vector<Type>::Size(nbCubesRG), 0.0);
 
     for(Index i=0; i<nbCubesRG; ++i)
     {
@@ -548,7 +549,7 @@ void SparseGridTopology::buildFromVoxelLoader(VoxelLoader * loader)
             }
         }
 
-        regularstiffnessCoef[i] /= (float)((p6x-p0x)*(p6y-p0y)*(p6z-p0z));
+        regularstiffnessCoef[i] /= (p6x-p0x)*(p6y-p0y)*(p6z-p0z);
         if( regularstiffnessCoef[i] !=0.0 )
             regularGridTypes[i] = INSIDE;
     }
@@ -1289,7 +1290,7 @@ SparseGridTopology::Index SparseGridTopology::findNearestCube(const type::Vec3& 
     const auto& hexahedra = d_seqHexahedra.getValue();
     if (hexahedra.size() == 0) return InvalidID;
     Index indice = 0;
-    float lgmin = 99999999.0f;
+    SReal lgmin = std::numeric_limits<SReal>::max();
 
     const auto& points = d_seqPoints.getValue();
     for(unsigned w=0; w<hexahedra.size(); ++w)
@@ -1305,7 +1306,7 @@ SparseGridTopology::Index SparseGridTopology::findNearestCube(const type::Vec3& 
 
         type::Vec3 barycenter = (p0+p7) * .5;
 
-        const float lg = (float)((pos-barycenter).norm());
+        const SReal lg = (pos-barycenter).norm();
         if( lg < lgmin )
         {
             lgmin = lg;
@@ -1355,13 +1356,13 @@ SparseGridTopology::Type SparseGridTopology::getType(Index i )
 }
 
 
-float SparseGridTopology::getStiffnessCoef(Index elementIdx)
+SReal SparseGridTopology::getStiffnessCoef(Index elementIdx)
 {
     return _stiffnessCoefs[ elementIdx ];
 }
 
 
-float SparseGridTopology::getMassCoef(Index elementIdx)
+SReal SparseGridTopology::getMassCoef(Index elementIdx)
 {
     return _massCoefs[ elementIdx ];
 }

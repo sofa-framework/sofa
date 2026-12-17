@@ -116,8 +116,8 @@ inline real rmax(real r, real s)
     return (r>s)?r:s;
 }
 
-template<class T>
-inline T rlerp(const T& a, const T& b, float f)
+template<class T, class Real>
+inline T rlerp(const T& a, const T& b, Real f)
 {
     return a+(b-a)*f;
 }
@@ -125,7 +125,7 @@ inline T rlerp(const T& a, const T& b, float f)
 template<class T>
 inline T rsqrt(const T& a)
 {
-    return (T)sqrtf((float)a);
+    return static_cast<T>(std::sqrt(a));
 }
 
 inline double rsqrt(const double& a)

@@ -19,11 +19,15 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
+#define SOFA_CORE_OBJECTMODEL_BASEOBJECTDESCRIPTION_CPP
 #include <sofa/core/objectmodel/BaseObjectDescription.h>
 #include <sofa/core/objectmodel/BaseContext.h>
 #include <sofa/core/objectmodel/BaseComponent.h>
 #include <sofa/core/behavior/BaseMechanicalState.h>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
+#include <type_traits>
 #include <sofa/helper/logging/Messaging.h>
 #include <sofa/helper/system/Locale.h>
 
@@ -106,30 +110,44 @@ const char* BaseObjectDescription::getAttribute(const std::string& attr, const c
 }
 
 /// Docs is in .h
-float BaseObjectDescription::getAttributeAsFloat(const std::string& attr, const float defaultVal)
+template<class Real>
+Real BaseObjectDescription::getAttributeAsReal(const std::string& attr, const std::type_identity_t<Real> defaultVal)
 {
     const AttributeMap::iterator it = attributes.find(attr);
     if (it == attributes.end())
         return defaultVal;
 
-    // Make sure that strtof uses a dot '.' as the decimal separator.
+    // Make sure that strtof and strtod use a dot '.' as the decimal separator.
     helper::system::TemporaryLocale locale(LC_NUMERIC, "C");
 
     const char* attrstr=it->second.c_str();
     char* end=nullptr;
-    const float retval = strtof(attrstr, &end);
+    Real retval;
+    if constexpr (std::is_same_v<Real, float>)
+        retval = strtof(attrstr, &end);
+    else
+        retval = strtod(attrstr, &end);
 
     /// It is important to check that the attribute was totally parsed to report
     /// message to users because a silent error is the worse thing that can happen in UX.
     if(end !=  attrstr+strlen(attrstr)){
         std::stringstream msg;
-        msg << "Unable to parse a float value from attribute '" << attr << "'='"<<it->second.c_str()<<"'. "
+        msg << "Unable to parse a floating-point value from attribute '" << attr << "'='"<<it->second.c_str()<<"'. "
                "Use the default value '"<<defaultVal<< "' instead.";
         errors.push_back(msg.str());
         return defaultVal ;
     }
 
     return retval ;
+}
+
+template SOFA_CORE_API float BaseObjectDescription::getAttributeAsReal<float>(const std::string& attr, const float defaultVal);
+template SOFA_CORE_API double BaseObjectDescription::getAttributeAsReal<double>(const std::string& attr, const double defaultVal);
+
+/// Docs is in .h
+float BaseObjectDescription::getAttributeAsFloat(const std::string& attr, const float defaultVal)
+{
+    return getAttributeAsReal<float>(attr, defaultVal);
 }
 
 /// Docs is in .h
