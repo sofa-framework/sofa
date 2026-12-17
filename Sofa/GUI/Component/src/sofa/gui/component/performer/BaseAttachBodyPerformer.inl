@@ -68,7 +68,7 @@ void BaseAttachBodyPerformer<DataTypes>::start()
     sofa::core::BaseMapping *mapping;
     this->m_interactor->getContext()->get(mapping); assert(mapping);
     mapping->apply(core::mechanicalparams::defaultInstance());
-    mapping->applyJ(core::mechanicalparams::defaultInstance());
+    mapping->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity, core::vec_id::read_access::position);
     
     m_interactionObject->init();
     this->m_interactor->setMouseAttached(true);
@@ -114,7 +114,7 @@ void BaseAttachBodyPerformer<DataTypes>::execute()
     sofa::core::BaseMapping *mapping;
     this->m_interactor->getContext()->get(mapping); assert(mapping);
     mapping->apply(core::mechanicalparams::defaultInstance());
-    mapping->applyJ(core::mechanicalparams::defaultInstance());
+    mapping->applyJacobianVectorProduct(core::mechanicalparams::defaultInstance(), core::vec_id::write_access::velocity, core::vec_id::read_access::velocity, core::vec_id::read_access::position);
     this->m_interactor->setMouseAttached(true);
 }
 

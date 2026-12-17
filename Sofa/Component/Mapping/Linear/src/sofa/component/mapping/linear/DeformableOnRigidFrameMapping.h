@@ -46,6 +46,7 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
  public:
     SOFA_CLASS(SOFA_TEMPLATE3(DeformableOnRigidFrameMapping, TIn, TInRoot, TOut),
         SOFA_TEMPLATE3(LinearMulti2Mapping, TIn, TInRoot, TOut) );
+    SOFA_MULTI2MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef LinearMulti2Mapping<TIn, TInRoot, TOut> Inherit;
 
@@ -115,7 +116,6 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
     bool sameTopology() const override { return true; }
 
     using Inherit::apply;
-    using Inherit::applyJ;
     using Inherit::applyJT;
 
     //Apply
@@ -127,10 +127,15 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
 
     //ApplyJ
     void applyJ( OutVecDeriv& out, const InVecDeriv& in, const InRootVecDeriv* inroot );
-    void applyJ(
-        const core::MechanicalParams* /* mparams */, const type::vector< OutDataVecDeriv*>& dataVecOutVel,
-        const type::vector<const InDataVecDeriv*>& dataVecInVel,
-        const type::vector<const InRootDataVecDeriv*>& dataVecInRootVel) override;
+    void applyJ( OutVecDeriv& out, const InVecDeriv& in, const InRootVecDeriv* inroot,
+                 const OutVecCoord& rotated, const InRootCoord& root ) const;
+    virtual void doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        const type::vector< DataVecDeriv_t<Out>*>& dataVecTangentOut,
+        const type::vector<const DataVecDeriv_t<TIn>*>& dataVecTangentIn1,
+        const type::vector<const DataVecDeriv_t<TInRoot>*>& dataVecTangentIn2,
+        const type::vector<const DataVecCoord_t<TIn>*>& dataVecPositionIn1,
+        const type::vector<const DataVecCoord_t<TInRoot>*>& dataVecPositionIn2) override;
 
     //ApplyJT Force
     void applyJT( InVecDeriv& out, const OutVecDeriv& in, InRootVecDeriv* outroot );
@@ -174,6 +179,11 @@ protected:
     core::State<InRoot>* m_fromRootModel;
 
     InRootCoord rootX;
+
+    /// Compute the mapped positions, as well as the quantities required to evaluate the Jacobian
+    /// (the rotated points and the root frame), from the input positions
+    void computePositions(OutVecCoord& out, OutVecCoord& rotated, InRootCoord& root,
+                          const InVecCoord& inDeformed, const InRootVecCoord* inRigid) const;
 };
 
 #if !defined(SOFA_COMPONENT_MAPPING_DEFORMABLEONRIGIDFRAMEMAPPING_CPP)

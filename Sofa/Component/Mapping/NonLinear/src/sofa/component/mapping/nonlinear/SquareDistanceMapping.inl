@@ -139,6 +139,39 @@ void SquareDistanceMapping<TIn, TOut>::apply(
 }
 
 template <class TIn, class TOut>
+void SquareDistanceMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    DataVecDeriv_t<Out>& tangentOut,
+    const DataVecDeriv_t<In>& tangentIn,
+    const DataVecCoord_t<In>& positionIn)
+{
+    SOFA_UNUSED(mparams);
+
+    auto out = sofa::helper::getWriteOnlyAccessor(tangentOut);
+    const auto in = sofa::helper::getReadAccessor(tangentIn);
+    const auto x = sofa::helper::getReadAccessor(positionIn);
+    const SeqEdges& links = l_topology->getEdges();
+
+    out.resize(links.size());
+
+    for (unsigned int i = 0; i < links.size(); ++i)
+    {
+        Direction gap;
+        computeCoordPositionDifference( gap, x[links[i][0]], x[links[i][1]] );
+
+        const auto dv = In::getDPos(in[links[i][1]]) - In::getDPos(in[links[i][0]]);
+
+        Real r = 0;
+        for (unsigned k = 0; k < In::spatial_dimensions; ++k)
+        {
+            r += 2 * gap[k] * dv[k];
+        }
+        out[i] = Deriv_t<Out>();
+        out[i][0] = r;
+    }
+}
+
+template <class TIn, class TOut>
 void SquareDistanceMapping<TIn, TOut>::matrixFreeApplyDJT(
     const core::MechanicalParams* mparams, Real kFactor,
     Data<VecDeriv_t<In>>& parentForce,

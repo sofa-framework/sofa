@@ -134,10 +134,15 @@ void BeamLinearMapping<TIn, TOut>::apply(const core::MechanicalParams * /*mparam
 }
 
 template <class TIn, class TOut>
-void BeamLinearMapping<TIn, TOut>::applyJ(const core::MechanicalParams * /*mparams*/, Data< typename Out::VecDeriv >& _out, const Data< typename In::VecDeriv >& _in)
+void BeamLinearMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams, DataVecDeriv_t<Out>& tangentOut,
+    const DataVecDeriv_t<In>& tangentIn, const DataVecCoord_t<In>& positionIn)
 {
-    helper::WriteAccessor< Data< typename Out::VecDeriv > > out = _out;
-    helper::ReadAccessor< Data< typename In::VecDeriv > > in = _in;
+    SOFA_UNUSED(mparams);
+
+    helper::WriteAccessor< Data< typename Out::VecDeriv > > out = tangentOut;
+    helper::ReadAccessor< Data< typename In::VecDeriv > > in = tangentIn;
+    helper::ReadAccessor< Data< typename In::VecCoord > > x = positionIn;
 
     out.resize(points.size());
     for(unsigned int i=0; i<points.size(); i++)
@@ -150,10 +155,16 @@ void BeamLinearMapping<TIn, TOut>::applyJ(const core::MechanicalParams * /*mpara
         int in0 = helper::rfloor(inpos[0]);
         if (in0<0) in0 = 0; else if (in0 > (int)in.size()-2) in0 = in.size()-2;
         inpos[0] -= in0;
+
+        // the Jacobian is evaluated at the configuration given by positionIn
+        const Coord rotatedPoint0 = x[in0].getOrientation().rotate(inpos) * beamLength[in0];
+        type::Vec<N, typename In::Real> inpos1 = inpos; inpos1[0] -= 1;
+        const Coord rotatedPoint1 = x[in0+1].getOrientation().rotate(inpos1) * beamLength[in0];
+
         Deriv omega0 = getVOrientation(in[in0]);
-        Deriv out0 = getVCenter(in[in0]) - cross(rotatedPoints0[i], omega0);
+        Deriv out0 = getVCenter(in[in0]) - cross(rotatedPoint0, omega0);
         Deriv omega1 = getVOrientation(in[in0+1]);
-        Deriv out1 = getVCenter(in[in0+1]) - cross(rotatedPoints1[i], omega1);
+        Deriv out1 = getVCenter(in[in0+1]) - cross(rotatedPoint1, omega1);
         Real fact = (Real)inpos[0];
         fact = 3*(fact*fact)-2*(fact*fact*fact);
         out[i] = out0 * (1-fact) + out1 * (fact);

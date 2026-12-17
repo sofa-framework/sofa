@@ -163,6 +163,53 @@ void DistanceMapping<TIn, TOut>::apply(const core::MechanicalParams * /*mparams*
 }
 
 template <class TIn, class TOut>
+void DistanceMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    DataVecDeriv_t<Out>& tangentOut,
+    const DataVecDeriv_t<In>& tangentIn,
+    const DataVecCoord_t<In>& positionIn)
+{
+    SOFA_UNUSED(mparams);
+
+    auto out = sofa::helper::getWriteOnlyAccessor(tangentOut);
+    const auto in = sofa::helper::getReadAccessor(tangentIn);
+    const auto x = sofa::helper::getReadAccessor(positionIn);
+    const SeqEdges& links = l_topology->getEdges();
+
+    out.resize(links.size());
+
+    for (unsigned int i = 0; i < links.size(); ++i)
+    {
+        const auto& link = links[i];
+
+        Direction direction;
+        computeCoordPositionDifference( direction, x[link[0]], x[link[1]] );
+
+        const Real distance = direction.norm();
+        if (distance > std::numeric_limits<SReal>::epsilon())
+        {
+            direction /= distance;
+        }
+        else
+        {
+            // arbitrary vector mapping all directions
+            static const Real p = static_cast<Real>(1) / std::sqrt(static_cast<Real>(In::spatial_dimensions));
+            direction.fill(p);
+        }
+
+        const auto dv = In::getDPos(in[link[1]]) - In::getDPos(in[link[0]]);
+
+        Real r = 0;
+        for (unsigned k = 0; k < In::spatial_dimensions; ++k)
+        {
+            r += direction[k] * dv[k];
+        }
+        out[i] = Deriv_t<Out>();
+        out[i][0] = r;
+    }
+}
+
+template <class TIn, class TOut>
 void DistanceMapping<TIn, TOut>::matrixFreeApplyDJT(
     const core::MechanicalParams* mparams, Real kFactor,
     Data<VecDeriv_t<In>>& parentForce,

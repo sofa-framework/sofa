@@ -38,7 +38,7 @@ MechanicalPropagateOnlyVelocityVisitor::MechanicalPropagateOnlyVelocityVisitor(
 
 Visitor::Result MechanicalPropagateOnlyVelocityVisitor::fwdMechanicalMapping(simulation::Node* /*node*/, core::BaseMapping* map)
 {
-    map->applyJ(mparams, v, v);
+    map->applyJacobianVectorProduct(mparams, v, v, mparams->x());
 
     return RESULT_CONTINUE;
 }

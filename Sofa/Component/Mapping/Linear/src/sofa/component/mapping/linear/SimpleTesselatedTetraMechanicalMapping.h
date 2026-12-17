@@ -39,6 +39,7 @@ class SimpleTesselatedTetraMechanicalMapping : public LinearMapping<TIn, TOut>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(SimpleTesselatedTetraMechanicalMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
     typedef LinearMapping<TIn, TOut> Inherit;
     typedef typename Inherit::In In;
     typedef typename Inherit::Out Out;
@@ -75,7 +76,11 @@ public:
 
     void apply(const core::MechanicalParams* mparams, OutDataVecCoord& dOut, const InDataVecCoord& dIn) override;
 
-    void applyJ(const core::MechanicalParams* mparams, OutDataVecDeriv& dOut, const InDataVecDeriv& dIn) override;
+    void doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        DataVecDeriv_t<TOut>& tangentOut,
+        const DataVecDeriv_t<TIn>& tangentIn,
+        const DataVecCoord_t<TIn>& positionIn) override;
 
     void applyJT(const core::MechanicalParams* mparams, InDataVecDeriv& dOut, const OutDataVecDeriv& dIn) override;
 

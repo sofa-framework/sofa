@@ -69,6 +69,15 @@ public:
     virtual void apply( typename Out::VecCoord& out, const typename In::VecCoord& in ) = 0;
     virtual const BaseMatrix* getJ(int outSize, int inSize);
     virtual void applyJ( typename Out::VecDeriv& out, const typename In::VecDeriv& in ) = 0;
+
+    /// Compute the product of the Jacobian matrix, evaluated at the configuration positionIn, with
+    /// the vector tangentIn. By default, the Jacobian is assumed to be independent of the
+    /// configuration (linear mapping), and this method calls applyJ.
+    virtual void applyJacobianVectorProduct( typename Out::VecDeriv& tangentOut, const typename In::VecDeriv& tangentIn, const typename In::VecCoord& positionIn )
+    {
+        SOFA_UNUSED(positionIn);
+        applyJ(tangentOut, tangentIn);
+    }
     virtual void applyJT( typename In::VecDeriv& out, const typename Out::VecDeriv& in ) = 0;
     virtual void applyJT( typename In::MatrixDeriv& out, const typename Out::MatrixDeriv& in ) = 0;
     virtual void applyOnePoint( const Index& hexaId, typename Out::VecCoord& out, const typename In::VecCoord& in);

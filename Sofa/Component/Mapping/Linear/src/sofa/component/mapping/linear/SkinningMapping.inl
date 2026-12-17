@@ -233,15 +233,17 @@ void SkinningMapping<TIn, TOut>::apply( const sofa::core::MechanicalParams* mpar
     }
     outData.endEdit();
 }
-
-
 template <class TIn, class TOut>
-void SkinningMapping<TIn, TOut>::applyJ( const sofa::core::MechanicalParams* mparams, OutDataVecDeriv& outData, const InDataVecDeriv& inData)
+void SkinningMapping<TIn, TOut>::doApplyJacobianVectorProduct(const core::MechanicalParams* mparams,
+                                                              DataVecDeriv_t<Out>& tangentOut,
+                                                              const DataVecDeriv_t<In>& tangentIn,
+                                                              const DataVecCoord_t<In>& positionIn)
 {
     SOFA_UNUSED(mparams);
 
-    OutVecDeriv& out = *outData.beginWriteOnly();
-    const InVecDeriv& in = inData.getValue();
+    OutVecDeriv& out = *tangentOut.beginWriteOnly();
+    const InVecDeriv& in = tangentIn.getValue();
+    const InVecCoord& x = positionIn.getValue();
 
     unsigned int nbref=d_nbRef.getValue()[0];
     sofa::helper::ReadAccessor<Data<type::vector<sofa::type::SVector<InReal> > > > m_weights  (d_weight );
@@ -256,12 +258,14 @@ void SkinningMapping<TIn, TOut>::applyJ( const sofa::core::MechanicalParams* mpa
 
             for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
             {
-                out[i] += getLinear( in[index[i][j]] ) * m_weights[i][j] + cross(getAngular(in[index[i][j]]), f_rotatedPos[i][j]);
+                // rotated child coordinates, evaluated at the configuration given by positionIn
+                const OutCoord rotatedPos = x[index[i][j]].rotate(f_localPos[i][j]);
+                out[i] += getLinear( in[index[i][j]] ) * m_weights[i][j] + cross(getAngular(in[index[i][j]]), rotatedPos);
             }
         }
     }
 
-    outData.endEdit();
+    tangentOut.endEdit();
 }
 
 template <class TIn, class TOut>

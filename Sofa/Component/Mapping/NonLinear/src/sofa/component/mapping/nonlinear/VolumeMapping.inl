@@ -179,6 +179,54 @@ void VolumeMapping<TIn, TOut>::apply(const core::MechanicalParams* mparams,
 }
 
 template <class TIn, class TOut>
+void VolumeMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    DataVecDeriv_t<Out>& tangentOut,
+    const DataVecDeriv_t<In>& tangentIn,
+    const DataVecCoord_t<In>& positionIn)
+{
+    SOFA_UNUSED(mparams);
+
+    auto out = sofa::helper::getWriteOnlyAccessor(tangentOut);
+    const auto in = sofa::helper::getReadAccessor(tangentIn);
+    const auto x = sofa::helper::getReadAccessor(positionIn);
+
+    const auto& tetrahedra = l_topology->getTetrahedra();
+    out.resize(tetrahedra.size());
+
+    for (unsigned int tetId = 0; tetId < tetrahedra.size(); ++tetId)
+    {
+        const auto& tetra = tetrahedra[tetId];
+
+        const sofa::type::fixed_array<sofa::type::Vec3, 4> vertices {
+            TIn::getCPos(x[tetra[0]]),
+            TIn::getCPos(x[tetra[1]]),
+            TIn::getCPos(x[tetra[2]]),
+            TIn::getCPos(x[tetra[3]])
+        };
+
+        const sofa::type::fixed_array<sofa::type::Vec3, 3> v {
+            vertices[1] - vertices[0],
+            vertices[2] - vertices[0],
+            vertices[3] - vertices[0]
+        };
+
+        const sofa::type::fixed_array<sofa::type::Vec3, 3> c {
+            sofa::type::cross(v[1], v[2]) / 6,
+            sofa::type::cross(v[2], v[0]) / 6,
+            sofa::type::cross(v[0], v[1]) / 6
+        };
+
+        out[tetId] = Deriv_t<Out>();
+        out[tetId][0] =
+              sofa::type::dot(-(c[0] + c[1] + c[2]), TIn::getDPos(in[tetra[0]]))
+            + sofa::type::dot(c[0], TIn::getDPos(in[tetra[1]]))
+            + sofa::type::dot(c[1], TIn::getDPos(in[tetra[2]]))
+            + sofa::type::dot(c[2], TIn::getDPos(in[tetra[3]]));
+    }
+}
+
+template <class TIn, class TOut>
 void VolumeMapping<TIn, TOut>::matrixFreeApplyDJT(
     const core::MechanicalParams* mparams, Real kFactor,
     Data<VecDeriv_t<In>>& parentForce,

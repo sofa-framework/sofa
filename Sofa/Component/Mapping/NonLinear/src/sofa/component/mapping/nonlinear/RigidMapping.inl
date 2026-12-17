@@ -327,10 +327,17 @@ void RigidMapping<TIn, TOut>::apply(const core::MechanicalParams * /*mparams*/, 
 }
 
 template <class TIn, class TOut>
-void RigidMapping<TIn, TOut>::applyJ(const core::MechanicalParams * /*mparams*/, Data<OutVecDeriv>& dOut, const Data<InVecDeriv>& dIn)
+void RigidMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        OutDataVecDeriv& tangentOut,
+        const InDataVecDeriv& tangentIn,
+        const InDataVecCoord& positionIn)
 {
-    helper::WriteOnlyAccessor< Data<OutVecDeriv> > out = dOut;
-    helper::ReadAccessor< Data<InVecDeriv> > in = dIn;
+    SOFA_UNUSED(mparams);
+
+    helper::WriteOnlyAccessor< Data<OutVecDeriv> > out = tangentOut;
+    helper::ReadAccessor< Data<InVecDeriv> > in = tangentIn;
+    helper::ReadAccessor< Data<InVecCoord> > x = positionIn;
 
     const OutVecCoord& pts = this->getPoints();
     out.resize(pts.size());
@@ -338,7 +345,12 @@ void RigidMapping<TIn, TOut>::applyJ(const core::MechanicalParams * /*mparams*/,
     for(sofa::Index i=0 ; i<out.size() ; ++i)
     {
         sofa::Index rigidIndex = getRigidIndex(i);
-        out[i] = velocityAtRotatedPoint( in[rigidIndex], m_rotatedPoints[i] );
+
+        // the Jacobian is evaluated at the configuration given by positionIn
+        OutCoord rotatedPoint;
+        rotatedPoint = x[rigidIndex].rotate( Out::getCPos(pts[i]) );
+
+        out[i] = velocityAtRotatedPoint( in[rigidIndex], rotatedPoint );
     }
 }
 

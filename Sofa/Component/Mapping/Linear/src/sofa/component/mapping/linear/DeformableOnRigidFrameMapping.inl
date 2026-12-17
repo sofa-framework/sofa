@@ -121,17 +121,10 @@ const typename DataTypes::VecCoord& M_getX0(core::State<DataTypes>* /*model*/)
 }
 
 template <class TIn, class TInRoot, class TOut>
-void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::VecCoord& out, const typename In::VecCoord& inDeformed, const typename InRoot::VecCoord* inRigid  )
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::computePositions(
+    typename Out::VecCoord& out, OutVecCoord& rotated, InRootCoord& root,
+    const typename In::VecCoord& inDeformed, const typename InRoot::VecCoord* inRigid) const
 {
-    //Find the rigid center[s] and its displacement
-    //Apply the displacement to all the located points
-
-    //Root
-    if(!m_fromRootModel && !this->getFromModels2().empty())
-    {
-        m_fromRootModel = this->getFromModels2()[0];
-    }
-
     if (m_fromRootModel)
     {
         unsigned int cptOut;
@@ -139,7 +132,7 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::Vec
         Coord translation;
         Mat rotation;
 
-        rotatedPoints.resize(inDeformed.size());
+        rotated.resize(inDeformed.size());
         out.resize(inDeformed.size());
         switch (d_repartition.getValue().size())
         {
@@ -148,19 +141,19 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::Vec
             {
                 translation = (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()].getCenter();
                 (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()];
+                root = (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()];
             }
             else
             {
                 translation = (*inRigid)[d_index.getValue()].getCenter();
                 (*inRigid)[d_index.getValue()].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[d_index.getValue()];
+                root = (*inRigid)[d_index.getValue()];
             }
 
             for(unsigned int i=0; i<inDeformed.size(); i++)
             {
-                rotatedPoints[i] = rotation*inDeformed[i];
-                out[i] = rotatedPoints[i];
+                rotated[i] = rotation*inDeformed[i];
+                out[i] = rotated[i];
                 out[i] += translation;
             }
             break;
@@ -172,12 +165,12 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::Vec
             {
                 translation = (*inRigid)[ifrom].getCenter();
                 (*inRigid)[ifrom].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[ifrom];
+                root = (*inRigid)[ifrom];
 
                 for(unsigned int ito=0; ito<val; ito++)
                 {
-                    rotatedPoints[cptOut] = rotation*inDeformed[cptOut];
-                    out[cptOut] = rotatedPoints[cptOut];
+                    rotated[cptOut] = rotation*inDeformed[cptOut];
+                    out[cptOut] = rotated[cptOut];
                     out[cptOut] += translation;
                     cptOut++;
                 }
@@ -196,12 +189,12 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::Vec
             {
                 translation = (*inRigid)[ifrom].getCenter();
                 (*inRigid)[ifrom].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[ifrom];
+                root = (*inRigid)[ifrom];
 
                 for(unsigned int ito=0; ito < d_repartition.getValue()[ifrom]; ito++)
                 {
-                    rotatedPoints[cptOut] = rotation*inDeformed[cptOut];
-                    out[cptOut] = rotatedPoints[cptOut];
+                    rotated[cptOut] = rotation*inDeformed[cptOut];
+                    out[cptOut] = rotated[cptOut];
                     out[cptOut] += translation;
                     cptOut++;
                 }
@@ -211,15 +204,31 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::Vec
     }
     else  // no m_fromRootModel found => mapping is identity !
     {
-        rootX = InRootCoord();
-        out.resize(inDeformed.size()); rotatedPoints.resize(inDeformed.size());
+        root = InRootCoord();
+        out.resize(inDeformed.size()); rotated.resize(inDeformed.size());
         for(unsigned int i=0; i<inDeformed.size(); i++)
         {
-            rotatedPoints[i] = inDeformed[i];
-            out[i] = rotatedPoints[i];
+            rotated[i] = inDeformed[i];
+            out[i] = rotated[i];
         }
     }
 }
+
+template <class TIn, class TInRoot, class TOut>
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::VecCoord& out, const typename In::VecCoord& inDeformed, const typename InRoot::VecCoord* inRigid  )
+{
+    //Find the rigid center[s] and its displacement
+    //Apply the displacement to all the located points
+
+    //Root
+    if(!m_fromRootModel && !this->getFromModels2().empty())
+    {
+        m_fromRootModel = this->getFromModels2()[0];
+    }
+
+    computePositions(out, rotatedPoints, rootX, inDeformed, inRigid);
+}
+
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply(
     const core::MechanicalParams* /* mparams */, const type::vector<OutDataVecCoord*>& dataVecOutPos,
@@ -246,6 +255,15 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply(
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ( typename Out::VecDeriv&  out , const typename In::VecDeriv& inDeformed , const typename InRoot::VecDeriv* inRigid)
 {
+    applyJ(out, inDeformed, inRigid, rotatedPoints, rootX);
+}
+
+template <class TIn, class TInRoot, class TOut>
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ(
+    typename Out::VecDeriv& out, const typename In::VecDeriv& inDeformed,
+    const typename InRoot::VecDeriv* inRigid,
+    const OutVecCoord& rotated, const InRootCoord& root) const
+{
     if (m_fromRootModel)
     {
         Deriv v,omega;//Vec3d
@@ -264,8 +282,8 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ( typename Out::Ve
 
         for(unsigned int i=0; i<inDeformed.size(); i++)
         {
-            out[i] = cross(omega,rotatedPoints[i]);
-            out[i] += rootX.getOrientation().rotate(inDeformed[i]); //velocity on the local system : (Vrigid + Vdeform)
+            out[i] = cross(omega,rotated[i]);
+            out[i] += root.getOrientation().rotate(inDeformed[i]); //velocity on the local system : (Vrigid + Vdeform)
             out[i]+= v; //center velocity
         }
     }
@@ -281,31 +299,51 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ( typename Out::Ve
 }
 
 template <class TIn, class TInRoot, class TOut>
-void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ(
-    const core::MechanicalParams* /* mparams */, const type::vector< OutDataVecDeriv*>& dataVecOutVel,
-    const type::vector<const InDataVecDeriv*>& dataVecInVel,
-    const type::vector<const InRootDataVecDeriv*>& dataVecInRootVel)
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::doApplyJacobianVectorProduct(
+    const core::MechanicalParams* mparams,
+    const type::vector<DataVecDeriv_t<Out>*>& dataVecTangentOut,
+    const type::vector<const DataVecDeriv_t<TIn>*>& dataVecTangentIn1,
+    const type::vector<const DataVecDeriv_t<TInRoot>*>& dataVecTangentIn2,
+    const type::vector<const DataVecCoord_t<TIn>*>& dataVecPositionIn1,
+    const type::vector<const DataVecCoord_t<TInRoot>*>& dataVecPositionIn2)
 {
-    if(dataVecOutVel.empty() || dataVecInVel.empty())
+    SOFA_UNUSED(mparams);
+
+    if(dataVecTangentOut.empty() || dataVecTangentIn1.empty() || dataVecPositionIn1.empty() || dataVecPositionIn1[0] == nullptr)
         return;
 
     const InRootVecDeriv* inroot = nullptr;
 
     //We need only one input In model and input Root model (if present)
-    OutVecDeriv& out = *dataVecOutVel[0]->beginEdit();
-    const InVecDeriv& in = dataVecInVel[0]->getValue();
+    OutVecDeriv& out = *dataVecTangentOut[0]->beginEdit();
+    const InVecDeriv& in = dataVecTangentIn1[0]->getValue();
 
-    if (!dataVecInRootVel.empty())
+    if (!dataVecTangentIn2.empty())
     {
-        if (auto* front = dataVecInRootVel.front(); front != nullptr)
+        if (auto* front = dataVecTangentIn2.front(); front != nullptr)
         {
             inroot = &front->getValue();
         }
     }
 
-    if (inroot)
+    const InRootVecCoord* inRootPosition = nullptr;
+    if (!dataVecPositionIn2.empty())
     {
-        applyJ(out, in, inroot);
+        if (auto* front = dataVecPositionIn2.front(); front != nullptr)
+        {
+            inRootPosition = &front->getValue();
+        }
+    }
+
+    if (inroot && (inRootPosition || !m_fromRootModel))
+    {
+        // the Jacobian is evaluated at the configuration given by the input positions
+        OutVecCoord mappedPositions;
+        OutVecCoord rotated;
+        InRootCoord root;
+        computePositions(mappedPositions, rotated, root, dataVecPositionIn1[0]->getValue(), inRootPosition);
+
+        applyJ(out, in, inroot, rotated, root);
     }
     else
     {
@@ -313,7 +351,7 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ(
         this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
     }
 
-    dataVecOutVel[0]->endEdit();
+    dataVecTangentOut[0]->endEdit();
 }
 
 template <class TIn, class TInRoot, class TOut>

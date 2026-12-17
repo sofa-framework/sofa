@@ -269,6 +269,7 @@ private:
 
 #define dmsg_info(...) DMSGINFO_CHOOSER(__VA_ARGS__)(__VA_ARGS__)
 #define dmsg_info_when(cond, ...) if(cond) dmsg_info(__VA_ARGS__)
+#define dmsg_info_once(...) MSGONCE_GUARD(__VA_ARGS__) dmsg_info(__VA_ARGS__)
 
 /// THE WARNING BEAST
 #define DMSGWARNING_1(x) olddmsg_warning(x)
@@ -280,6 +281,7 @@ private:
 
 #define dmsg_warning(...) DMSGWARNING_CHOOSER(__VA_ARGS__)(__VA_ARGS__)
 #define dmsg_warning_when(cond, ...) if(cond) dmsg_warning(__VA_ARGS__)
+#define dmsg_warning_once(...) MSGONCE_GUARD(__VA_ARGS__) dmsg_warning(__VA_ARGS__)
 
 
 /// THE ERROR BEAST
@@ -292,6 +294,7 @@ private:
 
 #define dmsg_error(...) DMSGERROR_CHOOSER(__VA_ARGS__)(__VA_ARGS__)
 #define dmsg_error_when(cond, ...) if(cond) dmsg_error(__VA_ARGS__)
+#define dmsg_error_once(...) MSGONCE_GUARD(__VA_ARGS__) dmsg_error(__VA_ARGS__)
 
 
 /// THE FATAL BEAST
@@ -304,6 +307,7 @@ private:
 
 #define dmsg_fatal(...) DMSGFATAL_CHOOSER(__VA_ARGS__)(__VA_ARGS__)
 #define dmsg_fatal_when(cond, ...) if(cond) dmsg_fatal(__VA_ARGS__)
+#define dmsg_fatal_once(...) MSGONCE_GUARD(__VA_ARGS__) dmsg_fatal(__VA_ARGS__)
 
 
 /// THE DEPRECATED BEAST
@@ -316,6 +320,7 @@ private:
 
 #define dmsg_deprecated(...) DMSGDEPRECATED_CHOOSER(__VA_ARGS__)(__VA_ARGS__)
 #define dmsg_deprecated_when(cond, ...) if(cond) dmsg_deprecated(__VA_ARGS__)
+#define dmsg_deprecated_once(...) MSGONCE_GUARD(__VA_ARGS__) dmsg_deprecated(__VA_ARGS__)
 
 
 /// THE ADVICE BEAST
@@ -328,6 +333,7 @@ private:
 
 #define dmsg_advice(...) DMSGADVICE_CHOOSER(__VA_ARGS__)(__VA_ARGS__)
 #define dmsg_advice_when(cond, ...) if(cond) dmsg_advice(__VA_ARGS__)
+#define dmsg_advice_once(...) MSGONCE_GUARD(__VA_ARGS__) dmsg_advice(__VA_ARGS__)
 
 #define dmsg_info_withfile(emitter, file, line)       sofa::helper::logging::MessageDispatcher::info(sofa::helper::logging::Message::Dev, sofa::helper::logging::getComponentInfo(emitter), SOFA_FILE_INFO_COPIED_FROM(file,line))
 #define dmsg_deprecated_withfile(emitter, file, line) sofa::helper::logging::MessageDispatcher::deprecated(sofa::helper::logging::Message::Dev, sofa::helper::logging::getComponentInfo(emitter), SOFA_FILE_INFO_COPIED_FROM(file,line))

@@ -52,21 +52,13 @@ void TubularMapping<TIn, TOut>::init()
 }
 
 template <class TIn, class TOut>
-void TubularMapping<TIn, TOut>::apply ( const core::MechanicalParams* /* mparams */, OutDataVecCoord& dOut, const InDataVecCoord& dIn)
+void TubularMapping<TIn, TOut>::computeRotatedPoints(const InVecCoord& in, OutVecCoord& rotated) const
 {
-    if (this->d_componentState.getValue() != sofa::core::objectmodel::ComponentState::Valid)
-        return;
-
-    // Propagation of positions from the input DOFs to the output DOFs
-    const InVecCoord& in = dIn.getValue();
-    OutVecCoord& out = *dOut.beginEdit();
-
-    unsigned int N = d_nbPointsOnEachCircle.getValue();
-    double rho = d_radius.getValue();
+    const unsigned int N = d_nbPointsOnEachCircle.getValue();
+    const double rho = d_radius.getValue();
     const int peak = d_peak.getValue();
 
-    out.resize(in.size() * N);
-    rotatedPoints.resize(in.size() * N);
+    rotated.resize(in.size() * N);
 
     Vec Y0;
     Vec Z0;
@@ -99,23 +91,40 @@ void TubularMapping<TIn, TOut>::apply ( const core::MechanicalParams* /* mparams
 
         }
 
-        Vec curPos = in[i].getCenter();
-
         Mat rotation;
         in[i].writeRotationMatrix(rotation);
 
-        Vec Y;
-        Vec Z;
-
-        Y = rotation * Y0;
-        Z = rotation * Z0;
+        const Vec Y = rotation * Y0;
+        const Vec Z = rotation * Z0;
 
         for(unsigned int j=0; j<N; ++j)
         {
+            rotated[i*N+j] = (Y*cos((Real) (2.0*j*M_PI/N)) + Z*sin((Real) (2.0*j*M_PI/N)))*((Real) radius_rho);
+        }
+    }
+}
 
-            rotatedPoints[i*N+j] = (Y*cos((Real) (2.0*j*M_PI/N)) + Z*sin((Real) (2.0*j*M_PI/N)))*((Real) radius_rho);
-            Vec x = curPos + rotatedPoints[i*N+j];
-            out[i*N+j] = x;
+template <class TIn, class TOut>
+void TubularMapping<TIn, TOut>::apply ( const core::MechanicalParams* /* mparams */, OutDataVecCoord& dOut, const InDataVecCoord& dIn)
+{
+    if (this->d_componentState.getValue() != sofa::core::objectmodel::ComponentState::Valid)
+        return;
+
+    // Propagation of positions from the input DOFs to the output DOFs
+    const InVecCoord& in = dIn.getValue();
+    OutVecCoord& out = *dOut.beginEdit();
+
+    const unsigned int N = d_nbPointsOnEachCircle.getValue();
+
+    computeRotatedPoints(in, rotatedPoints);
+
+    out.resize(in.size() * N);
+    for (unsigned int i=0; i<in.size(); i++)
+    {
+        const Vec curPos = in[i].getCenter();
+        for(unsigned int j=0; j<N; ++j)
+        {
+            out[i*N+j] = curPos + rotatedPoints[i*N+j];
         }
     }
     dOut.endEdit();
@@ -124,24 +133,30 @@ void TubularMapping<TIn, TOut>::apply ( const core::MechanicalParams* /* mparams
 
 
 template <class TIn, class TOut>
-void TubularMapping<TIn, TOut>::applyJ( const core::MechanicalParams* /* mparams */, OutDataVecDeriv& dOut, const InDataVecDeriv& dIn )
+void TubularMapping<TIn, TOut>::doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        DataVecDeriv_t<Out>& tangentOut,
+        const DataVecDeriv_t<In>& tangentIn,
+        const DataVecCoord_t<In>& positionIn)
 {
+    SOFA_UNUSED(mparams);
+
     if (this->d_componentState.getValue() != sofa::core::objectmodel::ComponentState::Valid)
         return;
 
     // Propagation of velocities from the input DOFs to the output DOFs
-    const InVecDeriv& in = dIn.getValue();
-    OutVecDeriv& out = *dOut.beginEdit();
+    const InVecDeriv& in = tangentIn.getValue();
+    OutVecDeriv& out = *tangentOut.beginEdit();
 
-    unsigned int N = d_nbPointsOnEachCircle.getValue();
+    const unsigned int N = d_nbPointsOnEachCircle.getValue();
 
     out.resize(in.size() * N);
     OutDeriv v,omega;
 
-    if(out.size() != rotatedPoints.size())
-    {
-        rotatedPoints.resize(out.size());
-    }
+    // the Jacobian is evaluated at the configuration given by positionIn
+    OutVecCoord rotatedPointsAtPositionIn;
+    computeRotatedPoints(positionIn.getValue(), rotatedPointsAtPositionIn);
+    rotatedPointsAtPositionIn.resize(out.size());
 
     for (unsigned int i=0; i<in.size(); i++)
     {
@@ -150,11 +165,11 @@ void TubularMapping<TIn, TOut>::applyJ( const core::MechanicalParams* /* mparams
 
         for(unsigned int j=0; j<N; ++j)
         {
-            out[i*N+j] = v - cross(rotatedPoints[i*N+j],omega);
+            out[i*N+j] = v - cross(rotatedPointsAtPositionIn[i*N+j],omega);
         }
     }
 
-    dOut.endEdit();
+    tangentOut.endEdit();
 }
 
 

@@ -49,6 +49,7 @@ class RigidMapping : public core::Mapping<TIn, TOut>, public NonLinearMappingDat
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(RigidMapping,TIn,TOut), SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
+    SOFA_MAPPING_FINAL_DEPRECATED_APPLYJ(Inherit1)
 
     typedef core::Mapping<TIn, TOut> Inherit;
     typedef TIn In;
@@ -116,7 +117,11 @@ public:
 
     void apply(const core::MechanicalParams *mparams, Data<OutVecCoord>& out, const Data<InVecCoord>& in) override;
 
-    void applyJ(const core::MechanicalParams *mparams, Data<OutVecDeriv>& out, const Data<InVecDeriv>& in) override;
+    void doApplyJacobianVectorProduct(
+        const core::MechanicalParams* mparams,
+        OutDataVecDeriv& tangentOut,
+        const InDataVecDeriv& tangentIn,
+        const InDataVecCoord& positionIn) override;
 
     void applyJT(const core::MechanicalParams *mparams, Data<InVecDeriv>& out, const Data<OutVecDeriv>& in) override;
 

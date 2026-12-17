@@ -155,21 +155,21 @@ namespace multithreading::component::mapping::linear
         //task_pool.purge_memory();
         
     }
-    
-    
-    
     template <class TIn, class TOut>
-    //void AdaptiveBeamMapping< TIn, TOut>::applyJ( typename Out::VecDeriv& out, const typename In::VecDeriv& in )
-    void BeamLinearMapping_mt< TIn, TOut>::applyJ(const sofa::core::MechanicalParams * params /* PARAMS FIRST */, sofa::Data< typename Out::VecDeriv >& _out, const sofa::Data< typename In::VecDeriv >& _in)
+    void BeamLinearMapping_mt<TIn, TOut>::doApplyJacobianVectorProduct(
+        const sofa::core::MechanicalParams* mparams, sofa::DataVecDeriv_t<Out>& tangentOut,
+        const sofa::DataVecDeriv_t<In>& tangentIn, const sofa::DataVecCoord_t<In>& positionIn)
     {
-        
+        SOFA_UNUSED(mparams);
+
         //boost::pool<> task_pool(sizeof(BeamLinearMapping_mt< TIn, TOut>::applyJTask));
         unsigned int numPoints = this->points.size();
         
         if ( numPoints >  2*mGrainSize.getValue()  )
         {
-            sofa::helper::WriteAccessor< sofa::Data< typename Out::VecDeriv > > out = _out;
-            sofa::helper::ReadAccessor< sofa::Data< typename In::VecDeriv > > in = _in;
+            sofa::helper::WriteAccessor< sofa::Data< typename Out::VecDeriv > > out = tangentOut;
+            sofa::helper::ReadAccessor< sofa::Data< typename In::VecDeriv > > in = tangentIn;
+            sofa::helper::ReadAccessor< sofa::Data< typename In::VecCoord > > x = positionIn;
             
             //const InVecDeriv& in= dIn.getValue();
             //VecDeriv& out = *dOut.beginEdit();
@@ -192,6 +192,7 @@ namespace multithreading::component::mapping::linear
                 
                 task->_mapping = this;
                 task->_in = &in;
+                task->_x = &x;
                 task->_out = &out;
                 task->_firstPoint = i*taskSize;
                 task->_lastPoint = i*taskSize + mGrainSize.getValue();
@@ -206,6 +207,7 @@ namespace multithreading::component::mapping::linear
                 
                 task->_mapping = this;
                 task->_in = &in;
+                task->_x = &x;
                 task->_out = &out;
                 task->_firstPoint = nbTasks*taskSize;
                 task->_lastPoint = nbTasks*taskSize + pointsLeft;
@@ -224,6 +226,7 @@ namespace multithreading::component::mapping::linear
                 
                 task->_mapping = this;
                 task->_in = &in;
+                task->_x = &x;
                 task->_out = &out;
                 task->_firstPoint = i*taskSize + mGrainSize.getValue();
                 task->_lastPoint = i*taskSize + taskSize;
@@ -238,7 +241,7 @@ namespace multithreading::component::mapping::linear
         else
         {
             
-            sofa::component::mapping::linear::BeamLinearMapping<TIn,TOut>::applyJ( params, _out, _in );
+            sofa::component::mapping::linear::BeamLinearMapping<TIn,TOut>::doApplyJacobianVectorProduct( mparams, tangentOut, tangentIn, positionIn );
             
         }
         

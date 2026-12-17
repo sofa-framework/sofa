@@ -33,7 +33,7 @@ Visitor::Result MechanicalPropagateDxAndResetForceVisitor::fwdMechanicalState(si
 
 Visitor::Result MechanicalPropagateDxAndResetForceVisitor::fwdMechanicalMapping(simulation::Node* /*node*/, core::BaseMapping* map)
 {
-    map->applyJ(mparams, dx, dx);
+    map->applyJacobianVectorProduct(mparams, dx, dx, mparams->x());
 
     return RESULT_CONTINUE;
 }
