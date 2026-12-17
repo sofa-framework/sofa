@@ -1244,7 +1244,7 @@ SReal MechanicalObject<DataTypes>::compareVec(core::ConstVecId vecId, std::istre
     unsigned int count=0;
     while (compare_ref >> value_ref && compare_cur >> value_cur )
     {
-        error += abs(static_cast<SReal>(value_ref)-static_cast<SReal>(value_cur));
+        error += std::abs(static_cast<SReal>(value_ref)-static_cast<SReal>(value_cur));
         count ++;
     }
     if( count == 0 ) return 0; //both vector are empty, so we return 0;

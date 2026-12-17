@@ -37,19 +37,28 @@ enum class Fit { Rigid, Affine };
 /// Stable calls Decompose::polarDecomposition_stable
 enum class Algorithm { Standard, Stable };
 
+/**
+ * @brief Estimates the element rotation from a fitted deformation gradient.
+ *
+ * The fitted matrix F = sum_k p_k w_k^T approximates the map between centered
+ * rest and current node positions. Its polar decomposition F = R S provides R.
+ * - Rigid fit: best-fit rotation, exact for rigid motion.
+ * - Affine fit: least-squares affine map, exact for affine motion.
+ */
 template <class DataTypes, class ElementType, Fit FitType, Algorithm AlgorithmType>
 struct PolarDecomposition
 {
     using RotationMatrix = sofa::type::Mat<DataTypes::spatial_dimensions, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>>;
     using StretchMatrix = RotationMatrix;
 
-    /// The remainder of the dimensions of an embedded element within a higher-dimensional space.
-    // TODO: embedded elements (Codimension > 0) are not handled.
+    /// Number of dimensions by which the element is embedded in the ambient space.
+    // TODO: embedded elements (Codimension > 0) are not fully supported.
     static constexpr sofa::Size Codimension =
         DataTypes::spatial_dimensions - sofa::fem::FiniteElement<ElementType, DataTypes>::TopologicalDimension;
 
+    /// Computes the arithmetic mean of the element's node positions.
     template<std::size_t NumberOfNodesInElement>
-    sofa::Coord_t<DataTypes> computeCentroid(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodes)
+    sofa::Coord_t<DataTypes> computeElementCentroid(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodes)
     {
         sofa::Coord_t<DataTypes> centroid;
         for (const auto& node : nodes)
@@ -60,6 +69,60 @@ struct PolarDecomposition
         return centroid;
     }
 
+    /// Fit weights from centered rest positions q_k, with M = sum_k q_k q_k^T:
+    /// - rigid fit: w_k = q_k
+    /// - affine fit: w_k = M^-1 q_k
+    template<std::size_t NumberOfNodesInElement>
+    auto computeFitWeights(const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
+    {
+        const auto t0 = computeElementCentroid(nodesRestPosition);
+
+        sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>> Q(sofa::type::NOINIT);
+        for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
+        {
+            Q[j] = nodesRestPosition[j] - t0;
+        }
+
+        if constexpr (Codimension > 0)
+        {
+            // M is singular for embedded elements; use the rigid-fit weights.
+            return Q;
+        }
+        else
+        {
+            const auto M = Q.multTranspose(Q);
+            // Condition the matrices against deterioration due to small element size by scaling
+            // with 1/tr(M). Computed rotations are unaffected.
+            const auto oneByTraceM = static_cast<sofa::Real_t<DataTypes>>(1) / sofa::type::trace(M);
+            if constexpr (FitType == Fit::Affine)
+            {
+                return Q * (M * oneByTraceM).inverted() * oneByTraceM;
+            }
+            else
+            {
+                return Q * oneByTraceM;
+            }
+        }
+    }
+
+    /// Computes F = sum_k p_k w_k^T from centered current positions p_k.
+    template<std::size_t NumberOfNodesInElement>
+    RotationMatrix computeFitMatrix(
+        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
+        const sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>>& w)
+    {
+        const auto t = computeElementCentroid(nodesPosition);
+
+        sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>> P(sofa::type::NOINIT);
+        for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
+        {
+            P[j] = nodesPosition[j] - t;
+        }
+
+        return P.multTranspose(w);
+    }
+
+    /// Computes the element rotation R from the polar decomposition F = R S.
     template<std::size_t NumberOfNodesInElement>
     void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
@@ -67,37 +130,7 @@ struct PolarDecomposition
     {
         SOFA_UNUSED(initialRotationMatrix);
 
-        const auto t = computeCentroid(nodesPosition);
-        const auto t0 = computeCentroid(nodesRestPosition);
-
-        sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>> P(sofa::type::NOINIT);
-        sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>> Q(sofa::type::NOINIT);
-
-        for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
-        {
-            P[j] = nodesPosition[j] - t;
-            Q[j] = nodesRestPosition[j] - t0;
-        }
-
-        const auto F = [&P, &Q]() -> RotationMatrix
-        {
-            const auto H = P.multTranspose(Q);
-
-            if constexpr (Codimension > 0)
-            {
-                // Not handled: H is decomposed as it is.
-                return H;
-            }
-            else if constexpr (FitType == Fit::Affine)
-            {
-                const auto M = Q.multTranspose(Q);
-                return H * (M / sofa::type::trace(M)).inverted();
-            }
-            else
-            {
-                return H;
-            }
-        }();
+        const auto F = computeFitMatrix<NumberOfNodesInElement>(nodesPosition, computeFitWeights(nodesRestPosition));
 
         if constexpr (AlgorithmType == Algorithm::Standard)
         {
@@ -109,7 +142,9 @@ struct PolarDecomposition
         }
     }
 
-    /// Computes the jacobian of the rotation matrix
+    /// Rotation Jacobian G_k = A^-1 [w_k]_x, with S = R^T F and
+    /// A = tr(S) I - S in 3D, or A = tr(S) in 2D.
+    /// @return false for embedded elements or singular A.
     template<std::size_t NumberOfNodesInElement, class JacobianBlock>
     bool computeRotationJacobian(std::array<JacobianBlock, NumberOfNodesInElement>& jacobian,
         const RotationMatrix& rotationMatrix,
@@ -123,40 +158,14 @@ struct PolarDecomposition
         }
         else if constexpr (Codimension > 0)
         {
-            // TODO: embedded elements.
+            // The rotation Jacobian is not implemented for embedded elements.
             jacobian = {};
             return false;
         }
         else
         {
-            const auto t = computeCentroid(nodesPosition);
-            const auto t0 = computeCentroid(nodesRestPosition);
-
-            sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>> P(sofa::type::NOINIT);
-            sofa::type::Mat<NumberOfNodesInElement, DataTypes::spatial_dimensions, sofa::Real_t<DataTypes>> Q(sofa::type::NOINIT);
-
-            for (sofa::Size j = 0; j < NumberOfNodesInElement; ++j)
-            {
-                P[j] = nodesPosition[j] - t;
-                Q[j] = nodesRestPosition[j] - t0;
-            }
-
-            const auto M = Q.multTranspose(Q);
-            const auto traceM = sofa::type::trace(M);
-
-            const auto w = [&Q, &M, traceM]()
-            {
-                if constexpr (FitType == Fit::Affine)
-                {
-                    return Q * (M / traceM).inverted() / traceM;
-                }
-                else
-                {
-                    return Q / traceM;
-                }
-            }();
-
-            const auto F = P.multTranspose(w);
+            const auto w = computeFitWeights(nodesRestPosition);
+            const auto F = computeFitMatrix<NumberOfNodesInElement>(nodesPosition, w);
             const StretchMatrix S = rotationMatrix.multTranspose(F);
 
             sofa::type::Mat<JacobianBlock::nbLines, JacobianBlock::nbLines, sofa::Real_t<DataTypes>> A;

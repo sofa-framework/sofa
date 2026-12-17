@@ -16,11 +16,16 @@ jobs:
 
   check_based_on_previous_pr:
     name: Check "based on previous PR" label
-    runs-on: ubuntu-latest
+    runs-on: launcher
     if: ${{ github.repository_owner == 'sofa-framework' }}
 
     steps:
+      - name: Propagate machine token into GITHUB_ENV
+        run: echo "GITHUB_TOKEN_POST_in_PR=${GH_TOKEN}" >> "$GITHUB_ENV"
+
       - name: Check label pr based on previous PR
+        env:
+          GITHUB_TOKEN: ${{ env.GITHUB_TOKEN_POST_in_PR }}
         uses: actions/github-script@v7
         with:
           script: |

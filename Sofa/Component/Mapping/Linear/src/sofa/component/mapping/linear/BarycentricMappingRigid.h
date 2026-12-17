@@ -81,7 +81,7 @@ protected:
 
     /// TEMP
     BarycentricMapperTetrahedronSetTopologyRigid(core::topology::BaseMeshTopology* fromTopology, core::topology::BaseMeshTopology* _toTopology);
-    virtual ~BarycentricMapperTetrahedronSetTopologyRigid() {}
+    virtual ~BarycentricMapperTetrahedronSetTopologyRigid() { delete matrixJ; }
 
 public:
     void clear(std::size_t reserve=0) override;

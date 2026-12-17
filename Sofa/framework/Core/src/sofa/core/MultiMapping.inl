@@ -165,8 +165,4 @@ void MultiMapping<In,Out>::applyJT(const MechanicalParams* mparams, MultiVecDeri
     this->applyJT(mparams, vecOutForce, vecInForce);
 }// MultiMapping::applyJT
 
-template <class In, class Out>
-void MultiMapping<In,Out>::disable()
-{
-}
 } // namespace sofa::core
