@@ -29,6 +29,7 @@
 #include <sofa/simulation/mechanicalvisitor/MechanicalResetConstraintVisitor.h>
 #include <sofa/core/behavior/LinearSolver.h>
 #include <Eigen/Sparse>
+#include <set>
 
 
 namespace sofa::component::linearsystem
@@ -216,19 +217,48 @@ void addToGlobalMatrix(linearalgebra::BaseMatrix* globalMatrix, Eigen::SparseMat
 }
 
 template <class TMatrix>
-void MatrixProjectionMethod<TMatrix>::computeMatrixJacobians(const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph, TMatrix* matrixToProject)
+bool MatrixProjectionMethod<TMatrix>::computeMatrixJacobians(
+    const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph,
+    TMatrix* matrixToProject)
 {
     if (!m_mappingJacobians.has_value() || !d_areJacobiansConstant.getValue())
     {
-        const simulation::MappingJacobians<TMatrix> J0 = computeJacobiansFrom(
-            this->l_mechanicalStates[0], mparams, mappingGraph, matrixToProject);
+        auto* rowState = this->l_mechanicalStates[0];
+        auto* colState = this->l_mechanicalStates[1];
 
-        const simulation::MappingJacobians<TMatrix> J1 =
-                (this->l_mechanicalStates[0] == this->l_mechanicalStates[1]) ?
-                    J0 : computeJacobiansFrom(this->l_mechanicalStates[1], mparams, mappingGraph, matrixToProject);
+        if (rowState == colState)
+        {
+            // same state on both sides: one Jacobian, built for the union of
+            // the row and column DoFs
+            const auto J = computeJacobiansFrom(
+                rowState, mparams, mappingGraph, matrixToProject, AffectedSide::Both);
+            if (!J)
+            {
+                m_mappingJacobians.reset();
+                return false;
+            }
 
-        m_mappingJacobians.emplace(sofa::type::fixed_array<simulation::MappingJacobians<TMatrix>, 2>({J0, J1}));
+            m_mappingJacobians.emplace(
+                sofa::type::fixed_array<simulation::MappingJacobians<TMatrix>, 2>({*J, *J}));
+        }
+        else
+        {
+            // coupling term: rows index the first state, columns the second
+            const auto J0 = computeJacobiansFrom(
+                rowState, mparams, mappingGraph, matrixToProject, AffectedSide::Rows);
+            const auto J1 = J0 ? computeJacobiansFrom(
+                colState, mparams, mappingGraph, matrixToProject, AffectedSide::Columns) : std::nullopt;
+            if (!J0 || !J1)
+            {
+                m_mappingJacobians.reset();
+                return false;
+            }
+
+            m_mappingJacobians.emplace(
+                sofa::type::fixed_array<simulation::MappingJacobians<TMatrix>, 2>({*J0, *J1}));
+        }
     }
+    return true;
 }
 
 template <class TMatrix>
@@ -246,69 +276,101 @@ void MatrixProjectionMethod<TMatrix>::projectMatrixToGlobalMatrix(const core::Me
     const simulation::MappingGraph& mappingGraph,
     TMatrix* matrixToProject, linearalgebra::BaseMatrix* globalMatrix)
 {
-    computeMatrixJacobians(mparams, mappingGraph, matrixToProject);
+    if (!computeMatrixJacobians(mparams, mappingGraph, matrixToProject))
+    {
+        // the product J^T K J is undefined: K does not match the size of its states
+        return;
+    }
     computeMatrixProduct(mappingGraph, matrixToProject, globalMatrix);
 }
 
 template <class TMatrix>
-std::vector<unsigned> MatrixProjectionMethod<TMatrix>::identifyAffectedDoFs(
-    core::behavior::BaseMechanicalState* mstate, TMatrix* crs)
+auto MatrixProjectionMethod<TMatrix>::identifyAffectedDoFs(
+    core::behavior::BaseMechanicalState* mstate, TMatrix* crs, AffectedSide side) -> AffectedDoFs
 {
-    const auto blockSize = mstate->getMatrixBlockSize();
-    std::set<unsigned int> setAffectedDoFs;
+    const auto blockSize = static_cast<sofa::SignedIndex>(mstate->getMatrixBlockSize());
+    const auto nbDofs = static_cast<sofa::SignedIndex>(mstate->getSize());
 
-    for (std::size_t it_rows_k = 0; it_rows_k < crs->rowIndex.size(); it_rows_k++)
+    const bool useRows    = (side == AffectedSide::Rows    || side == AffectedSide::Both);
+    const bool useColumns = (side == AffectedSide::Columns || side == AffectedSide::Both);
+
+    AffectedDoFs result;
+    std::set<unsigned int> setAffectedDoFs;
+    std::optional<sofa::SignedIndex> firstOutOfRange;
+
+    const auto insertDof = [&](sofa::SignedIndex index)
     {
-        const auto row = crs->rowIndex[it_rows_k];
+        const sofa::SignedIndex dofId = index / blockSize;
+        if (index < 0 || dofId >= nbDofs)
         {
-            const sofa::SignedIndex dofId = row / blockSize;
-            setAffectedDoFs.insert(dofId);
+            ++result.nbOutOfRange;
+            if (!firstOutOfRange)
+            {
+                firstOutOfRange = index;
+            }
+            return;
         }
-        typename TMatrix::Range rowRange(crs->rowBegin[it_rows_k], crs->rowBegin[it_rows_k + 1]);
-        for (auto xj = rowRange.begin(); xj < rowRange.end(); ++xj) // for each non-null block
+        setAffectedDoFs.insert(static_cast<unsigned int>(dofId));
+    };
+
+    // after compression, rowIndex and colsIndex list every non-empty row and column
+    if (useRows)
+    {
+        for (const auto r : crs->rowIndex)
         {
-            const sofa::SignedIndex col = crs->colsIndex[xj];
-            const sofa::SignedIndex dofId = col / blockSize;
-            setAffectedDoFs.insert(dofId);
+            insertDof(r);
+        }
+    }
+    if (useColumns)
+    {
+        for (const auto c : crs->colsIndex)
+        {
+            insertDof(c);
         }
     }
 
-    return std::vector( setAffectedDoFs.begin(), setAffectedDoFs.end() );
+    if (result.nbOutOfRange > 0)
+    {
+        msg_error() << result.nbOutOfRange << " matrix index(es) map to a DoF which is out of range for state '"
+                    << mstate->getPathName() << "' (size " << nbDofs << ", block size " << blockSize
+                    << "), the first one being index " << *firstOutOfRange
+                    << ". The matrix is not projected.";
+    }
+
+    result.dofs.assign(setAffectedDoFs.begin(), setAffectedDoFs.end());
+    return result;
 }
 
 template <class TMatrix>
-simulation::MappingJacobians<TMatrix> MatrixProjectionMethod<TMatrix>::computeJacobiansFrom(
+std::optional<simulation::MappingJacobians<TMatrix>> MatrixProjectionMethod<TMatrix>::computeJacobiansFrom(
     core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams,
-    const simulation::MappingGraph& mappingGraph, TMatrix* crs)
+    const simulation::MappingGraph& mappingGraph, TMatrix* crs, AffectedSide side)
 {
     core::ConstraintParams cparams(*mparams);
 
     simulation::MappingJacobians<TMatrix> jacobians(*mstate);
 
-    if (!mappingGraph.hasAnyMappingInput(mstate))
+    // optimisation to build only the relevant entries of the jacobian matrices
+    // The relevant entries are the ones that have an influence on the result
+    // of the product J^T * K * J.
+    // J does not need to be fully computed if K is sparse.
+    // The affected DoFs are identified even for unmapped states, to detect a matrix
+    // which does not match the size of its state.
+    crs->compress();
+    const AffectedDoFs affectedDoFs = identifyAffectedDoFs(mstate, crs, side);
+    if (affectedDoFs.nbOutOfRange > 0)
+    {
+        return std::nullopt;
+    }
+
+    if (!mappingGraph.hasAnyMappingInput(mstate) || affectedDoFs.dofs.empty())
     {
         return jacobians;
     }
 
     auto mappingJacobianId = sofa::core::vec_id::write_access::mappingJacobian;
-
-    // this clears the matrix identified by mappingJacobian() among others
     simulation::mechanicalvisitor::MechanicalResetConstraintVisitor(&cparams).execute(this->getSolveContext());
-
-    // optimisation to build only the relevant entries of the jacobian matrices
-    // The relevant entries are the ones that have an influence on the result
-    // of the product J^T * K * J.
-    // J does not need to be fully computed if K is sparse.
-    {
-        crs->compress();
-        const std::vector<unsigned> listAffectedDoFs = identifyAffectedDoFs(mstate, crs);
-
-        if (listAffectedDoFs.empty())
-        {
-            return jacobians;
-        }
-        mstate->buildIdentityBlocksInJacobian(listAffectedDoFs, mappingJacobianId);
-    }
+    mstate->buildIdentityBlocksInJacobian(affectedDoFs.dofs, mappingJacobianId);
 
     // apply the mappings from the bottom to the top, so it builds the jacobian
     // matrices, transforming the space from the input DoFs to the space of the

@@ -1,12 +1,26 @@
 <?xml version="1.0" ?>
-<Node name="root" dt="0.00005" showBoundingTree="0" gravity="0 0 0">
+<!--
+    A soft beam (10 cm x 10 cm x 27 cm) starts from its mirrored, fully inverted, configuration and recovers its rest
+    shape. Stable Neo-Hookean material.
+    Units are SI and consistent: meters, kilograms, seconds (so Pascals for the Young's modulus, kg/m^3 for the
+    density). Soft material: E = 100 kPa, nu = 0.05, rho = 1000 kg/m^3 (total mass 2.7 kg).
+    The low Poisson's ratio (compressible material, such as a foam) lets the elements collapse along the beam axis
+    without bulging: the beam goes back through its middle. With a larger Poisson's ratio (nu >= 0.1), the compressed
+    beam buckles and recovers its rest configuration sideways, with large oscillations.
+    Uses TetrahedronHyperelasticityFEMForceField. See HyperelasticityFEMForceField_StableNeoHookean_invertedTets.scn
+    for the same scene with HyperelasticityFEMForceField and StableNeoHookeanMaterial.
+    In inverted configurations, the Stable Neo-Hookean Hessian is indefinite. TetrahedronHyperelasticityFEMForceField
+    cannot project it onto positive semi-definite matrices, so the linear system becomes indefinite for large time
+    steps and the simulation diverges (e.g. with dt = 1e-3 s). A small time step is required (dt = 1e-4 s).
+-->
+<Node name="root" dt="1e-4" gravity="0 0 0">
     <Node name="plugins">
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI] -->
+        <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
         <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [SparseLDLSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.LinearSystem"/> <!-- Needed to use components [ConstantSparsityPatternSystem] -->
-        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [UniformMass] -->
-        <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [MeshMatrixMass] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.HyperElastic"/> <!-- Needed to use components [TetrahedronHyperelasticityFEMForceField] -->
         <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
         <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TetrahedronSetGeometryAlgorithms TetrahedronSetTopologyContainer TetrahedronSetTopologyModifier] -->
@@ -20,18 +34,23 @@
     <DefaultAnimationLoop/>
 
     <Node name="StableNeoHookean">
-        <EulerImplicitIntegrationScheme name="odesolver"/>
+        <!-- Mass-proportional Rayleigh damping (1/s) compensates for the small time step required by this force field:
+             with dt = 1e-4 s, the implicit Euler scheme barely dissipates the high-frequency vibrations released by the
+             inverted configuration. Without Rayleigh damping (or with rayleighMass <= 2), the beam buckles, recovers
+             sideways and vibrates for a long time. This damping is strong: it also slows down the low-frequency modes
+             of the beam. HyperelasticityFEMForceField_StableNeoHookean_invertedTets.scn does not need it, because the
+             eigenvalue clamping allows a larger time step (dt = 1e-2 s), whose numerical damping is enough.
+             Stiffness-proportional damping slows down the recovery so much that the beam remains partially inverted. -->
+        <EulerImplicitIntegrationScheme name="odesolver" rayleighMass="10"/>
         <ConstantSparsityPatternSystem template="CompressedRowSparseMatrixd" name="A"/>
         <SparseLDLSolver template="CompressedRowSparseMatrixd"/>
 
-        <RegularGridTopology name="hexaGrid"     min="0 0 0" max="1 1 2.7" n="6 6 16" p0="0 0 0"/>
+        <RegularGridTopology name="hexaGrid" min="0 0 0" max="0.1 0.1 0.27" n="6 6 16" p0="0 0 0"/>
         <Node name="invertedConfiguration">
-            <RegularGridTopology name="hexaGrid" min="0 0 0" max="1 1 -2.7" n="6 6 16" p0="0 0 0"/>
+            <RegularGridTopology name="hexaGrid" min="0 0 0" max="0.1 0.1 -0.27" n="6 6 16" p0="0 0 0"/>
         </Node>
 
         <MechanicalObject name="mechObj" rest_position="@hexaGrid.position" position="@invertedConfiguration/hexaGrid.position"/>
-        <!-- Preserve the uniform nodal mass used by the original inverted-element example. -->
-        <UniformMass totalMass="1.0"/>
 
         <Node name="tetras">
             <TetrahedronSetTopologyContainer name="Container"/>
@@ -39,10 +58,13 @@
             <TetrahedronSetGeometryAlgorithms template="Vec3" name="GeomAlgo" />
             <Hexa2TetraTopologicalMapping name="default28" input="@../hexaGrid" output="@Container" swapping="true"/>
 
-            <TetrahedronHyperelasticityFEMForceField name="FEM" topology="@Container" ParameterSet="1644295.30201342 33557.0469798658" materialName="StableNeoHookean"/>
+            <MeshMatrixMass name="mass" topology="@Container" massDensity="1000"/>
+            <!-- ParameterSet = "mu lambda" (Lame coefficients, in Pa) for E = 100 kPa, nu = 0.05 -->
+            <TetrahedronHyperelasticityFEMForceField name="FEM" topology="@Container" materialName="StableNeoHookean"
+                                                     ParameterSet="47619.0476190476 5291.00529100529"/>
         </Node>
 
-        <BoxROI drawBoxes="1" box="0 0 0 1 1 0.05" name="box" position="@mechObj.rest_position"/>
+        <BoxROI drawBoxes="1" box="-0.001 -0.001 -0.001 0.101 0.101 0.001" name="box" position="@mechObj.rest_position"/>
         <FixedProjectiveConstraint indices="@box.indices"/>
     </Node>
 

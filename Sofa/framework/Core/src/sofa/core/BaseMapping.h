@@ -141,7 +141,9 @@ public:
     virtual type::vector<behavior::BaseMechanicalState*> getMechTo() = 0;
 
     /// Disable the mapping to get the original coordinates of the mapped model.
-    virtual void disable()=0;
+    /// @deprecated This method has no effect: it was empty in all mappings.
+    SOFA_CORE_DEPRECATED_MAPPING_DISABLE()
+    virtual void disable() {}
 
     /// @name API for global matrix assembly (used in the Compliant plugin)
     /// @{

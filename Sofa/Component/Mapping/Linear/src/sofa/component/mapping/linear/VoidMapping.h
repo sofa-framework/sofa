@@ -60,11 +60,6 @@ public:
         return vec;
     }
 
-    /// Disable the mapping to get the original coordinates of the mapped model.
-    void disable() override
-    {
-    }
-
     /// Get the source (upper) model.
     virtual type::vector<sofa::core::behavior::BaseMechanicalState*> getMechFrom() override
     {

@@ -37,6 +37,25 @@ BaseVTKReader::BaseVTKReader(): inputPoints (nullptr), inputNormals (nullptr), i
     numberOfPoints(0), numberOfCells(0)
 {}
 
+BaseVTKReader::~BaseVTKReader()
+{
+    delete inputPoints;
+    delete inputNormals;
+    delete inputPolygons;
+    delete inputCells;
+    delete inputCellOffsets;
+    delete inputCellTypes;
+
+    for (const auto* data : inputPointDataVector)
+    {
+        delete data;
+    }
+    for (const auto* data : inputCellDataVector)
+    {
+        delete data;
+    }
+}
+
 BaseVTKReader::BaseVTKDataIO* BaseVTKReader::newVTKDataIO(const string& typestr)
 {
     if  (!strcasecmp(typestr.c_str(), "char") || !strcasecmp(typestr.c_str(), "Int8"))

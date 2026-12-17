@@ -1,0 +1,54 @@
+<!--
+Benchmark of TriangularFEMForceFieldOptim: two identical tissues of 100x100 nodes (19602 triangles)
+hang from their top corners and swing under gravity. Only their linear solvers differ, so the time
+steps go through both ways the force field takes part in a backward Euler step:
+* MatrixFreeCG: the Conjugate Gradient does not build the matrix, so the force field computes addForce
+  and, at every iteration, addDForce.
+* AssembledCG: the Conjugate Gradient solves a matrix of 3x3 blocks, so the force field computes addForce
+  and buildStiffnessMatrix.
+-->
+
+<Node name="root" gravity="0 -9 -1" dt="0.01">
+    <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint] -->
+    <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
+    <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
+    <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass] -->
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [TriangularFEMForceFieldOptim] -->
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TriangleSetGeometryAlgorithms TriangleSetTopologyContainer TriangleSetTopologyModifier] -->
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/> <!-- Needed to use components [RegularGridTopology] -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
+
+    <VisualStyle displayFlags="showBehaviorModels showForceFields" />
+    <DefaultAnimationLoop/>
+
+    <RegularGridTopology name="grid" n="100 100 1" min="0 0 0" max="10 10 0" />
+
+    <Node name="MatrixFreeCG">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver iterations="25" tolerance="1e-9" threshold="1e-9" />
+
+        <TriangleSetTopologyContainer name="topology" src="@../grid" />
+        <TriangleSetTopologyModifier />
+        <TriangleSetGeometryAlgorithms template="Vec3" />
+        <MechanicalObject name="dofs" template="Vec3" position="@../grid.position" />
+
+        <DiagonalMass massDensity="0.15" />
+        <FixedProjectiveConstraint indices="9900 9901 9902 9903 9996 9997 9998 9999" />
+        <TriangularFEMForceFieldOptim name="FEM" youngModulus="600" poissonRatio="0.3" />
+    </Node>
+
+    <Node name="AssembledCG">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.1" rayleighMass="0.1" />
+        <CGLinearSolver iterations="25" tolerance="1e-9" threshold="1e-9" template="CompressedRowSparseMatrixMat3x3" />
+
+        <TriangleSetTopologyContainer name="topology" src="@../grid" />
+        <TriangleSetTopologyModifier />
+        <TriangleSetGeometryAlgorithms template="Vec3" />
+        <MechanicalObject name="dofs" template="Vec3" position="@../grid.position" translation="12 0 0" />
+
+        <DiagonalMass massDensity="0.15" />
+        <FixedProjectiveConstraint indices="9900 9901 9902 9903 9996 9997 9998 9999" />
+        <TriangularFEMForceFieldOptim name="FEM" youngModulus="600" poissonRatio="0.3" />
+    </Node>
+</Node>
