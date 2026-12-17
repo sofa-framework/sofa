@@ -26,6 +26,7 @@
 #include <sofa/simpleapi/SimpleApi.h>
 #include <sofa/type/vector.h>
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
+#include <sofa/testing/TestMessageHandler.h>
 
 using namespace sofa::component::topology::container::dynamic;
 using namespace sofa::testing;
@@ -147,7 +148,7 @@ bool TriangleSubdividers_test::testSubdivider_1Node_baryCenter()
         sofa::type::Vec3 pG = m_triToTest[i].triCoords[0] * coefs[0] + m_triToTest[i].triCoords[1] * coefs[1] + m_triToTest[i].triCoords[2] * coefs[2];
 
         // Add new point to the triangle and compute the subdivision
-        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(getUniqueId(m_triToTest[i].tri[0], m_triToTest[i].tri[1]), nbrP, ancestors, coefs);
+        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(nbrP, ancestors, coefs);
         subdivider0->addPoint(newPoint_0);
         subdivider0->subdivide(m_triToTest[i].triCoords);
 
@@ -193,7 +194,7 @@ bool TriangleSubdividers_test::testSubdivider_1Edge_baryCenter()
         sofa::type::Vec3 pG = triToTest.triCoords[0] * coefs[0] + triToTest.triCoords[1] * coefs[1];
 
         // Add new point to the triangle and compute the subdivision
-        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(getUniqueId(triToTest.tri[0], triToTest.tri[1]), nbrP, ancestors, coefs);
+        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(nbrP, ancestors, coefs);
         subdivider0->addPoint(newPoint_0);
         subdivider0->subdivide(triToTest.triCoords);
 
@@ -239,8 +240,8 @@ bool TriangleSubdividers_test::testSubdivider_2Edge_baryCenter()
         sofa::type::Vec3 pG1 = triToTest.triCoords[1] * coefs[0] + triToTest.triCoords[2] * coefs[1];
 
         // Add new points to the triangle and compute the subdivision
-        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(getUniqueId(ancestors0[0], ancestors0[1]), nbrP, ancestors0, coefs);
-        std::shared_ptr<PointToAdd> newPoint_1 = std::make_shared<PointToAdd>(getUniqueId(ancestors1[0], ancestors1[1]), nbrP+1, ancestors1, coefs);
+        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(nbrP, ancestors0, coefs);
+        std::shared_ptr<PointToAdd> newPoint_1 = std::make_shared<PointToAdd>(nbrP+1, ancestors1, coefs);
         subdivider0->addPoint(newPoint_0);
         subdivider0->addPoint(newPoint_1);
         subdivider0->subdivide(triToTest.triCoords);
@@ -309,8 +310,7 @@ bool TriangleSubdividers_test::testSubdivider_3Edge_baryCenter()
             ancestors.push_back(triToTest.tri[(i + 1) % 3]);
             coefs.push_back(0.5_sreal);
 
-            PointID uniqID = getUniqueId(ancestors[0], ancestors[1]);
-            std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(uniqID, nbrP + i, ancestors, coefs);
+            std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrP + i, ancestors, coefs);
             subdivider0->addPoint(PTA);
             pGs[i] = triToTest.triCoords[i] * coefs[0] + triToTest.triCoords[(i + 1) % 3] * coefs[1];
         }
@@ -368,8 +368,8 @@ bool TriangleSubdividers_test::testSubdivider_2Node_baryCenter()
         sofa::type::Vec3 pG1 = triToTest.triCoords[0] * coefs1[0] + triToTest.triCoords[1] * coefs1[1];
 
         // Add new points to the triangle and compute the subdivision
-        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(getUniqueId(ancestors0[0], ancestors0[1], ancestors0[2]), nbrP, ancestors0, coefs0);
-        std::shared_ptr<PointToAdd> newPoint_1 = std::make_shared<PointToAdd>(getUniqueId(ancestors1[0], ancestors1[1]), nbrP + 1, ancestors1, coefs1);
+        std::shared_ptr<PointToAdd> newPoint_0 = std::make_shared<PointToAdd>(nbrP, ancestors0, coefs0);
+        std::shared_ptr<PointToAdd> newPoint_1 = std::make_shared<PointToAdd>(nbrP + 1, ancestors1, coefs1);
         subdivider0->addPoint(newPoint_0);
         subdivider0->addPoint(newPoint_1);
         subdivider0->subdivide(triToTest.triCoords);
@@ -427,4 +427,87 @@ TEST_F(TriangleSubdividers_test, testSubdivider_3Edge_baryCenter)
 TEST_F(TriangleSubdividers_test, testSubdivider_2Node_baryCenter)
 {
     ASSERT_TRUE(testSubdivider_2Node_baryCenter());
+}
+
+
+namespace
+{
+
+using PTAPtr = std::shared_ptr<PointToAdd>;
+
+constexpr PointID newPointId = 100;
+
+PTAPtr edgePoint(PointID a, PointID b, SReal coefA, PointID newId)
+{
+    auto pta = std::make_shared<PointToAdd>(newId, sofa::type::vector<PointID>{ a, b }, sofa::type::vector<SReal>{ coefA, 1 - coefA });
+    return pta;
+}
+
+} // namespace
+
+
+TEST_F(TriangleSubdividers_test, testPointToAddAncestors)
+{
+    // edge membership does not depend on the ancestors order
+    const auto pAB = edgePoint(3, 7, 0.3, newPointId);
+    EXPECT_TRUE(pAB->isOnEdge(3, 7));
+    EXPECT_TRUE(pAB->isOnEdge(7, 3));
+    EXPECT_FALSE(pAB->isOnEdge(3, 8));
+    EXPECT_FALSE(pAB->isOnEdge(7, 7));
+
+    // same point computed from the other triangle around the edge
+    EXPECT_TRUE(pAB->hasSameAncestors(*edgePoint(7, 3, 0.7, newPointId + 1)));
+    EXPECT_FALSE(pAB->hasSameAncestors(*edgePoint(3, 8, 0.3, newPointId)));
+
+    // point inside a triangle: never on an edge, never the same as an edge point sharing 2 ancestors
+    const PointToAdd pIn(newPointId, { 1, 2, 3 }, { 0.2, 0.3, 0.5 });
+    EXPECT_FALSE(pIn.isOnEdge(1, 2));
+    EXPECT_TRUE(pIn.hasSameAncestors(PointToAdd(newPointId, { 3, 1, 2 }, { 0.5, 0.2, 0.3 })));
+    EXPECT_FALSE(pIn.hasSameAncestors(PointToAdd(newPointId, { 1, 2, 4 }, { 0.2, 0.3, 0.5 })));
+    EXPECT_FALSE(pIn.hasSameAncestors(*edgePoint(1, 2, 0.5, newPointId)));
+}
+
+
+/// Ancestor type deduced from the ancestors, and point ids after duplication or snapping
+TEST_F(TriangleSubdividers_test, testPointToAddTypeAndDuplication)
+{
+    // point on edge 5 = [3, 7]: duplicated by the cut, unless the split is disabled
+    PointToAdd onEdge(newPointId, { 3, 7 }, { 0.3, 0.7 }, 5);
+    EXPECT_EQ(onEdge.getAncestorType(), sofa::geometry::ElementType::EDGE);
+    EXPECT_EQ(onEdge.getOwnerId(), 5u);
+    onEdge.updatePointIDForDuplication(true);
+    EXPECT_EQ(onEdge.getIdPoint(), newPointId);
+    EXPECT_EQ(onEdge.getIdClone(), newPointId + 1);
+    EXPECT_FALSE(onEdge.isSnapped());
+    EXPECT_EQ(onEdge.getNbrNewPoint(), 2u);
+
+    PointToAdd notSplit(newPointId, { 3, 7 }, { 0.3, 0.7 }, 5);
+    notSplit.updatePointIDForDuplication(false);
+    EXPECT_EQ(notSplit.getIdClone(), sofa::InvalidID);
+    EXPECT_EQ(notSplit.getNbrNewPoint(), 1u);
+
+    // point inside triangle 9: never duplicated
+    PointToAdd inTri(newPointId, { 1, 2, 3 }, { 0.2, 0.3, 0.5 }, 9);
+    EXPECT_EQ(inTri.getAncestorType(), sofa::geometry::ElementType::TRIANGLE);
+    EXPECT_EQ(inTri.getOwnerId(), 9u);
+    inTri.updatePointIDForDuplication(true);
+    EXPECT_EQ(inTri.getIdClone(), sofa::InvalidID);
+    EXPECT_EQ(inTri.getNbrNewPoint(), 1u);
+
+    // point snapped on vertex 7: reuses the vertex, its clone takes the new id
+    PointToAdd snapped(newPointId, { 3, 7 }, { 0.0, 1.0 }, 5);
+    snapped.snapOnVertex(7);
+    EXPECT_EQ(snapped.getAncestorType(), sofa::geometry::ElementType::POINT);
+    snapped.updatePointIDForDuplication(true);
+    EXPECT_TRUE(snapped.isSnapped());
+    EXPECT_EQ(snapped.getIdPoint(), 7u);
+    EXPECT_EQ(snapped.getIdClone(), newPointId);
+    EXPECT_EQ(snapped.getNbrNewPoint(), 1u);
+
+    // ancestors and coefficients of different sizes
+    {
+        EXPECT_MSG_EMIT(Error);
+        const PointToAdd invalid(newPointId, { 3, 7 }, { 1.0 });
+        EXPECT_EQ(invalid.getAncestorType(), sofa::geometry::ElementType::UNKNOWN);
+    }
 }
