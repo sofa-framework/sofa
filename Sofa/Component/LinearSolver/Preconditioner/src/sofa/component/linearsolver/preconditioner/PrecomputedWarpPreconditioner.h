@@ -156,7 +156,7 @@ protected :
     void loadMatrixWithSolver();
 
     template<class JMatrix>
-    void ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, float fact);
+    void ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, SReal fact);
 
 
     template<class JMatrix>

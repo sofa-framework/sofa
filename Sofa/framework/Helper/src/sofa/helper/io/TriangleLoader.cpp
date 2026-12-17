@@ -74,7 +74,7 @@ void TriangleLoader::loadTriangles(FILE *file)
     char buf[128];
 
     const std::vector<Vec3> normals;
-    float x, y, z;
+    double x, y, z;
 
     /* make a default group */
     std::ostringstream bufScanFormat;
@@ -102,8 +102,8 @@ void TriangleLoader::loadTriangles(FILE *file)
             {
             case '\0':
                 /* vertex */
-                if( fscanf(file, "%f %f %f", &x, &y, &z) == 3 )
-                    addVertices(x, y, z);
+                if( fscanf(file, "%lf %lf %lf", &x, &y, &z) == 3 )
+                    addVertices(static_cast<SReal>(x), static_cast<SReal>(y), static_cast<SReal>(z));
 
                 else{
                     msg_error() << "Error: TriangleLoader: fscanf function has encountered an error." ;
