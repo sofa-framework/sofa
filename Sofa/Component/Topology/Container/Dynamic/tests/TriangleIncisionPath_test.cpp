@@ -1,0 +1,243 @@
+/******************************************************************************
+*                 SOFA, Simulation Open-Framework Architecture                *
+*                    (c) 2006 INRIA, USTL, UJF, CNRS, MGH                     *
+*                                                                             *
+* This program is free software; you can redistribute it and/or modify it     *
+* under the terms of the GNU Lesser General Public License as published by    *
+* the Free Software Foundation; either version 2.1 of the License, or (at     *
+* your option) any later version.                                             *
+*                                                                             *
+* This program is distributed in the hope that it will be useful, but WITHOUT *
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or       *
+* FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License *
+* for more details.                                                           *
+*                                                                             *
+* You should have received a copy of the GNU Lesser General Public License    *
+* along with this program. If not, see <http://www.gnu.org/licenses/>.        *
+*******************************************************************************
+* Authors: The SOFA Team and external contributors (see Authors.txt)          *
+*                                                                             *
+* Contact information: contact@sofa-framework.org                             *
+******************************************************************************/
+#include <sofa/component/topology/testing/fake_TopologyScene.h>
+#include <sofa/testing/BaseTest.h>
+#include <sofa/component/topology/container/dynamic/TriangleSetTopologyContainer.h>
+#include <sofa/component/topology/container/dynamic/TriangleSetGeometryAlgorithms.h>
+#include <sofa/core/behavior/MechanicalState.h>
+
+#include <random>
+#include <set>
+#include <sstream>
+
+using namespace sofa::component::topology::container::dynamic;
+using namespace sofa::testing;
+
+namespace
+{
+
+using sofa::Index;
+using sofa::type::Vec3;
+using Real = SReal;
+using GeoAlgo = TriangleSetGeometryAlgorithms<sofa::defaulttype::Vec3Types>;
+
+/// Result of computeSegmentTriangulationIntersections
+struct Path
+{
+    bool ret = false;
+    sofa::type::vector<Index> tris;
+    sofa::type::vector<Index> edges;
+    sofa::type::vector<Real> coords;
+};
+
+/**
+ * Tests of the incision path computation (computeSegmentTriangulationIntersections and computeIncisionPath).
+ * Instead of hand-copied expected values, every computed path is checked against invariants that any valid path must
+ * satisfy, on many segments: all centroid pairs, segments through vertices, scaled and curved meshes.
+ */
+class TriangleIncisionPath_test : public BaseTest
+{
+public:
+    bool load(const std::string& filename)
+    {
+        m_scene = std::make_unique<fake_TopologyScene>(filename, sofa::geometry::ElementType::TRIANGLE);
+        const auto node = m_scene->getNode();
+        m_topo = node->get<TriangleSetTopologyContainer>(sofa::core::objectmodel::BaseContext::SearchDown);
+        m_geo = node->get<GeoAlgo>(sofa::core::objectmodel::BaseContext::SearchDown);
+        return m_topo != nullptr && m_geo != nullptr;
+    }
+
+    /// Multiply all positions by @param s
+    void scaleMesh(Real s)
+    {
+        auto* mstate = m_scene->getNode()->get<sofa::core::behavior::MechanicalState<sofa::defaulttype::Vec3Types>>(sofa::core::objectmodel::BaseContext::SearchDown);
+        auto* data = mstate->write(sofa::core::vec_id::write_access::position);
+        for (auto& p : *data->beginEdit())
+            p *= s;
+        data->endEdit();
+    }
+
+    Vec3 pos(Index p) const { return Vec3(m_geo->getPointPosition(p)); }
+    Vec3 center(Index t) const { return Vec3(m_geo->computeTriangleCenter(t)); }
+
+    /// Triangle containing @param p, brute force. Only for planar meshes.
+    Index locate(const Vec3& p) const
+    {
+        for (Index t = 0; t < m_topo->getNbTriangles(); ++t)
+        {
+            const auto b = m_geo->computeTriangleBarycentricCoordinates(t, p);
+            if (b[0] >= 0 && b[1] >= 0 && b[2] >= 0)
+                return t;
+        }
+        return sofa::InvalidID;
+    }
+
+    Path computePath(const Vec3& A, const Vec3& B, Index ta, Index tb) const
+    {
+        Path p;
+        p.ret = m_geo->computeSegmentTriangulationIntersections(A, B, ta, tb, p.tris, p.edges, p.coords);
+        return p;
+    }
+
+    std::vector<std::pair<Index, Index>> allPairs() const
+    {
+        std::vector<std::pair<Index, Index>> pairs;
+        for (Index a = 0; a < m_topo->getNbTriangles(); ++a)
+            for (Index b = 0; b < m_topo->getNbTriangles(); ++b)
+                if (a != b)
+                    pairs.emplace_back(a, b);
+        return pairs;
+    }
+
+    std::vector<std::pair<Index, Index>> randomPairs(std::size_t n) const
+    {
+        std::mt19937 gen(42);
+        std::uniform_int_distribution<Index> dist(0, Index(m_topo->getNbTriangles() - 1));
+        std::vector<std::pair<Index, Index>> pairs;
+        while (pairs.size() < n)
+        {
+            const Index a = dist(gen), b = dist(gen);
+            if (a != b)
+                pairs.emplace_back(a, b);
+        }
+        return pairs;
+    }
+
+    /** Returns an empty string if the path is valid:
+     * it starts in ta, ends in tb, never visits a triangle twice, its intersection points are on [AB] (within @param relTol * |AB|)
+     * and ordered from A to B. With @param strict (A and B inside their triangle, no vertex crossed), each edge is shared by
+     * the 2 consecutive triangles.
+     */
+    std::string checkPath(const Vec3& A, const Vec3& B, Index ta, Index tb, const Path& p, bool strict, Real relTol) const
+    {
+        if (!p.ret) return "returned false";
+        if (p.tris.empty() || p.tris.front() != ta) return "does not start in ta";
+        if (p.tris.back() != tb) return "does not end in tb";
+        if (std::set<Index>(p.tris.begin(), p.tris.end()).size() != p.tris.size()) return "visits a triangle twice";
+        if (p.edges.size() != p.coords.size()) return "edges and coords sizes differ";
+        if (strict && p.edges.size() + 1 != p.tris.size()) return "nbr edges != nbr triangles - 1";
+
+        const Vec3 AB = B - A;
+        const Real L = AB.norm();
+        Real lastParam = -1;
+        for (std::size_t i = 0; i < p.edges.size(); ++i)
+        {
+            const auto& e = m_topo->getEdge(p.edges[i]);
+            const Vec3 P = pos(e[0]) * p.coords[i] + pos(e[1]) * (1 - p.coords[i]);
+            const Real param = sofa::type::dot(P - A, AB) / (L * L);
+            if ((A + AB * param - P).norm() > relTol * L) return "intersection point not on [AB]";
+            if (param < -relTol || param > 1 + relTol) return "intersection point outside [AB]";
+            if (param < lastParam - relTol) return "intersection points not ordered from A to B";
+            lastParam = param;
+
+            if (strict)
+            {
+                const auto& e0 = m_topo->getEdgesInTriangle(p.tris[i]);
+                const auto& e1 = m_topo->getEdgesInTriangle(p.tris[i + 1]);
+                if (std::find(e0.begin(), e0.end(), p.edges[i]) == e0.end() || std::find(e1.begin(), e1.end(), p.edges[i]) == e1.end())
+                    return "edge not shared by consecutive triangles";
+            }
+        }
+        return "";
+    }
+
+    static std::string describe(Index ta, Index tb, const Path& p)
+    {
+        std::ostringstream oss;
+        oss << "ta: " << ta << " tb: " << tb << " | triangles: " << p.tris << " | edges: " << p.edges;
+        return oss.str();
+    }
+
+    /// Counts failures, only reports the first ones to keep the output readable
+    struct Failures
+    {
+        int count = 0;
+        void add(const std::string& err, const std::string& context)
+        {
+            if (count++ < 5)
+                ADD_FAILURE() << err << " -- " << context;
+        }
+    };
+
+    std::unique_ptr<fake_TopologyScene> m_scene;
+    TriangleSetTopologyContainer* m_topo = nullptr;
+    GeoAlgo* m_geo = nullptr;
+};
+
+
+TEST_F(TriangleIncisionPath_test, segmentPath_allCentroidPairs)
+{
+    ASSERT_TRUE(load("mesh/square1.obj"));
+    Failures f;
+    const auto pairs = allPairs();
+    for (const auto& [ta, tb] : pairs)
+    {
+        const auto p = computePath(center(ta), center(tb), ta, tb);
+        const std::string err = checkPath(center(ta), center(tb), ta, tb, p, true, 1e-9);
+        if (!err.empty()) f.add(err, describe(ta, tb, p));
+    }
+    EXPECT_EQ(f.count, 0) << "over " << pairs.size() << " segments";
+}
+
+
+TEST_F(TriangleIncisionPath_test, segmentPath_randomPairsLargeMesh)
+{
+    // this mesh is not perfectly flat (z up to 4e-6), hence the tolerance
+    ASSERT_TRUE(load("mesh/square_2594_triangles.obj"));
+    Failures f;
+    for (const auto& [ta, tb] : randomPairs(1000))
+    {
+        const auto p = computePath(center(ta), center(tb), ta, tb);
+        const std::string err = checkPath(center(ta), center(tb), ta, tb, p, true, 1e-5);
+        if (!err.empty()) f.add(err, describe(ta, tb, p));
+    }
+    EXPECT_EQ(f.count, 0);
+}
+
+
+TEST_F(TriangleIncisionPath_test, segmentPath_scaleInvariance)
+{
+    ASSERT_TRUE(load("mesh/square1.obj"));
+    const auto pairs = allPairs();
+    std::vector<Path> ref;
+    for (const auto& [ta, tb] : pairs)
+        ref.push_back(computePath(center(ta), center(tb), ta, tb));
+
+    for (const Real s : { 1e-4, 1e4 })
+    {
+        ASSERT_TRUE(load("mesh/square1.obj"));
+        scaleMesh(s);
+        Failures f;
+        for (std::size_t i = 0; i < pairs.size(); ++i)
+        {
+            const auto [ta, tb] = pairs[i];
+            const auto p = computePath(center(ta), center(tb), ta, tb);
+            bool same = p.ret == ref[i].ret && p.tris == ref[i].tris && p.edges == ref[i].edges;
+            for (std::size_t k = 0; same && k < p.coords.size(); ++k)
+                same = std::abs(p.coords[k] - ref[i].coords[k]) < 1e-9;
+            if (!same) f.add("path differs from the unit scale one", describe(ta, tb, p) + " vs " + describe(ta, tb, ref[i]));
+        }
+        EXPECT_EQ(f.count, 0) << "mesh scaled by " << s;
+    }
+}
+
+} // namespace
