@@ -1945,9 +1945,16 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
     }
 
     // ptA and ptB should be inside their triangle, otherwise the path could stop in ind_tb before reaching ptB
-    const auto baryA = computeTriangleBarycentricCoordinates(ind_ta, ptA);
-    const auto baryB = computeTriangleBarycentricCoordinates(ind_tb, ptB);
-    if (*std::min_element(baryA.begin(), baryA.end()) < -EQUALITY_THRESHOLD || *std::min_element(baryB.begin(), baryB.end()) < -EQUALITY_THRESHOLD)
+    const auto isInTriangle = [this](const TriangleID triId, const Vec3& p, Vec3& bary)
+    {
+        Coord c[3];
+        getTriangleVertexCoordinates(triId, c);
+        return sofa::geometry::Triangle::isPointInTriangle(p, Vec3(type::toVec3(c[0])), Vec3(type::toVec3(c[1])), Vec3(type::toVec3(c[2])), bary, true, Real(EQUALITY_THRESHOLD));
+    };
+    Vec3 baryA, baryB;
+    const bool isAInside = isInTriangle(ind_ta, ptA, baryA);
+    const bool isBInside = isInTriangle(ind_tb, ptB, baryB);
+    if (!isAInside || !isBInside)
     {
         msg_warning() << "computeSegmentTriangulationIntersections: A: " << ptA << " should be inside triangle " << ind_ta << " and B: " << ptB << " inside triangle " << ind_tb
             << " (barycentric coordinates: " << baryA << " and " << baryB << ").";
@@ -2214,14 +2221,14 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     type::fixed_array< TriangleID, 2> triIds = { ind_ta , ind_tb };
     type::fixed_array< Triangle, 2> theTris = { triangles[triIds[0]], triangles[triIds[1]] };
     type::fixed_array < Vec3, 2> _coefsTris;
-    _coefsTris[0] = computeTriangleBarycentricCoordinates(ind_ta, ptA);
-    _coefsTris[1] = computeTriangleBarycentricCoordinates(ind_tb, ptB);
     const sofa::type::Vec3 cutPath = ptB - ptA;
 
     // ptA and ptB should be inside their triangle, otherwise the border snapping below would use meaningless coefficients
     for (unsigned int i = 0; i < 2; ++i)
     {
-        if (*std::min_element(_coefsTris[i].begin(), _coefsTris[i].end()) < -EQUALITY_THRESHOLD)
+        Coord c[3];
+        getTriangleVertexCoordinates(triIds[i], c);
+        if (!sofa::geometry::Triangle::isPointInTriangle(pathPts[i], Vec3(type::toVec3(c[0])), Vec3(type::toVec3(c[1])), Vec3(type::toVec3(c[2])), _coefsTris[i], true, Real(EQUALITY_THRESHOLD)))
         {
             msg_warning() << "computeIncisionPath: point " << pathPts[i] << " is not inside triangle " << triIds[i] << " (barycentric coordinates: " << _coefsTris[i] << ").";
             return {};
