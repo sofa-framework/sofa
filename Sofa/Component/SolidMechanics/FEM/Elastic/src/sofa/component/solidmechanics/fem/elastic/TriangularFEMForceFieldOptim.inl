@@ -242,6 +242,7 @@ void TriangularFEMForceFieldOptim<DataTypes>::addForce(const core::MechanicalPar
 
     f.resize(x.size());
 
+    const ElementMuGamma muGamma(*this);
     for ( Index i=0; i<nbTriangles; i+=1)
     {
         Triangle t = triangles[i];
@@ -251,7 +252,7 @@ void TriangularFEMForceFieldOptim<DataTypes>::addForce(const core::MechanicalPar
         Coord ab = x[t[1]] -a;
         Coord ac = x[t[2]] -a;
 
-        const auto [mu, gamma] = computeMuGamma(this->getYoungModulusInElement(i), this->getPoissonRatioInElement(i));
+        const auto [mu, gamma] = muGamma(i);
 
         computeTriangleRotation(ts.frame, ab, ac);
 
@@ -337,9 +338,10 @@ void TriangularFEMForceFieldOptim<DataTypes>::addDForce(const core::MechanicalPa
 
     df.resize(dx.size());
 
+    const ElementMuGamma muGamma(*this);
     for ( Index i=0; i<nbTriangles; i+=1)
     {
-        const auto [mu, gamma] = computeMuGamma(this->getYoungModulusInElement(i), this->getPoissonRatioInElement(i));
+        const auto [mu, gamma] = muGamma(i);
 
         Triangle t = triangles[i];
         const TriangleInfo& ti = triInfo[i];
@@ -395,9 +397,10 @@ void TriangularFEMForceFieldOptim<DataTypes>::addKToMatrix(sofa::linearalgebra::
 
     constexpr auto S = DataTypes::deriv_total_size;
 
+    const ElementMuGamma muGamma(*this);
     for ( Index i=0; i<nbTriangles; i+=1)
     {
-        const auto [mu, gamma] = computeMuGamma(this->getYoungModulusInElement(i), this->getPoissonRatioInElement(i));
+        const auto [mu, gamma] = muGamma(i);
 
         Triangle t = triangles[i];
         const TriangleInfo& ti = triInfo[i];
@@ -471,9 +474,10 @@ void TriangularFEMForceFieldOptim<DataTypes>::buildStiffnessMatrix(core::behavio
 
     static constexpr auto S = DataTypes::deriv_total_size;
 
+    const ElementMuGamma muGamma(*this);
     for (Index i = 0; i < nbTriangles; ++i)
     {
-        const auto [mu, gamma] = computeMuGamma(this->getYoungModulusInElement(i), this->getPoissonRatioInElement(i));
+        const auto [mu, gamma] = muGamma(i);
 
         Triangle t = triangles[i];
         const TriangleInfo& ti = triInfo[i];
@@ -751,6 +755,17 @@ auto TriangularFEMForceFieldOptim<
     const Real mu = (youngModulus) / (1 + poissonRatio);
     const Real gamma = (youngModulus * poissonRatio) / (1 - poissonRatio * poissonRatio);
     return {mu, gamma};
+}
+
+template <class DataTypes>
+TriangularFEMForceFieldOptim<DataTypes>::ElementMuGamma::ElementMuGamma(const TriangularFEMForceFieldOptim& forceField)
+    : m_youngModulus(forceField.d_youngModulus.getValue())
+    , m_poissonRatio(forceField.d_poissonRatio.getValue())
+    , m_youngModulusOutOfRange(forceField.getYoungModulusInElement(0))
+    , m_poissonRatioOutOfRange(forceField.getPoissonRatioInElement(0))
+    , m_isUniform(m_youngModulus.size() <= 1 && m_poissonRatio.size() <= 1)
+    , m_uniformMuGamma(computeMuGamma(m_youngModulusOutOfRange, m_poissonRatioOutOfRange))
+{
 }
 
 
