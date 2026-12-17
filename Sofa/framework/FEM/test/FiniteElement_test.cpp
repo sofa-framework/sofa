@@ -22,6 +22,8 @@
 #include <gtest/gtest.h>
 #include <sofa/fem/FiniteElement[all].h>
 
+#include <cmath>
+
 namespace sofa
 {
 
@@ -43,64 +45,183 @@ void testSumWeights(const sofa::Real_t<DataTypes> expected)
         {
             weightSum += w;
         }
-        EXPECT_DOUBLE_EQ(weightSum, expected) << "degree " << degree;
+        EXPECT_NEAR(weightSum, expected, 1e-13) << "degree " << degree;
     }
 }
 
 TEST(FiniteElement, edge1dWeights)
 {
-    testSumWeights<sofa::geometry::Edge, sofa::defaulttype::Vec1Types, 3>(2);
+    testSumWeights<sofa::geometry::Edge, sofa::defaulttype::Vec1Types, 7>(2);
 }
 TEST(FiniteElement, edge2dWeights)
 {
-    testSumWeights<sofa::geometry::Edge, sofa::defaulttype::Vec2Types, 3>(2);
+    testSumWeights<sofa::geometry::Edge, sofa::defaulttype::Vec2Types, 7>(2);
 }
 TEST(FiniteElement, edge3dWeights)
 {
-    testSumWeights<sofa::geometry::Edge, sofa::defaulttype::Vec3Types, 3>(2);
+    testSumWeights<sofa::geometry::Edge, sofa::defaulttype::Vec3Types, 7>(2);
 }
 
 TEST(FiniteElement, triangle2dWeights)
 {
-    testSumWeights<sofa::geometry::Triangle, sofa::defaulttype::Vec2Types, 2>(0.5);
+    testSumWeights<sofa::geometry::Triangle, sofa::defaulttype::Vec2Types, 6>(0.5);
 }
 TEST(FiniteElement, triangle3dWeights)
 {
-    testSumWeights<sofa::geometry::Triangle, sofa::defaulttype::Vec3Types, 2>(0.5);
+    testSumWeights<sofa::geometry::Triangle, sofa::defaulttype::Vec3Types, 6>(0.5);
 }
 
 TEST(FiniteElement, quad2dWeights)
 {
-    testSumWeights<sofa::geometry::Quad, sofa::defaulttype::Vec2Types, 3>(4);
+    testSumWeights<sofa::geometry::Quad, sofa::defaulttype::Vec2Types, 7>(4);
 }
 TEST(FiniteElement, quad3dWeights)
 {
-    testSumWeights<sofa::geometry::Quad, sofa::defaulttype::Vec3Types, 3>(4);
+    testSumWeights<sofa::geometry::Quad, sofa::defaulttype::Vec3Types, 7>(4);
 }
 
 TEST(FiniteElement, tetra3dWeights)
 {
-    testSumWeights<sofa::geometry::Tetrahedron, sofa::defaulttype::Vec3Types, 2>(1 / 6.);
+    testSumWeights<sofa::geometry::Tetrahedron, sofa::defaulttype::Vec3Types, 6>(1 / 6.);
 }
 
 TEST(FiniteElement, hexa3dWeights)
 {
-    testSumWeights<sofa::geometry::Hexahedron, sofa::defaulttype::Vec3Types, 5>(8);
+    testSumWeights<sofa::geometry::Hexahedron, sofa::defaulttype::Vec3Types, 7>(8);
 }
 
 TEST(FiniteElement, prism3dWeights)
 {
-    testSumWeights<sofa::geometry::Prism, sofa::defaulttype::Vec3Types, 1>(1 / 2.);
+    testSumWeights<sofa::geometry::Prism, sofa::defaulttype::Vec3Types, 3>(1 / 2.);
 }
 
 TEST(FiniteElement, pyramid3dWeights)
 {
-    testSumWeights<sofa::geometry::Pyramid, sofa::defaulttype::Vec3Types, 1>(8);
+    testSumWeights<sofa::geometry::Pyramid, sofa::defaulttype::Vec3Types, 3>(8);
 }
 
 TEST(FiniteElement, quadraticHexa3dWeights)
 {
-    testSumWeights<sofa::geometry::QuadraticHexahedron, sofa::defaulttype::Vec3Types, 5>(8);
+    testSumWeights<sofa::geometry::QuadraticHexahedron, sofa::defaulttype::Vec3Types, 7>(8);
+}
+
+/**
+ * Checks that each tabulated rule of a domain integrates exactly all the monomials x^a y^b z^c it
+ * is supposed to.
+ * - isCovered(degree, {a, b, c}) tells if the rule of this degree must be exact for the monomial
+ * - exactIntegral({a, b, c}) is the integral of the monomial over the reference domain
+ */
+template <class Domain>
+void testMonomials(const auto& isCovered, const auto& exactIntegral)
+{
+    using Rules = sofa::fem::QuadratureRules<Domain>;
+    static constexpr sofa::Size dimension = Rules::TopologicalDimension;
+
+    for (const auto degree : Rules::tabulatedDegrees)
+    {
+        const auto rule = sofa::fem::QuadratureDispatch<Domain>::template rule<double>(degree);
+        const int max = static_cast<int>(degree) + 2;
+
+        for (int a = 0; a <= max; ++a)
+        {
+            for (int b = 0; b <= (dimension > 1 ? max : 0); ++b)
+            {
+                for (int c = 0; c <= (dimension > 2 ? max : 0); ++c)
+                {
+                    const std::array<int, 3> exponents { a, b, c };
+                    if (!isCovered(static_cast<int>(degree), exponents))
+                        continue;
+
+                    double integral = 0;
+                    for (const auto& [q, w] : rule)
+                    {
+                        double monomial = 1;
+                        for (sofa::Size d = 0; d < dimension; ++d)
+                            monomial *= std::pow(q[d], exponents[d]);
+                        integral += w * monomial;
+                    }
+                    EXPECT_NEAR(integral, exactIntegral(exponents), 1e-13)
+                        << "degree " << degree << ", monomial x^" << a << " y^" << b << " z^" << c;
+                }
+            }
+        }
+    }
+}
+
+namespace
+{
+using Exponents = std::array<int, 3>;
+
+double factorial(int n) { return std::tgamma(n + 1.); }
+
+/// integral over the unit simplex
+template<int Dimension>
+double integralOverSimplex(const Exponents& e)
+{
+    return factorial(e[0]) * factorial(e[1]) * factorial(e[2])
+        / factorial(e[0] + e[1] + e[2] + Dimension);
+}
+
+/// integral over [-1, 1]^Dimension
+template<int Dimension>
+double integralOverCube(const Exponents& e)
+{
+    double integral = 1;
+    for (int d = 0; d < Dimension; ++d)
+        integral *= e[d] % 2 == 0 ? 2. / (e[d] + 1) : 0.;
+    return integral;
+}
+
+bool totalDegree(int degree, const Exponents& e)
+{
+    return e[0] + e[1] + e[2] <= degree;
+}
+
+/// The rules of the quad and the hexahedron are tensor products from degree 3
+bool degreePerVariable(int degree, const Exponents& e)
+{
+    return degree < 3 ? totalDegree(degree, e) : std::ranges::max(e) <= degree;
+}
+}
+
+TEST(QuadratureRules, edgeMonomials)
+{
+    testMonomials<sofa::geometry::Edge>(totalDegree, integralOverCube<1>);
+}
+
+TEST(QuadratureRules, triangleMonomials)
+{
+    testMonomials<sofa::geometry::Triangle>(totalDegree, integralOverSimplex<2>);
+}
+
+TEST(QuadratureRules, quadMonomials)
+{
+    testMonomials<sofa::geometry::Quad>(degreePerVariable, integralOverCube<2>);
+}
+
+TEST(QuadratureRules, tetrahedronMonomials)
+{
+    testMonomials<sofa::geometry::Tetrahedron>(totalDegree, integralOverSimplex<3>);
+}
+
+TEST(QuadratureRules, hexahedronMonomials)
+{
+    testMonomials<sofa::geometry::Hexahedron>(degreePerVariable, integralOverCube<3>);
+}
+
+TEST(QuadratureRules, prismMonomials)
+{
+    testMonomials<sofa::geometry::Prism>(
+        [](int degree, const Exponents& e) { return e[0] + e[1] <= degree && e[2] <= degree; },
+        [](const Exponents& e) { return integralOverSimplex<2>({e[0], e[1], 0}) / (e[2] + 1); });
+}
+
+/// The degree in z is increased by 2 because of the Jacobian of the collapsed cube
+TEST(QuadratureRules, pyramidMonomials)
+{
+    testMonomials<sofa::geometry::Pyramid>(
+        [](int degree, const Exponents& e) { return e[0] <= degree && e[1] <= degree && e[2] <= degree + 2; },
+        integralOverCube<3>);
 }
 
 /**
