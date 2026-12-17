@@ -22,6 +22,7 @@
 #pragma once
 
 #include <sofa/gpu/cuda/CudaTypes.h>
+#include <SofaCUDA/component/config.h>
 #include <sofa/component/solidmechanics/fem/elastic/HexahedronFEMForceField.h>
 
 namespace sofa::gpu::cuda

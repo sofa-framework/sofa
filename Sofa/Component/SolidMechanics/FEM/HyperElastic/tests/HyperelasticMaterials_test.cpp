@@ -25,6 +25,7 @@
 #include <sofa/component/solidmechanics/fem/hyperelastic/hyperelasticmaterials/OgdenMaterial.h>
 #include <sofa/component/solidmechanics/fem/hyperelastic/hyperelasticmaterials/NeoHookeanMaterial.h>
 #include <sofa/component/solidmechanics/fem/hyperelastic/hyperelasticmaterials/StVenantKirchhoffMaterial.h>
+#include <sofa/component/solidmechanics/fem/hyperelastic/hyperelasticmaterials/StableNeoHookeanMaterial.h>
 #include <gtest/gtest.h>
 #include <sofa/testing/LinearCongruentialRandomGenerator.h>
 #include <sofa/testing/BaseTest.h>
@@ -57,7 +58,10 @@ using AllSOFAClassMaterials = ::testing::Types<
     MooneyRivlinMaterial<sofa::defaulttype::Vec1Types>,
     OgdenMaterial<sofa::defaulttype::Vec3Types>,
     OgdenMaterial<sofa::defaulttype::Vec2Types>,
-    OgdenMaterial<sofa::defaulttype::Vec1Types>
+    OgdenMaterial<sofa::defaulttype::Vec1Types>,
+    StableNeoHookeanMaterial<sofa::defaulttype::Vec3Types>,
+    StableNeoHookeanMaterial<sofa::defaulttype::Vec2Types>,
+    StableNeoHookeanMaterial<sofa::defaulttype::Vec1Types>
 >;
 TYPED_TEST_SUITE(SofaClassMaterialTest, AllSOFAClassMaterials);
 
@@ -85,6 +89,12 @@ protected:
             linearMaterial->d_youngModulus.setValue(10.);
         }
 
+        if (auto* ogdenMaterial = dynamic_cast<OgdenMaterial<DataTypes>*>(material.get()))
+        {
+            ogdenMaterial->m_mu.setValue({80., 25., 40.});
+            ogdenMaterial->m_alpha.setValue({1.3, 3.7, -1.8});
+        }
+
         material->init();
     }
 
@@ -95,9 +105,9 @@ protected:
         Real J;
         do
         {
-            for (int j = 0; j < spatial_dimensions; j++)
+            for (sofa::Size j = 0; j < spatial_dimensions; j++)
             {
-                for (int i = 0; i < spatial_dimensions; i++)
+                for (sofa::Size i = 0; i < spatial_dimensions; i++)
                 {
                     F(i, j) = lcg.generateInRange(-1., 1.);
                 }
@@ -106,6 +116,22 @@ protected:
         } while (J < 0.5);
 
         return F;
+    }
+
+    /// A deformation gradient with det(F) <= -0.5 (inverted element)
+    DeformationGradient generateInvertedMatrix()
+    {
+        auto F = generatePositiveDefiniteMatrix();
+        for (sofa::Size j = 0; j < spatial_dimensions; j++)
+        {
+            F(0, j) = -F(0, j);
+        }
+        return F;
+    }
+
+    DeformationGradient generateMatrix(bool inverted)
+    {
+        return inverted ? generateInvertedMatrix() : generatePositiveDefiniteMatrix();
     }
 
 
@@ -125,9 +151,9 @@ public:
     static constexpr sofa::Size spatial_dimensions = DataTypes::spatial_dimensions;
     using DeformationGradient = sofa::type::Mat<spatial_dimensions, spatial_dimensions, Real>;
 
-    void testDerivativePK1()
+    void testDerivativePK1(bool inverted = false)
     {
-        const auto F = this->generatePositiveDefiniteMatrix();
+        const auto F = this->generateMatrix(inverted);
         Strain<DataTypes> strain(deformationGradient, F);
 
         const auto P = material->firstPiolaKirchhoffStress(strain);
@@ -176,6 +202,57 @@ public:
         }
     }
 
+    // strainEnergyDensity may be protected in the derived class, but is public in the base class
+    HyperelasticMaterial<DataTypes>& baseMaterial() { return *material; }
+
+    void testDerivativeStrainEnergy(bool inverted = false)
+    {
+        const auto F = this->generateMatrix(inverted);
+        Strain<DataTypes> strain(deformationGradient, F);
+
+        const auto P = material->firstPiolaKirchhoffStress(strain);
+
+        constexpr Real epsilon = 1e-8;
+
+        for(sofa::Size i = 0; i < spatial_dimensions; ++i)
+        {
+            for(sofa::Size j = 0; j < spatial_dimensions; ++j)
+            {
+                auto F_perturbed_plus = F;
+                F_perturbed_plus(i,j) += epsilon;
+
+                auto F_perturbed_minus = F;
+                F_perturbed_minus(i,j) -= epsilon;
+
+                Strain<DataTypes> strainPerturbed_plus(deformationGradient, F_perturbed_plus);
+                Strain<DataTypes> strainPerturbed_minus(deformationGradient, F_perturbed_minus);
+
+                const Real W_perturbed_plus = baseMaterial().strainEnergyDensity(strainPerturbed_plus);
+                const Real W_perturbed_minus = baseMaterial().strainEnergyDensity(strainPerturbed_minus);
+
+                const Real numerical = (W_perturbed_plus - W_perturbed_minus) / (static_cast<Real>(2) * epsilon);
+                EXPECT_NEAR(numerical, P(i, j), 5e-4) << "i = " << i << " j = " << j;
+            }
+        }
+    }
+
+    void testRestState()
+    {
+        const DeformationGradient F = DeformationGradient::Identity();
+        Strain<DataTypes> strain(deformationGradient, F);
+
+        EXPECT_NEAR(baseMaterial().strainEnergyDensity(strain), 0, 1e-12);
+
+        const auto P = material->firstPiolaKirchhoffStress(strain);
+        for(sofa::Size i = 0; i < spatial_dimensions; ++i)
+        {
+            for(sofa::Size j = 0; j < spatial_dimensions; ++j)
+            {
+                EXPECT_NEAR(P(i, j), 0, 1e-12) << "i = " << i << " j = " << j;
+            }
+        }
+    }
+
     void testMajorSymmetry()
     {
         const auto F = this->generatePositiveDefiniteMatrix();
@@ -202,7 +279,10 @@ public:
 using AllMaterials = ::testing::Types<
     StVenantKirchhoffMaterial<sofa::defaulttype::Vec3Types>,
     StVenantKirchhoffMaterial<sofa::defaulttype::Vec2Types>,
-    StVenantKirchhoffMaterial<sofa::defaulttype::Vec1Types>
+    StVenantKirchhoffMaterial<sofa::defaulttype::Vec1Types>,
+    StableNeoHookeanMaterial<sofa::defaulttype::Vec3Types>,
+    StableNeoHookeanMaterial<sofa::defaulttype::Vec2Types>,
+    StableNeoHookeanMaterial<sofa::defaulttype::Vec1Types>
 >;
 TYPED_TEST_SUITE(MaterialTest, AllMaterials);
 
@@ -217,6 +297,26 @@ TYPED_TEST(MaterialTest, derivativePK1)
 TYPED_TEST(MaterialTest, tensorMajorSymmetry)
 {
     this->testMajorSymmetry();
+}
+
+TYPED_TEST(MaterialTest, derivativePK1Inverted)
+{
+    this->testDerivativePK1(true);
+}
+
+TYPED_TEST(MaterialTest, derivativeStrainEnergy)
+{
+    this->testDerivativeStrainEnergy();
+}
+
+TYPED_TEST(MaterialTest, derivativeStrainEnergyInverted)
+{
+    this->testDerivativeStrainEnergy(true);
+}
+
+TYPED_TEST(MaterialTest, restState)
+{
+    this->testRestState();
 }
 
 template <typename T>
@@ -301,7 +401,6 @@ public:
 
         const auto& C = strain.getRightCauchyGreenTensor();
 
-        const auto S = this->material->secondPiolaKirchhoffStress(strain);
         const auto elasticityTensor = this->material->elasticityTensor(strain);
 
         // Small perturbation for finite difference

@@ -112,6 +112,7 @@ public:
     int numberOfPoints, numberOfCells, numberOfPolys, numberOfLines;
 
     BaseVTKReader() ;
+    ~BaseVTKReader() override ;
 
     bool readVTK(const char* filename) ;
 
