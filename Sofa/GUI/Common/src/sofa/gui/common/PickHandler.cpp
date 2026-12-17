@@ -391,8 +391,6 @@ BodyPicked PickHandler::findCollision()
 
 BodyPicked PickHandler::findCollisionUsingPipeline()
 {
-    std::cout << "useCollisions=" << useCollisions
-              << " rayContacts=" << mouseCollision->getContacts().size() << std::endl;
     BodyPicked result;
 
     if (!mouseCollision) {
