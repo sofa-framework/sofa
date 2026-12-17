@@ -1244,10 +1244,6 @@ inline void TetrahedronFEMForceField<DataTypes>::applyStiffnessCorotational( Vec
 template <class DataTypes>
 TetrahedronFEMForceField<DataTypes>::~TetrahedronFEMForceField()
 {
-    // Need to unaffect a vector to the pointer
-    if (this->l_topology == nullptr && _indexedElements != nullptr)
-        delete _indexedElements;
-
     if (m_VonMisesColorMap != nullptr)
         delete m_VonMisesColorMap;
 }
@@ -1290,7 +1286,10 @@ void TetrahedronFEMForceField<DataTypes>::init()
     {
         // Need to affect a vector to the pointer even if it is empty.
         if (_indexedElements == nullptr)
-            _indexedElements = new VecElement();
+        {
+            m_ownedIndexedElements = std::make_unique<VecElement>();
+            _indexedElements = m_ownedIndexedElements.get();
+        }
 
         return;
     }
@@ -1303,7 +1302,10 @@ void TetrahedronFEMForceField<DataTypes>::init()
 
         // Need to affect a vector to the pointer even if it is empty.
         if (_indexedElements == nullptr)
-            _indexedElements = new VecElement();
+        {
+            m_ownedIndexedElements = std::make_unique<VecElement>();
+            _indexedElements = m_ownedIndexedElements.get();
+        }
 
         this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
 
@@ -1316,7 +1318,7 @@ void TetrahedronFEMForceField<DataTypes>::init()
     }
     else
     {
-        core::topology::BaseMeshTopology::SeqTetrahedra* tetrahedra = new core::topology::BaseMeshTopology::SeqTetrahedra;
+        auto tetrahedra = std::make_unique<VecElement>();
         const auto nbcubes = this->l_topology->getNbHexahedra();
 
         // These values are only correct if the mesh is a grid topology
@@ -1367,7 +1369,8 @@ void TetrahedronFEMForceField<DataTypes>::init()
             tetrahedra->emplace_back(c[6],c[7],c[0],c[5]);
             tetrahedra->emplace_back(c[7],c[5],c[4],c[0]);
         }
-       _indexedElements = tetrahedra;
+        m_ownedIndexedElements = std::move(tetrahedra);
+        _indexedElements = m_ownedIndexedElements.get();
     }
 
     this->d_componentState.setValue(ComponentState::Valid) ;
@@ -1397,7 +1400,10 @@ inline void TetrahedronFEMForceField<DataTypes>::reinit()
     if (!this->mstate || !this->l_topology){
         // Need to affect a vector to the pointer even if it is empty.
         if (_indexedElements == nullptr)
-            _indexedElements = new VecElement();
+        {
+            m_ownedIndexedElements = std::make_unique<VecElement>();
+            _indexedElements = m_ownedIndexedElements.get();
+        }
 
         return;
     }

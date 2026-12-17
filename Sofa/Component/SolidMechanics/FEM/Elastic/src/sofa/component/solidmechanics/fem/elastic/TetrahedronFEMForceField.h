@@ -34,6 +34,8 @@
 #include <sofa/helper/ColorMap.h>
 #include <sofa/simulation/task/ParallelForEach.h>
 
+#include <memory>
+
 // corotational tetrahedron from
 // @InProceedings{NPF05,
 //   author       = "Nesme, Matthieu and Payan, Yohan and Faure, Fran\c{c}ois",
@@ -156,7 +158,12 @@ protected:
 
     SReal m_potentialEnergy;
 
+    /// Elements used for the computations: points either to the elements of the
+    /// topology, or to m_ownedIndexedElements
     const VecElement *_indexedElements;
+    /// Elements owned by this component: empty list when there is no valid
+    /// topology, or tessellation of a hexahedral topology
+    std::unique_ptr<VecElement> m_ownedIndexedElements;
     bool needUpdateTopology;
 
     TetrahedronFEMForceFieldInternalData<DataTypes> data;
