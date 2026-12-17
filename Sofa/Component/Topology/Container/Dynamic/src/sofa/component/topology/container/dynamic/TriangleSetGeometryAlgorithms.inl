@@ -2785,47 +2785,16 @@ int TriangleSetGeometryAlgorithms<DataTypes>::getTriangleInDirection(PointID p, 
 {
     const typename DataTypes::VecCoord& vect_c =(this->object->read(core::vec_id::read_access::position)->getValue());
     const sofa::type::vector<TriangleID> &shell=this->m_topology->getTrianglesAroundVertex(p);
-    sofa::type::Vec<3,Real> dtest = dir;
-    for (size_t i=0; i<shell.size(); ++i)
+    for (const TriangleID ind_t : shell)
     {
-        unsigned int ind_t = shell[i];
-        const Triangle &t=this->m_topology->getTriangle(ind_t);
+        const Triangle& t = this->m_topology->getTriangle(ind_t);
+        const int corner = this->m_topology->getVertexIndexInTriangle(t, p);
+        const Vec3 p0 = type::toVec3(vect_c[t[corner]]);
+        const Vec3 p1 = type::toVec3(vect_c[t[(corner + 1) % 3]]);
+        const Vec3 p2 = type::toVec3(vect_c[t[(corner + 2) % 3]]);
 
-        const typename DataTypes::Coord& c0=vect_c[t[0]];
-        const typename DataTypes::Coord& c1=vect_c[t[1]];
-        const typename DataTypes::Coord& c2=vect_c[t[2]];
-
-        sofa::type::Vec<3,Real> p0;
-        p0[0] = (Real) (c0[0]);
-        p0[1] = (Real) (c0[1]);
-        p0[2] = (Real) (c0[2]);
-        sofa::type::Vec<3,Real> p1;
-        p1[0] = (Real) (c1[0]);
-        p1[1] = (Real) (c1[1]);
-        p1[2] = (Real) (c1[2]);
-        sofa::type::Vec<3,Real> p2;
-        p2[0] = (Real) (c2[0]);
-        p2[1] = (Real) (c2[1]);
-        p2[2] = (Real) (c2[2]);
-
-        sofa::type::Vec<3,Real> e1, e2;
-        if (t[0] == p) { e1 = p1-p0; e2 = p2-p0; }
-        else if (t[1] == p) { e1 = p2-p1; e2 = p0-p1; }
-        else { e1 = p0-p2; e2 = p1-p2; }
-
-        sofa::type::Vec<3,Real> v_normal = (e2).cross(e1);
-
-        if(v_normal.norm2() > 1e-20)
-        {
-            sofa::type::Vec<3,Real> n_01 = e1.cross(v_normal);
-            sofa::type::Vec<3,Real> n_02 = e2.cross(v_normal);
-
-            Real v_01 = (Real) ((dtest)*(n_01));
-            Real v_02 = (Real) ((dtest)*(n_02));
-
-            const bool is_inside = (v_01 >= 0.0) && (v_02 < 0.0);
-            if (is_inside) return ind_t;
-        }
+        if (sofa::geometry::Triangle::isDirectionInCorner(p0, p1, p2, dir))
+            return ind_t;
     }
     return -1;
 }
