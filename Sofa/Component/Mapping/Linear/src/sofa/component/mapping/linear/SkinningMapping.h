@@ -30,6 +30,7 @@
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/type/Mat.h>
 #include <sofa/linearalgebra/EigenSparseMatrix.h>
+#include <sofa/helper/OptionsGroup.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -78,6 +79,8 @@ public:
 
     typedef sofa::type::Mat<OutDeriv::total_size,InDeriv::total_size,Real>     MatBlock;
     typedef linearalgebra::EigenSparseMatrix<In, Out> SparseJMatrixEigen;
+    typedef linearalgebra::EigenSparseMatrix<In, In> SparseKMatrixEigen;
+    typedef sofa::type::Mat<3, 3, Real> GeometricStiffnessBlock;
 
 protected:
     Data<OutVecCoord> d_initPos; ///< initial child coordinates in the world reference frame.
@@ -101,6 +104,7 @@ public:
 public:
     Data<unsigned int> d_showFromIndex; ///< Displayed From Index.
     Data<bool> d_showWeights; ///< Show influence.
+    Data<helper::OptionsGroup> d_geometricStiffness; ///< Method used to compute the geometric stiffness
 protected:
     SkinningMapping ();
     virtual ~SkinningMapping();
@@ -125,9 +129,22 @@ public:
     const type::vector<sofa::linearalgebra::BaseMatrix*>* getJs() override;
     const sofa::linearalgebra::BaseMatrix* getJ() override;
 
+    void applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId parentForce, core::ConstMultiVecDerivId childForce) override;
+    void updateK(const core::MechanicalParams* mparams, core::ConstMultiVecDerivId childForce) override;
+    const sofa::linearalgebra::BaseMatrix* getK() override;
+    void buildGeometricStiffnessMatrix(sofa::core::GeometricStiffnessMatrix* matrices) override;
+
     SeqTriangles triangles; // Topology of toModel (used for weight display)
     void draw(const core::visual::VisualParams* vparams) override;
 
+protected:
+    /// For each parent frame, the rotational block of the derivative of J^T with respect to the
+    /// parent positions, applied to the given child forces: sum over children of [f]x [r]x, with
+    /// r the weighted rotated offset of the child in the frame.
+    template<class VecForce>
+    void computeGeometricStiffnessBlocks(const VecForce& childForces, type::vector<GeometricStiffnessBlock>& blocks) const;
+
+    SparseKMatrixEigen m_geometricStiffnessMatrix; ///< assembled geometric stiffness, used by getK
 };
 
 #if !defined(SOFA_COMPONENT_MAPPING_SKINNINGMAPPING_CPP)
