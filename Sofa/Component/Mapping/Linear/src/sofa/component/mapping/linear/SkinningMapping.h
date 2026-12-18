@@ -26,7 +26,6 @@
 #include <sofa/defaulttype/RigidTypes.h>
 #include <sofa/defaulttype/VecTypes.h>
 #include <vector>
-#include <sofa/component/mapping/linear/LinearMapping.h>
 #include <sofa/type/SVector.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/type/Mat.h>
@@ -35,13 +34,19 @@
 namespace sofa::component::mapping::linear
 {
 
+/**
+ * Linear blend skinning of points on a set of rigid frames.
+ *
+ * The mapped position is a weighted sum of positions rigidly attached to each frame. It depends
+ * on the frame orientations, so the mapping is not linear: its Jacobian changes with the rotations.
+ */
 template <class TIn, class TOut>
-class SkinningMapping : public LinearMapping<TIn, TOut>
+class SkinningMapping : public core::Mapping<TIn, TOut>
 {
 public:
-    SOFA_CLASS(SOFA_TEMPLATE2(SkinningMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_CLASS(SOFA_TEMPLATE2(SkinningMapping,TIn,TOut), SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
 
-    typedef LinearMapping<TIn, TOut> Inherit;
+    typedef core::Mapping<TIn, TOut> Inherit;
     typedef sofa::core::topology::BaseMeshTopology::SeqTriangles SeqTriangles;
     typedef SReal Real;
 
