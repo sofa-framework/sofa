@@ -127,7 +127,7 @@ void AccelerationBasedImplicitIntegrationScheme::doSetupIntegrationStep(const co
     {
         simulation::common::DifferentialOperations::pushforwardCoord(m_mappingGraph, m_mop->mparams, m_x0[i]);
         simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_v0[i]);
-        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_a0[i]);
+        simulation::common::DifferentialOperations::pushforwardSecondOrderTangent(m_mappingGraph, m_mop->mparams, m_a0[i], m_v0[i]);
     }
 
 }
@@ -217,8 +217,12 @@ void AccelerationBasedImplicitIntegrationScheme::computeRHS(bool firstIteration)
                         core::MatricesFactors::K(-getPositionUpdateDerivedFromVelocity() - d_rayleighStiffness.getValue()));
         }
 
+        // The acceleration of mapped states is J a + dJ v. The second term is responsible for
+        // Coriolis and centrifugal effects of mapped masses. It requires the velocity of all
+        // the parents, including mapped parents in a chain of mappings: it is pushed forward first.
+        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_vResult);
         m_mop->mparams.setV(m_acceleration);
-        simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, m_acceleration);
+        simulation::common::DifferentialOperations::pushforwardSecondOrderTangent(m_mappingGraph, m_mop->mparams, m_acceleration, m_vResult);
 
         m_mop->addMBKv(m_mappingGraph, m_r0, core::MatricesFactors::M(-1.0),
                     core::MatricesFactors::B(0),
@@ -290,7 +294,8 @@ void AccelerationBasedImplicitIntegrationScheme::updateStatesFromLinearSolution(
     //      future implementation of global Newton will reactivate those
     // simulation::common::DifferentialOperations::pushforwardCoord(m_mappingGraph, m_mop->mparams, pos);
     // simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, vel);
-    // simulation::common::DifferentialOperations::pushforwardTangent(m_mappingGraph, m_mop->mparams, acc);
+    // The acceleration must be pushed forward after the velocity, as J a + dJ v:
+    // simulation::common::DifferentialOperations::pushforwardSecondOrderTangent(m_mappingGraph, m_mop->mparams, acc, vel);
 }
 
 

@@ -162,6 +162,18 @@ public:
     {
     }
 
+    /// AccumulateHessianTangents ///
+    /// Accumulate the second derivative of the mapping, contracted with two parent tangent vectors:
+    /// \f$ out += \phi''(u, w) \f$. See BaseMapping::accumulateHessianTangents.
+    void accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w) override;
+
+    /// This method must be reimplemented by nonlinear mappings.
+    /// The default implementation does nothing, and reports it if the mapping is not linear.
+    virtual void doAccumulateHessianTangents(const MechanicalParams* /* mparams */, OutDataVecDeriv& /* out */, const InDataVecDeriv& /* u */, const InDataVecDeriv& /* w */)
+    {
+        this->reportMissingHessianTangents();
+    }
+
     /// Propagate positions and velocities to the output
     void init() override;
 
