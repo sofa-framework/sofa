@@ -78,6 +78,8 @@ public:
     void addKToMatrix(sofa::linearalgebra::BaseMatrix* matrix, SReal kFact, unsigned& offset) override;
 
 protected:
+    bool supportsElementSelection() const override { return true; }
+
     void computeElementsForces(
         const sofa::simulation::Range<std::size_t>& range,
         const sofa::core::MechanicalParams* mparams,

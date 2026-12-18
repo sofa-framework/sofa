@@ -79,20 +79,20 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::buildStiffnessMatri
     sofa::type::Mat<spatial_dimensions, spatial_dimensions, Real> localMatrix(sofa::type::NOINIT);
 
     const auto& elements = FiniteElement::getElementSequence(*this->l_topology);
-    auto elementStiffnessIt = m_elementStiffness.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& element = elements[elementId];
+        const auto& stiffnessMatrix = m_elementStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < NumberOfNodesInElement; ++n1)
         {
             for (sofa::Index n2 = 0; n2 < NumberOfNodesInElement; ++n2)
             {
                 stiffnessMatrix.getsub(spatial_dimensions * n1, spatial_dimensions * n2, localMatrix); //extract the submatrix corresponding to the coupling of nodes n1 and n2
-                dfdx(element[n1] * spatial_dimensions, element[n2] * spatial_dimensions) += -localMatrix;
+                dfdx(element[n1] * spatial_dimensions, element[n2] * spatial_dimensions) += -weight * localMatrix;
             }
         }
-    }
+    });
 }
 
 template <class TDataTypes, class TElementType>
@@ -117,7 +117,7 @@ SReal HyperelasticityFEMForceField<TDataTypes, TElementType>::getPotentialEnergy
 
     Real energy {};
 
-    for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto elementWeight)
     {
         const std::array<Coord, NumberOfNodesInElement> elementNodesCoordinates 
             = sofa::component::solidmechanics::fem::elastic::extractNodesVectorFromGlobalVector(elements[elementId], positionAccessor.ref());
@@ -131,9 +131,9 @@ SReal HyperelasticityFEMForceField<TDataTypes, TElementType>::getPotentialEnergy
             const DeformationGradient F = computeDeformationGradient(J_q, precomputedData.jacobianInv);
 
             Strain<TDataTypes> strain(deformationGradient, F);
-            energy += (precomputedData.detJacobian * weight) * l_material->strainEnergyDensity(strain);
+            energy += (elementWeight * precomputedData.detJacobian * weight) * l_material->strainEnergyDensity(strain);
         }
-    }
+    });
 
     return static_cast<SReal>(energy);
 }
@@ -154,23 +154,23 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::addKToMatrix(
     LocalMatType localMatrix{sofa::type::NOINIT};
 
     const auto& elements = FiniteElement::getElementSequence(*this->l_topology);
-    auto elementStiffnessIt = m_elementStiffness.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& element = elements[elementId];
+        const auto& stiffnessMatrix = m_elementStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < NumberOfNodesInElement; ++n1)
         {
             for (sofa::Index n2 = 0; n2 < NumberOfNodesInElement; ++n2)
             {
                 stiffnessMatrix.getsub(spatial_dimensions * n1, spatial_dimensions * n2, localMatrix); //extract the submatrix corresponding to the coupling of nodes n1 and n2
-                const auto value = (-static_cast<Real>(kFact)) * static_cast<sofa::type::ScalarOrMatrix<LocalMatType>>(localMatrix);
+                const auto value = (-static_cast<Real>(kFact) * weight) * static_cast<sofa::type::ScalarOrMatrix<LocalMatType>>(localMatrix);
                 matrix->add(
                    offset + element[n1] * spatial_dimensions,
                    offset + element[n2] * spatial_dimensions, value);
             }
         }
-    }
+    });
 }
 
 template <class TDataTypes, class TElementType>
@@ -310,15 +310,13 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::computeHessian(cons
         precomputeData();
     }
 
-    m_elementStiffness.clear();
     m_elementStiffness.resize(elements.size());
 
     auto positionAccessor = this->mstate->readPositions();
     const auto& positions = positionAccessor.ref();
 
     // The element stiffness matrices are independent: they are computed in parallel
-    sofa::simulation::forEachRange(this->getExecutionPolicy(this->d_computeForceDerivStrategy), *this->m_taskScheduler,
-        static_cast<std::size_t>(0), elements.size(),
+    this->forEachContributingRange(this->d_computeForceDerivStrategy, elements.size(),
         [this, &elements, &positions, &materialFilter, &stiffnessFilter](const sofa::simulation::Range<std::size_t>& range)
         {
             SCOPED_TIMER_TR("ComputeHessianRange");
