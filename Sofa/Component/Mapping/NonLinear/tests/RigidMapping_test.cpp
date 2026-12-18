@@ -182,6 +182,72 @@ struct RigidMappingTest : public sofa::mapping_test::Mapping_test<_RigidMapping>
         return this->runTest(xin_init,xout,xin,expectedChildCoords);
     }
 
+    /** The solvers call applyDJT(mparams, res, res): the child vector is the force change being
+     * accumulated, not the child force. The geometric stiffness must be built from the child force,
+     * read from mparams->f(), so the result must not depend on the child vector given as argument.
+    */
+    void test_applyDJTReadsTheChildForce(unsigned geometricStiffness)
+    {
+        const int Nin=1, Nout=4;
+        this->inDofs->resize(Nin);
+        this->outDofs->resize(Nout);
+
+        rigidMapping->d_globalToLocalCoords.setValue(false);
+        sofa::helper::getWriteAccessor(rigidMapping->d_geometricStiffness)->setSelectedItem(geometricStiffness);
+
+        {
+            WriteOutVecCoord xout = this->outDofs->writePositions();
+            OutDataTypes::set( xout[0] ,0.,0.,0.);
+            OutDataTypes::set( xout[1] ,1.,0.,0.);
+            OutDataTypes::set( xout[2] ,0.,1.,0.);
+            OutDataTypes::set( xout[3] ,0.,0.,1.);
+        }
+        {
+            WriteInVecCoord xin = this->inDofs->writePositions();
+            InDataTypes::set( xin[0], 1.,-2.,3. );
+            InDataTypes::setCRot( xin[0], InDataTypes::rotationEuler(-1.,2.,-3.) );
+        }
+        sofa::simulation::node::initRoot(this->root.get());
+
+        core::MechanicalParams mparams;
+        mparams.setKFactor(1);
+        this->mapping->apply(&mparams, core::vec_id::write_access::position, core::vec_id::read_access::position);
+
+        // child force, and parent displacement
+        {
+            WriteOutVecDeriv f = this->outDofs->writeForces();
+            OutDataTypes::set( f[0], 1.,-2.,0.5 );
+            OutDataTypes::set( f[1], 0.3,0.8,-1. );
+            OutDataTypes::set( f[2], -0.6,0.2,0.9 );
+            OutDataTypes::set( f[3], 2.,1.,-0.4 );
+        }
+        {
+            auto dx = sofa::helper::getWriteOnlyAccessor(*this->inDofs->write(core::vec_id::write_access::dx));
+            dx.resize(Nin);
+            InDataTypes::set( dx[0], 0.01,-0.02,0.03, 0.02,0.01,-0.03 );
+        }
+
+        // reference: the child force given as the child vector
+        this->inDofs->writeForces()->fill(InDeriv());
+        this->mapping->applyDJT(&mparams, core::vec_id::write_access::force, core::vec_id::read_access::force);
+        const InVecDeriv expected = this->inDofs->readForces().ref();
+        ASSERT_GT(this->vectorMaxAbs(expected), 0.);
+
+        // as the solvers call it: the force change as both parent and child vectors, the child one being zero
+        {
+            auto parentForceChange = sofa::helper::getWriteOnlyAccessor(*this->inDofs->write(core::vec_id::write_access::dforce));
+            parentForceChange.resize(Nin);
+            for (auto& f : parentForceChange) f = InDeriv();
+            auto childForceChange = sofa::helper::getWriteOnlyAccessor(*this->outDofs->write(core::vec_id::write_access::dforce));
+            childForceChange.resize(Nout);
+            for (auto& f : childForceChange) f = OutDeriv();
+        }
+        this->mapping->applyDJT(&mparams, core::vec_id::write_access::dforce, core::vec_id::read_access::dforce);
+        const InVecDeriv actual = this->inDofs->read(core::vec_id::read_access::dforce)->getValue();
+
+        EXPECT_LT(this->vectorMaxDiff(actual, expected), 1e-12);
+    }
+
     void globalToLocalCoords(OutCoord& result, const InCoord& xFrom, const OutCoord& xTo)
     {
         result = xFrom.inverseRotate(OutDataTypes::getCPos(xTo) - InDataTypes::getCPos(xFrom));
@@ -220,6 +286,18 @@ TYPED_TEST( RigidMappingTest , oneRigid_fourParticles_worldCoords )
     // child coordinates given in word frame
     this->errorMax = 100.; // a larger error occurs, probably due to the world to local mapping at init:
     ASSERT_TRUE(this->test_oneRigid_fourParticles_worldCoords());
+}
+TYPED_TEST( RigidMappingTest , applyDJTReadsTheChildForce_exact )
+{
+    this->test_applyDJTReadsTheChildForce(1);
+}
+TYPED_TEST( RigidMappingTest , applyDJTReadsTheChildForce_stabilized )
+{
+    if constexpr ( TestFixture::InDataTypes::spatial_dimensions != 3 )
+    {
+        GTEST_SKIP() << "RigidMapping::updateK is not implemented for 2D rigids";
+    }
+    this->test_applyDJTReadsTheChildForce(2);
 }
 
 }//anonymous namespace

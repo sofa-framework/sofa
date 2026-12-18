@@ -360,6 +360,10 @@ void RigidMapping<TIn, TOut>::applyJT(const core::MechanicalParams * /*mparams*/
 template <class TIn, class TOut>
 void RigidMapping<TIn, TOut>::applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId parentForceChangeId, core::ConstMultiVecDerivId childForceId)
 {
+    // The geometric stiffness depends on the child force, read from mparams->f().
+    // childForceId is not that force: the solvers pass the force change being accumulated.
+    SOFA_UNUSED(childForceId);
+
     if( !d_geometricStiffness.getValue().getSelectedId() )
         return;
 
@@ -374,7 +378,7 @@ void RigidMapping<TIn, TOut>::applyDJT(const core::MechanicalParams* mparams, co
         // if symmetrized version, force local assembly
         if( d_geometricStiffness.getValue().getSelectedId() == 2 )
         {
-            updateK( mparams, childForceId );
+            updateK( mparams, mparams->f() );
             auto InF = sofa::helper::getWriteOnlyAccessor(*parentForceChangeId[this->fromModel.get()].write());
             auto inDx = sofa::helper::getReadAccessor(*mparams->readDx(this->fromModel.get()));
 
