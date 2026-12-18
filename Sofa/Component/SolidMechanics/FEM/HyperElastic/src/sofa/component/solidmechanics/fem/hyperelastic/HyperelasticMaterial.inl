@@ -44,7 +44,8 @@ auto HyperelasticMaterial<TDataTypes>::computeStress(const DeformationGradient& 
     Strain<DataTypes> strain(deformationGradient, F);
     const auto P = this->firstPiolaKirchhoffStress(strain);
     const auto J = strain.getDeterminantDeformationGradient();
-    assert(std::abs(J) > std::numeric_limits<Real>::epsilon());
+    using std::abs; // found by argument-dependent lookup for the Real which are not floating-point types
+    assert(abs(J) > std::numeric_limits<Real>::epsilon());
     const auto sigma = (static_cast<Real>(1)/J) * P * F.transposed();
 
     StressVoigtVector stressVoigt;
