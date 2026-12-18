@@ -25,6 +25,9 @@
 #include <sofa/type/RGBAColor.h>
 #include <sofa/core/behavior/MechanicalState.h>
 #include <sofa/helper/io/Mesh.h>
+#include <sofa/helper/decompose.h>
+#include <sofa/core/BaseLocalMappingMatrix.h>
+#include <sofa/core/MechanicalParams.h>
 #include <limits>
 #include <sofa/type/Vec.h>
 
@@ -44,6 +47,13 @@ SkinningMapping<TIn, TOut>::SkinningMapping ()
     , d_weight (initData (&d_weight, "weight", "influence weights of the Dofs." ) )
     , d_showFromIndex (initData (&d_showFromIndex, ( unsigned int ) 0, "showFromIndex", "Displayed From Index." ) )
     , d_showWeights (initData (&d_showWeights, false, "showWeights", "Show influence." ) )
+    , d_geometricStiffness(initData(&d_geometricStiffness,
+        helper::OptionsGroup{{"None", "Exact", "Stabilized"}}.setSelectedItem(0),
+        "geometricStiffness",
+        "Method used to compute the geometric stiffness:\n"
+            "-None: geometric stiffness is not computed\n"
+            "-Exact: the exact geometric stiffness is computed\n"
+            "-Stabilized: the exact geometric stiffness is approximated in order to improve stability"))
 {
     type::vector<unsigned int> defaultNbRef;
     defaultNbRef.push_back((unsigned ) 4);
@@ -352,6 +362,142 @@ template <class TIn, class TOut>
 const  sofa::linearalgebra::BaseMatrix* SkinningMapping<TIn, TOut>::getJ()
 {
     return (sofa::linearalgebra::BaseMatrix*)&_J;
+}
+
+template <class TIn, class TOut>
+template <class VecForce>
+void SkinningMapping<TIn, TOut>::computeGeometricStiffnessBlocks(const VecForce& childForces, type::vector<GeometricStiffnessBlock>& blocks) const
+{
+    blocks.assign(this->fromModel->getSize(), GeometricStiffnessBlock());
+
+    const auto& nbRef = d_nbRef.getValue();
+    const auto& weights = d_weight.getValue();
+    const auto& index = d_index.getValue();
+    const bool isNbRefPerPoint = nbRef.size() == weights.size();
+    const std::size_t nbChildren = std::min<std::size_t>(this->toModel->getSize(), f_rotatedPos.size());
+
+    for (std::size_t i = 0; i < nbChildren; ++i)
+    {
+        const unsigned int nbref = isNbRefPerPoint ? nbRef[i] : nbRef[0];
+        const GeometricStiffnessBlock forceCross = type::crossProductMatrix<Real>(childForces[i]);
+
+        for (unsigned int j = 0; j < nbref; ++j)
+        {
+            if (weights[i][j] == 0)
+                continue;
+
+            blocks[index[i][j]] += forceCross * type::crossProductMatrix<Real>(f_rotatedPos[i][j]);
+        }
+    }
+
+    if (d_geometricStiffness.getValue().getSelectedId() == 2)
+    {
+        for (auto& block : blocks)
+        {
+            block.symmetrize();
+            helper::Decompose<Real>::NSDProjection(block); // negative semi-definite projection
+        }
+    }
+}
+
+template <class TIn, class TOut>
+void SkinningMapping<TIn, TOut>::applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId parentForceId, core::ConstMultiVecDerivId childForceId)
+{
+    // The solvers call applyDJT with the force change as both the parent and the child vectors: the
+    // geometric stiffness is computed from the child force, read from mparams.
+    SOFA_UNUSED(childForceId);
+
+    if (!d_geometricStiffness.getValue().getSelectedId())
+        return;
+
+    auto parentForces = sofa::helper::getWriteAccessor(*parentForceId[this->fromModel.get()].write());
+    const auto parentDisplacements = sofa::helper::getReadAccessor(*mparams->readDx(this->fromModel.get()));
+    const Real kFactor = static_cast<Real>(mparams->kFactor());
+
+    if (m_geometricStiffnessMatrix.compressedMatrix.nonZeros()) // assembled by updateK
+    {
+        m_geometricStiffnessMatrix.addMult(parentForces.wref(), parentDisplacements.ref(), kFactor);
+        return;
+    }
+
+    const auto childForces = sofa::helper::getReadAccessor(*mparams->readF(this->toModel.get()));
+    type::vector<GeometricStiffnessBlock> blocks;
+    computeGeometricStiffnessBlocks(childForces.ref(), blocks);
+
+    const std::size_t nbParents = std::min({blocks.size(), parentForces.size(), parentDisplacements.size()});
+    for (std::size_t p = 0; p < nbParents; ++p)
+    {
+        getAngular(parentForces[p]) += blocks[p] * getAngular(parentDisplacements[p]) * kFactor;
+    }
+}
+
+template <class TIn, class TOut>
+void SkinningMapping<TIn, TOut>::updateK(const core::MechanicalParams* mparams, core::ConstMultiVecDerivId childForceId)
+{
+    SOFA_UNUSED(mparams);
+
+    if (!d_geometricStiffness.getValue().getSelectedId())
+    {
+        m_geometricStiffnessMatrix.resize(0, 0);
+        return;
+    }
+
+    const OutVecDeriv& childForces = childForceId[this->toModel.get()].read()->getValue();
+
+    type::vector<GeometricStiffnessBlock> blocks;
+    computeGeometricStiffnessBlocks(childForces, blocks);
+
+    m_geometricStiffnessMatrix.resizeBlocks(blocks.size(), blocks.size());
+    for (std::size_t p = 0; p < blocks.size(); ++p)
+    {
+        const std::size_t offset = InDeriv::total_size * p + InDeriv::spatial_dimensions;
+        for (unsigned int r = 0; r < 3; ++r)
+        {
+            for (unsigned int c = 0; c < 3; ++c)
+            {
+                if (blocks[p](r, c) != 0)
+                {
+                    m_geometricStiffnessMatrix.add(offset + r, offset + c, blocks[p](r, c));
+                }
+            }
+        }
+    }
+    m_geometricStiffnessMatrix.compress();
+}
+
+template <class TIn, class TOut>
+const sofa::linearalgebra::BaseMatrix* SkinningMapping<TIn, TOut>::getK()
+{
+    if (m_geometricStiffnessMatrix.compressedMatrix.nonZeros())
+        return &m_geometricStiffnessMatrix;
+    return nullptr;
+}
+
+template <class TIn, class TOut>
+void SkinningMapping<TIn, TOut>::buildGeometricStiffnessMatrix(sofa::core::GeometricStiffnessMatrix* matrices)
+{
+    const unsigned int geometricStiffness = d_geometricStiffness.getValue().getSelectedId();
+    if (!geometricStiffness)
+        return;
+
+    const auto* mparams = matrices->getMechanicalParams();
+    msg_error_when(geometricStiffness == 1 && mparams && mparams->supportOnlySymmetricMatrix())
+        << "The exact geometric stiffness of this mapping is a non-symmetric matrix, but the linear "
+           "solver supports only symmetric matrices. To fix your scene, either use a linear solver "
+           "supporting non-symmetric matrices, or set the Data '" << d_geometricStiffness.getName()
+        << "' to 'Stabilized'";
+
+    const auto dJdx = matrices->getMappingDerivativeIn(this->fromModel).withRespectToPositionsIn(this->fromModel);
+    const auto childForces = this->toModel->readTotalForces();
+
+    type::vector<GeometricStiffnessBlock> blocks;
+    computeGeometricStiffnessBlocks(childForces, blocks);
+
+    for (std::size_t p = 0; p < blocks.size(); ++p)
+    {
+        const auto offset = InDeriv::total_size * p + InDeriv::spatial_dimensions;
+        dJdx(offset, offset) += blocks[p];
+    }
 }
 
 template <class TIn, class TOut>
