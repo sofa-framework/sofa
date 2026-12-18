@@ -212,8 +212,11 @@ void SkinningMapping<TIn, TOut>::apply( const sofa::core::MechanicalParams* mpar
                 nbref = d_nbRef.getValue()[i];
 
             _J.beginBlockRow(i);
-            for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
+            for ( unsigned int j=0; j<nbref; j++ )
             {
+                if (m_weights[i][j] == 0)
+                    continue;
+
                 f_rotatedPos[i][j]=in[index[i][j]].rotate(f_localPos[i][j]);
                 out[i] += in[index[i][j]].getCenter() * m_weights[i][j] + f_rotatedPos[i][j];
 
@@ -254,8 +257,11 @@ void SkinningMapping<TIn, TOut>::applyJ( const sofa::core::MechanicalParams* mpa
             if(d_nbRef.getValue().size() == m_weights.size())
                 nbref = d_nbRef.getValue()[i];
 
-            for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
+            for ( unsigned int j=0; j<nbref; j++ )
             {
+                if (m_weights[i][j] == 0)
+                    continue;
+
                 out[i] += getLinear( in[index[i][j]] ) * m_weights[i][j] + cross(getAngular(in[index[i][j]]), f_rotatedPos[i][j]);
             }
         }
@@ -281,8 +287,11 @@ void SkinningMapping<TIn, TOut>::applyJT( const sofa::core::MechanicalParams* mp
         if(d_nbRef.getValue().size() == m_weights.size())
             nbref = d_nbRef.getValue()[i];
 
-        for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
+        for ( unsigned int j=0; j<nbref; j++ )
         {
+            if (m_weights[i][j] == 0)
+                continue;
+
             getLinear(out[index[i][j]])  += in[i] * m_weights[i][j];
             getAngular(out[index[i][j]]) += cross(f_rotatedPos[i][j], in[i]);
         }
@@ -317,8 +326,11 @@ void SkinningMapping<TIn, TOut>::applyJT ( const sofa::core::ConstraintParams* c
             if(d_nbRef.getValue().size() == m_weights.size())
                 nbref = d_nbRef.getValue()[childIndex];
 
-            for ( unsigned int j=0; j<nbref && m_weights[childIndex][j]>0.; j++ )
+            for ( unsigned int j=0; j<nbref; j++ )
             {
+                if (m_weights[childIndex][j] == 0)
+                    continue;
+
                 InDeriv parentJacobianVec;
                 getLinear(parentJacobianVec)  += childJacobianVec * m_weights[childIndex][j];
                 getAngular(parentJacobianVec) += cross(f_rotatedPos[childIndex][j], childJacobianVec);
@@ -367,8 +379,11 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
             if(d_nbRef.getValue().size() == m_weights.size())
                 nbref = d_nbRef.getValue()[i];
 
-            for ( unsigned int m=0 ; m<nbref && m_weights[i][m]>0.; m++ )
+            for ( unsigned int m=0 ; m<nbref; m++ )
             {
+                if (m_weights[i][m] == 0)
+                    continue;
+
                 colorVector.emplace_back( m_weights[i][m],m_weights[i][m], 0.f, 1.f );
                 vertices.push_back(sofa::type::Vec3( xfrom[index[i][m]].getCenter() ));
                 vertices.push_back(sofa::type::Vec3( xto[i] ));
@@ -400,8 +415,8 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
                     if(d_nbRef.getValue().size() == m_weights.size())
                         nbref = d_nbRef.getValue()[indexPoint];
 
-                    for ( unsigned int m=0 ; m<nbref && m_weights[indexPoint][m]>0.; m++ )
-                        if(index[indexPoint][m] == d_showFromIndex.getValue())
+                    for ( unsigned int m=0 ; m<nbref; m++ )
+                        if(m_weights[indexPoint][m] != 0 && index[indexPoint][m] == d_showFromIndex.getValue())
                             color = (m_weights[indexPoint][m] - minValue) / (maxValue - minValue);
 
                     points.push_back(type::Vec3(xto[indexPoint][0],xto[indexPoint][1],xto[indexPoint][2]));
@@ -419,8 +434,8 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
                 if(d_nbRef.getValue().size() == m_weights.size())
                     nbref = d_nbRef.getValue()[i];
 
-                for ( unsigned int m=0 ; m<nbref && m_weights[i][m]>0.; m++ )
-                    if(index[i][m] == d_showFromIndex.getValue())
+                for ( unsigned int m=0 ; m<nbref; m++ )
+                    if(m_weights[i][m] != 0 && index[i][m] == d_showFromIndex.getValue())
                         color = (m_weights[i][m] - minValue) / (maxValue - minValue);
 
                 colorVector.push_back(sofa::type::RGBAColor( color, 0.0, 0.0, 1.0 ));
