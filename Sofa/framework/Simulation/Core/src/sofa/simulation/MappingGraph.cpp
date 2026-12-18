@@ -3,15 +3,68 @@
 
 #include <sofa/simulation/mappinggraph/MappingGraphNode.h>
 
+#include <algorithm>
+#include <queue>
 #include <ranges>
+#include <unordered_map>
+#include <unordered_set>
+#include <sofa/core/ExecParams.h>
+#include <sofa/simulation/Visitor.h>
 
 namespace sofa::simulation
 {
 
+namespace
+{
+/// Collects all the components required by the mapping graph in a single traversal of the scene
+/// graph. The components are visited in the same order as BaseContext::getObjects(SearchDown), but
+/// the scene graph is traversed once instead of once per component type, and the type checks use
+/// the virtual cast methods of Base instead of dynamic_cast.
+class CollectMappingGraphInputsVisitor final : public Visitor
+{
+public:
+    explicit CollectMappingGraphInputsVisitor(MappingGraph::InputLists& inputLists)
+        : Visitor(core::execparams::defaultInstance())
+        , m_inputLists(inputLists)
+    {}
+
+    Result processNodeTopDown(Node* node) override
+    {
+        for (const auto& object : node->object)
+        {
+            auto* component = object.get();
+            if (auto* mstate = component->toBaseMechanicalState())
+                m_inputLists.mechanicalStates.push_back(mstate);
+            if (auto* mapping = component->toBaseMapping())
+                m_inputLists.mappings.push_back(mapping);
+            if (auto* forceField = component->toBaseForceField())
+                m_inputLists.forceFields.push_back(forceField);
+            if (auto* mass = component->toBaseMass())
+                m_inputLists.masses.push_back(mass);
+            if (auto* projectiveConstraint = component->toBaseProjectiveConstraintSet())
+                m_inputLists.projectedConstraints.push_back(projectiveConstraint);
+        }
+        return RESULT_CONTINUE;
+    }
+
+    bool isThreadSafe() const override { return false; }
+    const char* getCategoryName() const override { return "CollectMappingGraphInputsVisitor"; }
+    const char* getClassName() const override { return "CollectMappingGraphInputsVisitor"; }
+
+private:
+    MappingGraph::InputLists& m_inputLists;
+};
+}
+
 MappingGraph::InputLists MappingGraph::InputLists::makeFromNode(core::objectmodel::BaseContext* node)
 {
     InputLists inputLists;
-    if (node)
+    if (auto* simulationNode = dynamic_cast<Node*>(node))
+    {
+        CollectMappingGraphInputsVisitor visitor(inputLists);
+        simulationNode->executeVisitor(&visitor);
+    }
+    else if (node)
     {
         node->getObjects(inputLists.mechanicalStates, core::objectmodel::BaseContext::SearchDirection::SearchDown);
         node->getObjects(inputLists.mappings, core::objectmodel::BaseContext::SearchDirection::SearchDown);
@@ -39,10 +92,13 @@ void MappingGraph::clear()
     m_hasAnyMapping = false;
     m_totalNbMainDofs = 0;
     m_positionInGlobalMatrix.clear();
+    m_groupLookup.clear();
+    m_groupLookupBySet.clear();
     m_allNodes.clear();
     m_rootStates.clear();
     m_stateIndex.clear();
     m_groupIndex.clear();
+    m_topologicalOrder.clear();
 }
 
 core::objectmodel::BaseContext* MappingGraph::getRootNode() const
@@ -71,35 +127,13 @@ MappingGraph::MappingInputs MappingGraph::getTopMostMechanicalStates(
             MappingInputs inputs;
         } visitor;
 
-        for (auto& node : m_allNodes)
+        // Each ancestor is collected once, so a top-most state reachable through several
+        // paths (diamond) is reported once.
+        for (auto* node : collectAncestors(sn))
         {
-            node->m_pendingCount = 0;
-        }
-
-        std::queue<BaseMappingGraphNode*> nodes;
-        nodes.push(sn);
-
-        while (!nodes.empty())
-        {
-            BaseMappingGraphNode* current = nodes.front();
-            nodes.pop();
-
-            ++(current->m_pendingCount);
-
-            if (current->m_parents.empty())
+            if (node->m_parents.empty())
             {
-                current->accept(visitor);
-            }
-
-            for (auto& weakParent : current->m_parents)
-            {
-                if (const auto parent = weakParent.lock())
-                {
-                    if (parent->m_pendingCount == 0)
-                    {
-                        nodes.push(parent.get());
-                    }
-                }
+                node->accept(visitor);
             }
         }
 
@@ -216,33 +250,13 @@ sofa::type::vector<core::BaseMapping*> MappingGraph::getBottomUpMappingsFrom(
             sofa::type::vector<core::BaseMapping*> mappings;
         } visitor;
 
-        for (auto& node : m_allNodes)
+        // The ancestors are sorted top-down: reversing them gives a bottom-up order where a
+        // mapping comes after every mapping writing into its outputs, i.e. after all the
+        // contributions to its outputs have been accumulated.
+        const auto ancestors = collectAncestors(sn);
+        for (auto it = ancestors.crbegin(); it != ancestors.crend(); ++it)
         {
-            node->m_pendingCount = 0;
-        }
-
-        std::queue<BaseMappingGraphNode*> nodes;
-        nodes.push(sn);
-
-        while (!nodes.empty())
-        {
-            BaseMappingGraphNode* current = nodes.front();
-            nodes.pop();
-
-            ++(current->m_pendingCount);
-
-            current->accept(visitor);
-
-            for (auto& weakParent : current->m_parents)
-            {
-                if (const auto parent = weakParent.lock())
-                {
-                    if (parent->m_pendingCount == 0)
-                    {
-                        nodes.push(parent.get());
-                    }
-                }
-            }
+            (*it)->accept(visitor);
         }
 
         return visitor.mappings;
@@ -251,12 +265,117 @@ sofa::type::vector<core::BaseMapping*> MappingGraph::getBottomUpMappingsFrom(
     return {};
 }
 
+sofa::type::vector<BaseMappingGraphNode*> MappingGraph::collectAncestors(BaseMappingGraphNode* start)
+{
+    sofa::type::vector<BaseMappingGraphNode*> ancestors;
+    if (!start)
+    {
+        return ancestors;
+    }
+
+    // A node is marked as seen when it is queued, not when it is processed: a node reachable
+    // through several paths is queued only once.
+    std::unordered_set<const BaseMappingGraphNode*> seen { start };
+    std::queue<BaseMappingGraphNode*> queue;
+    queue.push(start);
+
+    while (!queue.empty())
+    {
+        BaseMappingGraphNode* current = queue.front();
+        queue.pop();
+
+        // The nodes in or below a cycle cannot be ordered: they are ignored, but not their ancestors.
+        if (current->isOrdered())
+        {
+            ancestors.push_back(current);
+        }
+
+        for (auto* parent : current->m_parents)
+        {
+            if (seen.insert(parent).second)
+            {
+                queue.push(parent);
+            }
+        }
+    }
+
+    // The indices are unique: the order is deterministic.
+    std::sort(ancestors.begin(), ancestors.end(),
+        [](const BaseMappingGraphNode* a, const BaseMappingGraphNode* b)
+        {
+            return a->m_topologicalIndex < b->m_topologicalIndex;
+        });
+
+    return ancestors;
+}
+
+void MappingGraph::computeTopologicalOrder()
+{
+    m_topologicalOrder.clear();
+    m_topologicalOrder.reserve(m_allNodes.size());
+
+    // Kahn's algorithm. m_topologicalOrder is also the queue of the nodes ready to be ordered: the
+    // nodes before 'next' are ordered, the nodes after are ready.
+    // While a node is not ready, its m_topologicalIndex is used as the counter of its parents not
+    // ordered yet. This avoids an associative container. When a node becomes ready, the counter is
+    // 0 and it is not modified anymore until the node gets its final index. The graph is not
+    // traversed during build(), so no traversal can see the counters.
+    for (const auto& node : m_allNodes)
+    {
+        node->m_topologicalIndex = node->m_parents.size();
+        if (node->m_parents.empty())
+        {
+            m_topologicalOrder.push_back(node.get());
+        }
+    }
+
+    for (std::size_t next = 0; next < m_topologicalOrder.size(); ++next)
+    {
+        BaseMappingGraphNode* current = m_topologicalOrder[next];
+        current->m_topologicalIndex = next;
+
+        // All the parents are already ordered, so their m_isMapped is final.
+        current->m_isMapped = std::any_of(current->m_parents.begin(), current->m_parents.end(),
+            [](const BaseMappingGraphNode* parent)
+            {
+                return parent->getType() == BaseMappingGraphNode::NodeType::Mapping || parent->m_isMapped;
+            });
+
+        for (auto* child : current->m_children)
+        {
+            if (--child->m_topologicalIndex == 0)
+            {
+                m_topologicalOrder.push_back(child);
+            }
+        }
+    }
+
+    if (m_topologicalOrder.size() != m_allNodes.size())
+    {
+        // The nodes in or below a cycle still hold a counter: they are the nodes that are not found at
+        // their index in the order.
+        for (const auto& node : m_allNodes)
+        {
+            const auto index = node->m_topologicalIndex;
+            if (index >= m_topologicalOrder.size() || m_topologicalOrder[index] != node.get())
+            {
+                node->m_topologicalIndex = BaseMappingGraphNode::InvalidTopologicalIndex;
+            }
+        }
+
+        msg_error("MappingGraph") << "The mapping graph contains a cycle: "
+            << m_allNodes.size() - m_topologicalOrder.size()
+            << " node(s) cannot be ordered and will be ignored by the traversals.";
+    }
+}
+
 bool MappingGraph::isBuilt() const { return m_isBuilt; }
 
 template<class TComponent>
 typename MappingGraphNode<TComponent>::SPtr makeMappingGraphNode(typename TComponent::SPtr s)
 {
-    return typename MappingGraphNode<TComponent>::SPtr( new MappingGraphNode<TComponent>(s) );
+    // make_shared: a single allocation for the node and its control block
+    return std::make_shared<MappingGraphNode<TComponent>>(std::move(s));
 }
 
 void MappingGraph::build(const InputLists& input)
@@ -266,7 +385,12 @@ void MappingGraph::build(const InputLists& input)
     m_hasAnyMapping = input.mappings.size() > 0;
 
     // 1. Create one wrapper node per object; index state nodes by raw ptr.
+    m_allNodes.reserve(input.mechanicalStates.size() + input.mappings.size() + 2 * (input.forceFields.size()
+        + input.masses.size() + input.projectedConstraints.size()));
+    m_stateIndex.reserve(input.mechanicalStates.size());
+
     std::vector<MappingGraphNode<sofa::core::behavior::BaseMechanicalState>*> mechanicalStateNodes;
+    mechanicalStateNodes.reserve(input.mechanicalStates.size());
     for (auto* s : input.mechanicalStates)
     {
         auto node = makeMappingGraphNode<sofa::core::behavior::BaseMechanicalState>(s);
@@ -278,6 +402,7 @@ void MappingGraph::build(const InputLists& input)
     // Collect (leafNode*, connected states) for every leaf component type.
     std::vector<std::pair<BaseMappingGraphNode*, std::vector<core::behavior::BaseMechanicalState::SPtr>>>
         leafConnections;
+    leafConnections.reserve(input.forceFields.size() + input.masses.size() + input.projectedConstraints.size());
 
     const auto processComponents = [&leafConnections, this]<class TComponent>(const sofa::type::vector<TComponent*>& components)
     {
@@ -288,7 +413,7 @@ void MappingGraph::build(const InputLists& input)
             const auto& states = component->getMechanicalStates();
             std::vector<core::behavior::BaseMechanicalState::SPtr> statesVector{states.begin(),
                                                                                 states.end()};
-            leafConnections.emplace_back(node.get(), statesVector);
+            leafConnections.emplace_back(node.get(), std::move(statesVector));
 
             m_allNodes.push_back(std::move(node));
         }
@@ -309,6 +434,7 @@ void MappingGraph::build(const InputLists& input)
     }
 
     std::vector<BaseMappingGraphNode*> mappingNodePtrs;
+    mappingNodePtrs.reserve(input.mappings.size());
     for (auto& m : input.mappings)
     {
         auto node = makeMappingGraphNode<sofa::core::BaseMapping>(m);
@@ -321,13 +447,13 @@ void MappingGraph::build(const InputLists& input)
     {
         BaseMappingGraphNode* mappingNode = mappingNodePtrs[i];
         const auto mappingInputs = input.mappings[i]->getMechFrom();
-        if (auto groupNode = findInGroupNodes(std::set(mappingInputs.begin(), mappingInputs.end())))
+        if (auto groupNode = findInGroupNodes(mappingInputs))
         {
             addEdge(groupNode.get(), mappingNode);
         }
         else
         {
-            for (auto& s : input.mappings[i]->getMechFrom())
+            for (auto* s : mappingInputs)
             {
                 if (auto* sn = findStateNode(s))
                 {
@@ -377,6 +503,8 @@ void MappingGraph::build(const InputLists& input)
         }
     }
 
+    computeTopologicalOrder();
+
     m_isBuilt = true;
 }
 
@@ -392,12 +520,18 @@ void MappingGraph::build(core::objectmodel::BaseContext* rootNode)
 ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
     const std::vector<core::behavior::BaseMechanicalState::SPtr>& states)
 {
-    auto it = std::find_if(m_groupIndex.begin(), m_groupIndex.end(),
-        [&states](auto& group){ return group.first == states; });
-    if (it != m_groupIndex.end())
+    std::vector<core::behavior::BaseMechanicalState*> key;
+    key.reserve(states.size());
+    for (const auto& state : states)
+    {
+        key.push_back(state.get());
+    }
+    auto setKey = makeStateSetKey(key);
+    const auto [it, inserted] = m_groupLookup.try_emplace(std::move(key), nullptr);
+    if (!inserted)
         return it->second;
 
-    auto group = ComponentGroupMappingGraphNode::SPtr{new ComponentGroupMappingGraphNode};
+    auto group = std::make_shared<ComponentGroupMappingGraphNode>();
     for (const auto& state : states)
     {
         if (auto* sn = findStateNode(state.get()))
@@ -405,21 +539,30 @@ ComponentGroupMappingGraphNode::SPtr MappingGraph::findGroupNode(
             addEdge(sn, group.get());
         }
     }
+    it->second = group;
+    // try_emplace: if a group with the same set of states (in another order) already exists, the
+    // first created one is kept, so the lookup by set is deterministic.
+    m_groupLookupBySet.try_emplace(std::move(setKey), group);
     m_groupIndex.emplace_back(states, group);
     m_allNodes.push_back(group);
     return group;
 }
 
-ComponentGroupMappingGraphNode::SPtr MappingGraph::findInGroupNodes(
-    const std::set<core::behavior::BaseMechanicalState*>& states)
+std::vector<core::behavior::BaseMechanicalState*> MappingGraph::makeStateSetKey(
+    std::vector<core::behavior::BaseMechanicalState*> states)
 {
-    auto it = std::find_if(m_groupIndex.begin(), m_groupIndex.end(),
-        [&states](auto& group)
-        {
-            return group.first.size() == states.size() &&
-                std::equal(states.begin(), states.end(), group.first.begin());
-        });
-    if (it != m_groupIndex.end())
+    // Sorting by address only gives a canonical form to compare sets: the key is never iterated,
+    // so the addresses do not influence any order in the graph.
+    std::sort(states.begin(), states.end());
+    states.erase(std::unique(states.begin(), states.end()), states.end());
+    return states;
+}
+
+ComponentGroupMappingGraphNode::SPtr MappingGraph::findInGroupNodes(const MappingInputs& states) const
+{
+    const auto it = m_groupLookupBySet.find(
+        makeStateSetKey(std::vector<core::behavior::BaseMechanicalState*>(states.begin(), states.end())));
+    if (it != m_groupLookupBySet.end())
         return it->second;
     return nullptr;
 }
@@ -432,8 +575,8 @@ BaseMappingGraphNode* MappingGraph::findStateNode(core::behavior::BaseMechanical
 
 void MappingGraph::addEdge(BaseMappingGraphNode* from, BaseMappingGraphNode* to)
 {
-    from->m_children.push_back(to->shared_from_this());
-    to->m_parents.push_back(from->weak_from_this());
+    from->m_children.push_back(to);
+    to->m_parents.push_back(from);
 }
 
 }  // namespace sofa::simulation
