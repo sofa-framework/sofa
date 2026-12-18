@@ -486,3 +486,72 @@ TEST(LinearSystem, MatrixSystem_sameMatrixWhateverTheAddressesOfTheComponents)
 
     EXPECT_EQ(assembledEntry(false), assembledEntry(true));
 }
+
+/// A component leaving the scene graph then coming back must contribute again, without accumulating matrix
+/// accumulators among its slaves
+TEST(LinearSystem, MatrixSystem_componentLeavingAndComingBack)
+{
+    using FF = ValueForceField<sofa::defaulttype::Vec3Types>;
+    using MatrixSystem = sofa::component::linearsystem::MatrixLinearSystem<sofa::linearalgebra::FullMatrix<SReal>, sofa::linearalgebra::FullVector<SReal> >;
+
+    const sofa::simulation::Node::SPtr root = sofa::core::objectmodel::New<sofa::simulation::Node>();
+    const MatrixSystem::SPtr linearSystem = sofa::core::objectmodel::New<MatrixSystem>();
+    root->addObject(linearSystem);
+    const auto mstate = sofa::core::objectmodel::New<sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types> >();
+    root->addObject(mstate);
+    mstate->resize(1);
+    const FF::SPtr forceField = sofa::core::objectmodel::New<FF>();
+    forceField->value = 2.;
+    root->addObject(forceField);
+
+    auto mparams = *sofa::core::MechanicalParams::defaultInstance();
+    mparams.setKFactor(1._sreal);
+    root->init(&mparams);
+    linearSystem->buildSystemMatrix(&mparams);
+    EXPECT_EQ(linearSystem->getSystemMatrix()->element(0, 0), 2._sreal);
+    const auto nbSlaves = forceField->getSlaves().size();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        root->removeObject(forceField);
+        linearSystem->buildSystemMatrix(&mparams);
+        EXPECT_EQ(linearSystem->getSystemMatrix()->element(0, 0), 0._sreal);
+
+        root->addObject(forceField);
+        linearSystem->buildSystemMatrix(&mparams);
+        EXPECT_EQ(linearSystem->getSystemMatrix()->element(0, 0), 2._sreal);
+        EXPECT_EQ(forceField->getSlaves().size(), nbSlaves);
+    }
+}
+
+/// Components are destroyed and replaced between two assemblies, as the collision response does. A new component can
+/// be allocated at the address of a destroyed one: it must not be mistaken for it
+TEST(LinearSystem, MatrixSystem_componentsReplacedBetweenAssemblies)
+{
+    using FF = ValueForceField<sofa::defaulttype::Vec3Types>;
+    using MatrixSystem = sofa::component::linearsystem::MatrixLinearSystem<sofa::linearalgebra::FullMatrix<SReal>, sofa::linearalgebra::FullVector<SReal> >;
+
+    const sofa::simulation::Node::SPtr root = sofa::core::objectmodel::New<sofa::simulation::Node>();
+    const MatrixSystem::SPtr linearSystem = sofa::core::objectmodel::New<MatrixSystem>();
+    root->addObject(linearSystem);
+    const auto mstate = sofa::core::objectmodel::New<sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types> >();
+    root->addObject(mstate);
+    mstate->resize(1);
+
+    auto mparams = *sofa::core::MechanicalParams::defaultInstance();
+    mparams.setKFactor(1._sreal);
+    root->init(&mparams);
+
+    for (int i = 1; i <= 500; ++i)
+    {
+        FF::SPtr forceField = sofa::core::objectmodel::New<FF>();
+        forceField->value = i;
+        root->addObject(forceField);
+        forceField->init();
+
+        linearSystem->buildSystemMatrix(&mparams);
+        ASSERT_EQ(linearSystem->getSystemMatrix()->element(0, 0), static_cast<SReal>(i));
+
+        root->removeObject(forceField);
+    }
+}
