@@ -77,7 +77,24 @@ void SceneCheckCollisionResponse::doCheckOn(Node* node)
                 root->get(timeIntegrator, sofa::core::objectmodel::BaseContext::SearchRoot);
                 if (!timeIntegrator || ( timeIntegrator && ( timeIntegrator->getClassName() != "FreeMotionAnimationLoop" )) )
                 {
-                    m_message <<"A FreeMotionAnimationLoop must be in the scene to solve FrictionContactConstraint" << msgendl;
+                    m_message <<"A FreeMotionAnimationLoop or a NewtonSolver must be in the scene to solve StickContactConstraint" << msgendl;
+                }
+
+                sofa::core::behavior::ConstraintSolver* constraintSolver;
+                root->get(constraintSolver, sofa::core::objectmodel::BaseContext::SearchRoot);
+                if (!constraintSolver || ( constraintSolver && ( constraintSolver->getClassName() != "BlockGaussSeidelConstraintSolver" )) )
+                {
+                    m_message <<"A BlockGaussSeidelConstraintSolver must be in the scene to solve StickContactConstraint" << msgendl;
+                }
+            }
+            /// If FrictionContactConstraint is chosen, make sure the scene includes a FreeMotionAnimationLoop
+            else if ( response == "FrictionContactConstraint")
+            {
+                sofa::core::behavior::BaseTimeIntegrator* timeIntegrator;
+                root->get(timeIntegrator, sofa::core::objectmodel::BaseContext::SearchRoot);
+                if (!timeIntegrator || ( timeIntegrator && ( timeIntegrator->getClassName() != "FreeMotionAnimationLoop" )) )
+                {
+                    m_message <<"A FreeMotionAnimationLoop or a NewtonSolver must be in the scene to solve FrictionContactConstraint" << msgendl;
                 }
                 else
                 {

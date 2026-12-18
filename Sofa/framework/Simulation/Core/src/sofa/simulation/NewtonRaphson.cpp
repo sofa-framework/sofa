@@ -66,6 +66,7 @@ NewtonRaphson::NewtonRaphson()
 , d_alwaysAdvanceTime(initData(&d_alwaysAdvanceTime , false, "alwaysAdvanceTime", "Even if the residual increased after the newton step, advance time anyway."))
 , d_solveVelocityConstraintFirst(initData(&d_solveVelocityConstraintFirst , false, "solveVelocityConstraintFirst", "solve separately velocity constraint violations before position constraint violations"))
 , d_parallelODESolving(initData(&d_parallelODESolving, false, "parallelODESolving", "If true, solves all the ODEs in parallel during the free motion step."))
+, l_constraintSolver(initLink("constraintSolver", "The ConstraintSolver used in this time integrator"))
 , m_solveConstraints(false)
 {
 }
