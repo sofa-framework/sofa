@@ -26,22 +26,28 @@
 #include <sofa/defaulttype/RigidTypes.h>
 #include <sofa/defaulttype/VecTypes.h>
 #include <vector>
-#include <sofa/component/mapping/linear/LinearMapping.h>
 #include <sofa/type/SVector.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/type/Mat.h>
 #include <sofa/linearalgebra/EigenSparseMatrix.h>
+#include <sofa/helper/OptionsGroup.h>
 
 namespace sofa::component::mapping::linear
 {
 
+/**
+ * Linear blend skinning of points on a set of rigid frames.
+ *
+ * The mapped position is a weighted sum of positions rigidly attached to each frame. It depends
+ * on the frame orientations, so the mapping is not linear: its Jacobian changes with the rotations.
+ */
 template <class TIn, class TOut>
-class SkinningMapping : public LinearMapping<TIn, TOut>
+class SkinningMapping : public core::Mapping<TIn, TOut>
 {
 public:
-    SOFA_CLASS(SOFA_TEMPLATE2(SkinningMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_CLASS(SOFA_TEMPLATE2(SkinningMapping,TIn,TOut), SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
 
-    typedef LinearMapping<TIn, TOut> Inherit;
+    typedef core::Mapping<TIn, TOut> Inherit;
     typedef sofa::core::topology::BaseMeshTopology::SeqTriangles SeqTriangles;
     typedef SReal Real;
 
@@ -73,6 +79,8 @@ public:
 
     typedef sofa::type::Mat<OutDeriv::total_size,InDeriv::total_size,Real>     MatBlock;
     typedef linearalgebra::EigenSparseMatrix<In, Out> SparseJMatrixEigen;
+    typedef linearalgebra::EigenSparseMatrix<In, In> SparseKMatrixEigen;
+    typedef sofa::type::Mat<3, 3, Real> GeometricStiffnessBlock;
 
 protected:
     Data<OutVecCoord> d_initPos; ///< initial child coordinates in the world reference frame.
@@ -96,6 +104,7 @@ public:
 public:
     Data<unsigned int> d_showFromIndex; ///< Displayed From Index.
     Data<bool> d_showWeights; ///< Show influence.
+    Data<helper::OptionsGroup> d_geometricStiffness; ///< Method used to compute the geometric stiffness
 protected:
     SkinningMapping ();
     virtual ~SkinningMapping();
@@ -120,9 +129,22 @@ public:
     const type::vector<sofa::linearalgebra::BaseMatrix*>* getJs() override;
     const sofa::linearalgebra::BaseMatrix* getJ() override;
 
+    void applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId parentForce, core::ConstMultiVecDerivId childForce) override;
+    void updateK(const core::MechanicalParams* mparams, core::ConstMultiVecDerivId childForce) override;
+    const sofa::linearalgebra::BaseMatrix* getK() override;
+    void buildGeometricStiffnessMatrix(sofa::core::GeometricStiffnessMatrix* matrices) override;
+
     SeqTriangles triangles; // Topology of toModel (used for weight display)
     void draw(const core::visual::VisualParams* vparams) override;
 
+protected:
+    /// For each parent frame, the rotational block of the derivative of J^T with respect to the
+    /// parent positions, applied to the given child forces: sum over children of [f]x [r]x, with
+    /// r the weighted rotated offset of the child in the frame.
+    template<class VecForce>
+    void computeGeometricStiffnessBlocks(const VecForce& childForces, type::vector<GeometricStiffnessBlock>& blocks) const;
+
+    SparseKMatrixEigen m_geometricStiffnessMatrix; ///< assembled geometric stiffness, used by getK
 };
 
 #if !defined(SOFA_COMPONENT_MAPPING_SKINNINGMAPPING_CPP)
