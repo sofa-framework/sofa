@@ -131,8 +131,8 @@ void TriangleBendingSprings<DataTypes>::init()
 
     const auto& ks = this->d_ks.getValue();
     const auto& kd = this->d_kd.getValue();
-    const auto stiffness = (ks.empty()) ? defaultSpringStiffness : ks[0];
-    const auto damping = (kd.empty()) ? defaultSpringDamping : kd[0];
+    const Real stiffness = ks.empty() ? static_cast<Real>(defaultSpringStiffness) : ks[0];
+    const Real damping = kd.empty() ? static_cast<Real>(defaultSpringDamping) : kd[0];
 
     SpringForceField<DataTypes>::clear(triangles.size());
     this->d_ks.setValue({stiffness});
