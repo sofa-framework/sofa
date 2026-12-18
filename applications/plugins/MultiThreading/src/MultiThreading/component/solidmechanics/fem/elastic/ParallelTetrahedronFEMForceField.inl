@@ -60,7 +60,97 @@ template<class DataTypes>
 void ParallelTetrahedronFEMForceField<DataTypes>::addForce(const sofa::core::MechanicalParams* mparams, DataVecDeriv& d_f,
               const DataVecCoord& d_x, const DataVecDeriv& d_v)
 {
-    Inherit1::addForce(mparams, d_f, d_x, d_v);
+    if (this->d_assembling.getValue())
+    {
+        // all the elements write into the same global matrix: not thread-safe
+        Inherit1::addForce(mparams, d_f, d_x, d_v);
+        return;
+    }
+
+    auto fAccessor = sofa::helper::getWriteAccessor(d_f);
+    VecDeriv& f = fAccessor.wref();
+
+    const VecCoord& p = d_x.getValue();
+    f.resize(p.size());
+
+    if (this->needUpdateTopology)
+    {
+        this->reinit();
+        this->needUpdateTopology = false;
+    }
+
+    // These Data are read by the tasks: update them now, so that no lazy evaluation is
+    // triggered concurrently
+    this->d_initialPoints.updateIfDirty();
+    this->d_updateStiffnessMatrix.updateIfDirty();
+    this->d_plasticMaxThreshold.updateIfDirty();
+    this->d_plasticYieldThreshold.updateIfDirty();
+    this->d_plasticCreep.updateIfDirty();
+
+    const auto& indexedElements = *this->_indexedElements;
+
+    switch (this->method)
+    {
+    case Inherit1::SMALL:
+        accumulateInParallel(f, indexedElements, [this, &p](VecDeriv& rangeF, auto it, sofa::Index elementId)
+            { this->accumulateForceSmall(rangeF, p, it, elementId); });
+        break;
+    case Inherit1::LARGE:
+        accumulateInParallel(f, indexedElements, [this, &p](VecDeriv& rangeF, auto it, sofa::Index elementId)
+            { this->accumulateForceLarge(rangeF, p, it, elementId); });
+        break;
+    case Inherit1::POLAR:
+        accumulateInParallel(f, indexedElements, [this, &p](VecDeriv& rangeF, auto it, sofa::Index elementId)
+            { this->accumulateForcePolar(rangeF, p, it, elementId); });
+        break;
+    case Inherit1::SVD:
+        accumulateInParallel(f, indexedElements, [this, &p](VecDeriv& rangeF, auto it, sofa::Index elementId)
+            { this->accumulateForceSVD(rangeF, p, it, elementId); });
+        break;
+    default:
+        break;
+    }
+
+    this->updateVonMisesStress = true;
+}
+
+template <class DataTypes>
+template <class Function>
+void ParallelTetrahedronFEMForceField<DataTypes>::accumulateInParallel(VecDeriv& result,
+    const VecElement& indexedElements, Function f)
+{
+    // One accumulation buffer per range of elements: each task writes only to its own
+    // buffer, so no lock is needed. The buffers are then summed in parallel over the
+    // nodes, always in the same order, which also makes the result deterministic.
+    const auto ranges = sofa::simulation::makeRangesForLoop(
+        indexedElements.begin(), indexedElements.end(), m_taskScheduler->getThreadCount());
+    m_rangeBuffers.resize(ranges.size());
+
+    sofa::simulation::parallelForEach(*m_taskScheduler, std::size_t{0}, ranges.size(),
+        [&](const std::size_t rangeId)
+        {
+            const auto& range = ranges[rangeId];
+            VecDeriv& rangeBuffer = m_rangeBuffers[rangeId];
+            rangeBuffer.assign(result.size(), Deriv());
+
+            auto elementId = std::distance(indexedElements.begin(), range.start);
+            for (auto it = range.start; it != range.end; ++it, ++elementId)
+            {
+                f(rangeBuffer, it, static_cast<sofa::Index>(elementId));
+            }
+        });
+
+    sofa::simulation::parallelForEachRange(*m_taskScheduler, std::size_t{0}, result.size(),
+        [&result, this](const sofa::simulation::Range<std::size_t>& nodes)
+        {
+            for (const VecDeriv& rangeBuffer : m_rangeBuffers)
+            {
+                for (auto i = nodes.start; i != nodes.end; ++i)
+                {
+                    result[i] += rangeBuffer[i];
+                }
+            }
+        });
 }
 
 template <class DataTypes>
@@ -68,34 +158,12 @@ template <class Function>
 void ParallelTetrahedronFEMForceField<DataTypes>::addDForceGeneric(VecDeriv& df, const VecDeriv& dx,
     Real kFactor, const VecElement& indexedElements, Function f)
 {
-    std::mutex mutex;
-    sofa::simulation::parallelForEachRange(*m_taskScheduler, indexedElements.begin(), indexedElements.end(),
-           [&indexedElements, this, kFactor, &dx, &df, &f, &mutex](const auto& range)
-           {
-               auto elementId = std::distance(indexedElements.begin(), range.start);
-
-               VecDeriv& threadLocal_df = m_threadLocal_df[std::this_thread::get_id()];
-               threadLocal_df.clear();
-               threadLocal_df.resize(df.size());
-
-               for (auto it = range.start; it != range.end; ++it, ++elementId)
-               {
-                   sofa::Index a = (*it)[0];
-                   sofa::Index b = (*it)[1];
-                   sofa::Index c = (*it)[2];
-                   sofa::Index d = (*it)[3];
-
-                   f( threadLocal_df, dx, elementId, a,b,c,d, kFactor );
-               }
-
-               std::lock_guard guard(mutex);
-
-               auto it = df.begin();
-               for (const auto& d : threadLocal_df)
-               {
-                   *it++ += d;
-               }
-           });
+    accumulateInParallel(df, indexedElements,
+        [&dx, kFactor, &f](VecDeriv& rangeDf, auto it, sofa::Index elementId)
+        {
+            const auto& [a, b, c, d] = it->array();
+            f(rangeDf, dx, elementId, a, b, c, d, kFactor);
+        });
 }
 
 template <class DataTypes>
