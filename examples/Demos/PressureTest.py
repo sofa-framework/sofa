@@ -66,7 +66,14 @@ def createScene(node):
 
     node.addObject("VisualStyle", displayFlags="showBehaviorModels showForceFields showInteractionForceFields showCollisionModels showMappings")
 
-    node.addObject("DefaultAnimationLoop", name = "animationLoop" )
+    node.addObject("NewtonRaphson", name = "animationLoop" ,
+                   printLog = True,
+                   maxNbIterationsNewton = 20,
+                   maxNbIterationsLineSearch = 6,
+                   lineSearchReductionRate=0.2,
+                   newtonStepSize = 2.0,
+                   alwaysAdvanceTime = True)
+
     cylinder = node.addObject("GenerateCylinder", name = "cylinder", radius = 0.2, height = 1.0,
                    resCircumferential=resolutionCircumferential,
                    resRadial=resolutionRadial,
@@ -83,13 +90,7 @@ def createScene(node):
                    tolerance = 1e-9,
                    threshold = 1e-9)
 
-    node.addObject("StaticEquilibriumIntegrationScheme", name = "StaticSolver",
-                   printLog = True,
-                   maxNbIterationsNewton = 20,
-                   maxNbIterationsLineSearch = 6,
-                   lineSearchReductionRate=0.2,
-                   newtonStepSize = 2.0,
-                   alwaysAdvanceNewton = True)
+    node.addObject("StaticEquilibriumIntegrationScheme", name = "StaticSolver")
 
 
     mstate = node.addObject("MechanicalObject", name="state",  position = cylinder.output_TetrahedraPosition.linkpath)
