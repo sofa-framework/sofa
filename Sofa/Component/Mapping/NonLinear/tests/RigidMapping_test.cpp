@@ -28,6 +28,9 @@ using sofa::testing::BaseSimulationTest;
 #include <sofa/component/statecontainer/MechanicalObject.h>
 
 #include <sofa/component/mapping/testing/MappingTestCreation.h>
+#include <sofa/simulation/common/SceneLoaderXML.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/testing/TestMessageHandler.h>
 
 namespace sofa {
   namespace {
@@ -220,6 +223,61 @@ TYPED_TEST( RigidMappingTest , oneRigid_fourParticles_worldCoords )
     // child coordinates given in word frame
     this->errorMax = 100.; // a larger error occurs, probably due to the world to local mapping at init:
     ASSERT_TRUE(this->test_oneRigid_fourParticles_worldCoords());
+}
+
+/// Scene with two rigid frames and mapped points, to test how the rigid frame of each point is defined
+struct RigidMappingRigidIndexTest : public BaseSimulationTest
+{
+    using Mapping = mapping::nonlinear::RigidMapping<defaulttype::Rigid3Types, defaulttype::Vec3Types>;
+
+    simulation::Node::SPtr m_root;
+
+    Mapping* load(const std::string& points, const std::string& mappingAttributes)
+    {
+        const std::string scene =
+            "<?xml version='1.0'?>"
+            "<Node name='root' gravity='0 0 0'>"
+            "  <RequiredPlugin pluginName='Sofa.Component.StateContainer'/>"
+            "  <RequiredPlugin pluginName='Sofa.Component.Mapping.NonLinear'/>"
+            "  <DefaultAnimationLoop/>"
+            "  <MechanicalObject name='frames' template='Rigid3' position='0 0 0 0 0 0 1  2 0 0 0 0 0 1'/>"
+            "  <Node name='child'>"
+            "    <MechanicalObject name='points' template='Vec3' position='" + points + "'/>"
+            "    <RigidMapping name='mapping' template='Rigid3,Vec3' input='@../frames' output='@points' " + mappingAttributes + "/>"
+            "  </Node>"
+            "</Node>";
+
+        m_root = simulation::SceneLoaderXML::loadFromMemory("testscene", scene.c_str());
+        if (!m_root)
+            return nullptr;
+        sofa::simulation::node::initRoot(m_root.get());
+
+        Mapping* mapping = nullptr;
+        m_root->getTreeObject(mapping);
+        return mapping;
+    }
+
+    void doTearDown() override
+    {
+        if (m_root)
+            sofa::simulation::node::unload(m_root);
+    }
+};
+
+TEST_F(RigidMappingRigidIndexTest, rigidIndexPerPoint)
+{
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    const Mapping* mapping = this->load("1 0 0  0 1 0  0 0 1", "rigidIndexPerPoint='0 1 1'");
+    ASSERT_NE(mapping, nullptr);
+    EXPECT_EQ(mapping->d_rigidIndexPerPoint.getValue(), type::vector<unsigned int>({0, 1, 1}));
+}
+
+TEST_F(RigidMappingRigidIndexTest, rigidIndexPerPointWithWrongSize)
+{
+    // a number of points per rigid frame given instead of one rigid frame index per point
+    EXPECT_MSG_EMIT(Warning);
+    const Mapping* mapping = this->load("1 0 0  0 1 0  0 0 1", "rigidIndexPerPoint='1 2'");
+    ASSERT_NE(mapping, nullptr);
 }
 
 }//anonymous namespace
