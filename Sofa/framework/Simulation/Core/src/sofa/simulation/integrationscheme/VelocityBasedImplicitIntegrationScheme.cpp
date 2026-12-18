@@ -112,7 +112,7 @@ void VelocityBasedImplicitIntegrationScheme::doSetupIntegrationStep(const core::
     }
 
     // Now shift all states to advance in time (skipped at the start of the simulation)
-    if (m_passedStatesValid)
+    if (m_passedStatesValid && !m_previousStepRejected)
     {
         for (unsigned i = 0; i + 1 < order; ++i)
         {

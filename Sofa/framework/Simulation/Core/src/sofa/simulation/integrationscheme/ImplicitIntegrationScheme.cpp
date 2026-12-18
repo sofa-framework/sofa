@@ -40,6 +40,7 @@ ImplicitIntegrationScheme::ImplicitIntegrationScheme()
 , m_mop(nullptr)
 , m_params(nullptr)
 , m_passedStatesValid(false)
+, m_previousStepRejected(false)
 {
 
 }
@@ -85,6 +86,7 @@ void ImplicitIntegrationScheme::finalizeIntegrationStep(bool advanceTime)
         m_vop->v_eq(m_vResult, m_v0.back());
         m_mop->propagateXAndV(m_xResult,m_vResult );
     }
+    m_previousStepRejected = !advanceTime;
     doFinalizeIntegrationStep(advanceTime);
 };
 

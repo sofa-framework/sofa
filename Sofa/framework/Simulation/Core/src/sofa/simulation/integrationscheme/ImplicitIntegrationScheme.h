@@ -199,6 +199,7 @@ protected:
     std::vector<sofa::core::MultiVecCoordId> m_x0;
     std::vector<sofa::core::MultiVecDerivId> m_a0, m_v0;
     bool m_passedStatesValid;
+    bool m_previousStepRejected;
 
 };
 } // namespace sofa::component::integrationscheme
