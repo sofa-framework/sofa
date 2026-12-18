@@ -1,0 +1,110 @@
+<?xml version="1.0"?>
+
+<!-- An arm, skinned on two bones (upper arm and forearm), holds a load of 500 N in its hand.
+     It starts horizontal and swings down around its shoulder.
+
+     The mass of the arm and the load are applied to the skin. SkinningMapping maps these forces to
+     torques on the bones, which depend on the orientation of the bones: this variation is the
+     geometric stiffness of the mapping. Its Data 'geometricStiffness' sets how it is taken into
+     account by the implicit time integration:
+       - None: not computed. The torques of the load are integrated explicitly, which is unstable
+         when the time step is too large for the load.
+       - Exact: the exact geometric stiffness. It is not symmetric: it needs a linear solver
+         supporting non-symmetric matrices, such as the CGLinearSolver used here.
+       - Stabilized: the geometric stiffness is symmetrized and projected to be negative
+         semi-definite, so that it can be used by any linear solver.
+
+     Both arms are identical, except for the geometricStiffness of their SkinningMapping. With this
+     time step, the arm with the stabilized geometric stiffness (left) swings and comes to rest under
+     its shoulder, while the arm without geometric stiffness (right) breaks apart in its first swing.
+
+     The elbow is made of two frames mapped from the bones by a RigidMapping, joined by a
+     JointSpringForceField: the forces of the joint also need the geometric stiffness of the
+     RigidMapping.
+
+     The bounding box of the scene is given: otherwise, it would follow the arm breaking apart and
+     the camera would no longer frame the arms. -->
+<Node name="root" gravity="0 -9.81 0" dt="0.04" bbox="-5 -5 -1 15 1 1">
+    <Node name="plugins">
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [PartialFixedProjectiveConstraint] -->
+        <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear"/> <!-- Needed to use components [IdentityMapping SkinningMapping] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [UniformMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [ConstantForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [JointSpringForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [MeshTopology] -->
+        <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
+        <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
+    </Node>
+
+    <VisualStyle displayFlags="showVisualModels showBehaviorModels showForceFields"/>
+    <DefaultAnimationLoop/>
+    <DefaultVisualManagerLoop/>
+
+    <!-- geometric stiffness of the skinning: the arm swings and comes to rest -->
+    <Node name="armWithGeometricStiffness">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0"/>
+        <CGLinearSolver template="GraphScattered" iterations="100" tolerance="1e-9" threshold="1e-9"/>
+
+        <!-- the frames of the upper arm and of the forearm are at the shoulder and at the elbow -->
+        <MechanicalObject template="Rigid3" name="bones" position="0 0 0 0 0 0 1  2 0 0 0 0 0 1" showObject="true" showObjectScale="0.5"/>
+        <UniformMass totalMass="0.02"/>
+        <!-- shoulder: the upper arm rotates around its frame -->
+        <PartialFixedProjectiveConstraint indices="0" fixedDirections="1 1 1 0 0 0"/>
+
+        <!-- elbow: a frame attached to each bone, joined by a spring free to rotate around z -->
+        <Node name="elbow">
+            <MechanicalObject template="Rigid3" name="attaches" position="2 0 0 0 0 0 1  2 0 0 0 0 0 1"/>
+            <RigidMapping template="Rigid3,Rigid3" input="@../bones" output="@attaches" rigidIndexPerPoint="0 1" globalToLocalCoords="true" geometricStiffness="Exact"/>
+            <JointSpringForceField template="Rigid3" object1="@attaches" object2="@attaches" spring="BEGIN_SPRING 0 1 FREE_AXIS 0 0 0 0 0 1 KS_T 0 1e5 KS_R 0 1e5 END_SPRING"/>
+        </Node>
+
+        <!-- the skin carries the mass of the arm and the load held in the hand -->
+        <Node name="skin">
+            <MechanicalObject template="Vec3" name="skin" position="0 -0.25 -0.25  0 0.25 -0.25  0 0.25 0.25  0 -0.25 0.25  0.5 -0.25 -0.25  0.5 0.25 -0.25  0.5 0.25 0.25  0.5 -0.25 0.25  1 -0.25 -0.25  1 0.25 -0.25  1 0.25 0.25  1 -0.25 0.25  1.5 -0.25 -0.25  1.5 0.25 -0.25  1.5 0.25 0.25  1.5 -0.25 0.25  2 -0.25 -0.25  2 0.25 -0.25  2 0.25 0.25  2 -0.25 0.25  2.5 -0.25 -0.25  2.5 0.25 -0.25  2.5 0.25 0.25  2.5 -0.25 0.25  3 -0.25 -0.25  3 0.25 -0.25  3 0.25 0.25  3 -0.25 0.25  3.5 -0.25 -0.25  3.5 0.25 -0.25  3.5 0.25 0.25  3.5 -0.25 0.25  4 -0.25 -0.25  4 0.25 -0.25  4 0.25 0.25  4 -0.25 0.25"/>
+            <MeshTopology name="topology" triangles="0 1 5  0 5 4  1 2 6  1 6 5  2 3 7  2 7 6  3 0 4  3 4 7  4 5 9  4 9 8  5 6 10  5 10 9  6 7 11  6 11 10  7 4 8  7 8 11  8 9 13  8 13 12  9 10 14  9 14 13  10 11 15  10 15 14  11 8 12  11 12 15  12 13 17  12 17 16  13 14 18  13 18 17  14 15 19  14 19 18  15 12 16  15 16 19  16 17 21  16 21 20  17 18 22  17 22 21  18 19 23  18 23 22  19 16 20  19 20 23  20 21 25  20 25 24  21 22 26  21 26 25  22 23 27  22 27 26  23 20 24  23 24 27  24 25 29  24 29 28  25 26 30  25 30 29  26 27 31  26 31 30  27 24 28  27 28 31  28 29 33  28 33 32  29 30 34  29 34 33  30 31 35  30 35 34  31 28 32  31 32 35  0 2 1  0 3 2  32 33 34  32 34 35"/>
+            <SkinningMapping template="Rigid3,Vec3" input="@../bones" output="@skin" nbRef="2" geometricStiffness="Stabilized"/>
+            <UniformMass totalMass="2"/>
+            <ConstantForceField name="load" indices="32 33 34 35" totalForce="0 -500 0" showArrowSize="0.005"/>
+            <Node name="visual">
+                <OglModel name="visual" src="@../topology" color="0.8 0.6 0.5 1"/>
+                <IdentityMapping input="@../skin" output="@visual"/>
+            </Node>
+        </Node>
+    </Node>
+
+    <!-- no geometric stiffness of the skinning: the arm breaks apart in its first swing -->
+    <Node name="armWithoutGeometricStiffness">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0"/>
+        <CGLinearSolver template="GraphScattered" iterations="100" tolerance="1e-9" threshold="1e-9"/>
+
+        <!-- the frames of the upper arm and of the forearm are at the shoulder and at the elbow -->
+        <MechanicalObject template="Rigid3" name="bones" position="10 0 0 0 0 0 1  12 0 0 0 0 0 1" showObject="true" showObjectScale="0.5"/>
+        <UniformMass totalMass="0.02"/>
+        <!-- shoulder: the upper arm rotates around its frame -->
+        <PartialFixedProjectiveConstraint indices="0" fixedDirections="1 1 1 0 0 0"/>
+
+        <!-- elbow: a frame attached to each bone, joined by a spring free to rotate around z -->
+        <Node name="elbow">
+            <MechanicalObject template="Rigid3" name="attaches" position="12 0 0 0 0 0 1  12 0 0 0 0 0 1"/>
+            <RigidMapping template="Rigid3,Rigid3" input="@../bones" output="@attaches" rigidIndexPerPoint="0 1" globalToLocalCoords="true" geometricStiffness="Exact"/>
+            <JointSpringForceField template="Rigid3" object1="@attaches" object2="@attaches" spring="BEGIN_SPRING 0 1 FREE_AXIS 0 0 0 0 0 1 KS_T 0 1e5 KS_R 0 1e5 END_SPRING"/>
+        </Node>
+
+        <!-- the skin carries the mass of the arm and the load held in the hand -->
+        <Node name="skin">
+            <MechanicalObject template="Vec3" name="skin" position="10 -0.25 -0.25  10 0.25 -0.25  10 0.25 0.25  10 -0.25 0.25  10.5 -0.25 -0.25  10.5 0.25 -0.25  10.5 0.25 0.25  10.5 -0.25 0.25  11 -0.25 -0.25  11 0.25 -0.25  11 0.25 0.25  11 -0.25 0.25  11.5 -0.25 -0.25  11.5 0.25 -0.25  11.5 0.25 0.25  11.5 -0.25 0.25  12 -0.25 -0.25  12 0.25 -0.25  12 0.25 0.25  12 -0.25 0.25  12.5 -0.25 -0.25  12.5 0.25 -0.25  12.5 0.25 0.25  12.5 -0.25 0.25  13 -0.25 -0.25  13 0.25 -0.25  13 0.25 0.25  13 -0.25 0.25  13.5 -0.25 -0.25  13.5 0.25 -0.25  13.5 0.25 0.25  13.5 -0.25 0.25  14 -0.25 -0.25  14 0.25 -0.25  14 0.25 0.25  14 -0.25 0.25"/>
+            <MeshTopology name="topology" triangles="0 1 5  0 5 4  1 2 6  1 6 5  2 3 7  2 7 6  3 0 4  3 4 7  4 5 9  4 9 8  5 6 10  5 10 9  6 7 11  6 11 10  7 4 8  7 8 11  8 9 13  8 13 12  9 10 14  9 14 13  10 11 15  10 15 14  11 8 12  11 12 15  12 13 17  12 17 16  13 14 18  13 18 17  14 15 19  14 19 18  15 12 16  15 16 19  16 17 21  16 21 20  17 18 22  17 22 21  18 19 23  18 23 22  19 16 20  19 20 23  20 21 25  20 25 24  21 22 26  21 26 25  22 23 27  22 27 26  23 20 24  23 24 27  24 25 29  24 29 28  25 26 30  25 30 29  26 27 31  26 31 30  27 24 28  27 28 31  28 29 33  28 33 32  29 30 34  29 34 33  30 31 35  30 35 34  31 28 32  31 32 35  0 2 1  0 3 2  32 33 34  32 34 35"/>
+            <SkinningMapping template="Rigid3,Vec3" input="@../bones" output="@skin" nbRef="2" geometricStiffness="None"/>
+            <UniformMass totalMass="2"/>
+            <ConstantForceField name="load" indices="32 33 34 35" totalForce="0 -500 0" showArrowSize="0.005"/>
+            <Node name="visual">
+                <OglModel name="visual" src="@../topology" color="0.5 0.6 0.8 1"/>
+                <IdentityMapping input="@../skin" output="@visual"/>
+            </Node>
+        </Node>
+    </Node>
+</Node>
