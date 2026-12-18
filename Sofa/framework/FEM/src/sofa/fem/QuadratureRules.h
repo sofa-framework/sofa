@@ -21,6 +21,7 @@
 ******************************************************************************/
 #pragma once
 #include <sofa/fem/config.h>
+#include <sofa/type/trait/FloatingPoint.h>
 
 #include <sofa/geometry/Edge.h>
 #include <sofa/geometry/Triangle.h>
@@ -608,7 +609,7 @@ struct QuadratureDispatch
         constexpr sofa::Size degree = smallestSufficientDegree(RequestedDegree);
         static_assert(degree != 0,
             "QuadratureDispatch: no quadrature rule is tabulated for the requested degree");
-        return Rules::template points<degree, Real>();
+        return tabulatedPoints<degree, Real>();
     }
 
     /// View of the table matching a degree known only at runtime.
@@ -620,11 +621,40 @@ struct QuadratureDispatch
     }
 
 private:
+    /**
+     * The rule of one tabulated degree, in Real.
+     *
+     * The tables are computed at compile time. A Real which is not a floating-point type may not
+     * support constant evaluation: the table is then computed in its floating-point type (see
+     * sofa::type::FloatingPoint), and converted explicitly.
+     */
+    template <sofa::Size Degree, class Real>
+    static constexpr auto tabulatedPoints()
+    {
+        using FloatingPoint = sofa::type::FloatingPoint_t<Real>;
+        if constexpr (std::is_same_v<Real, FloatingPoint>)
+        {
+            return Rules::template points<Degree, Real>();
+        }
+        else
+        {
+            constexpr auto tabulated = Rules::template points<Degree, FloatingPoint>();
+            std::array<PointAndWeight<Real>, tabulated.size()> converted;
+            for (std::size_t i = 0; i < tabulated.size(); ++i)
+            {
+                converted[i] = PointAndWeight<Real>(
+                    sofa::type::Vec<TopologicalDimension, Real>(tabulated[i].first),
+                    static_cast<Real>(tabulated[i].second));
+            }
+            return converted;
+        }
+    }
+
     /// The table of one tabulated degree.
     template <sofa::Size Degree, class Real>
     static std::span<const PointAndWeight<Real>> table()
     {
-        static constexpr auto tabulated = Rules::template points<Degree, Real>();
+        static constexpr auto tabulated = tabulatedPoints<Degree, Real>();
         return tabulated;
     }
 

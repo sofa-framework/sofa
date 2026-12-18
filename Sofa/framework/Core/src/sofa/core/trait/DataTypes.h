@@ -20,6 +20,7 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #pragma once
+#include <sofa/type/trait/FloatingPoint.h>
 
 namespace sofa
 {
@@ -29,6 +30,11 @@ using Coord_t = typename DataTypes::Coord;
 
 template <typename DataTypes>
 using Real_t = typename DataTypes::Real;
+
+/// Floating-point type in which the values of Real_t<DataTypes> are expressed: Real_t<DataTypes> itself
+/// for the floating-point types (see sofa::type::FloatingPoint)
+template <typename DataTypes>
+using FloatingPointReal_t = sofa::type::FloatingPoint_t<Real_t<DataTypes>>;
 
 template <typename DataTypes>
 using VecReal_t = typename DataTypes::VecReal;

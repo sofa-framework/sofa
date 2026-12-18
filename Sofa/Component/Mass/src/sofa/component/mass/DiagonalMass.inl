@@ -68,7 +68,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyPointDestruction(Index id, 
 {
     SOFA_UNUSED(id);
     helper::WriteAccessor<Data<Real> > totalMass(d_totalMass);
-    totalMass -= VertexMass;
+    totalMass.wref() -= VertexMass;
     this->cleanTracker();
 }
 
@@ -105,7 +105,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyEdgeCreation(const sofa::ty
             masses[e[0]]+=mass;
             masses[e[1]]+=mass;
 
-            totalMass += 2.0*mass;
+            totalMass.wref() += 2.0*mass;
         }
 
         this->cleanTracker();
@@ -142,7 +142,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyEdgeDestruction(const sofa:
             masses[e[0]]-=mass;
             masses[e[1]]-=mass;
 
-            totalMass -= 2.0*mass;
+            totalMass.wref() -= 2.0*mass;
         }
 
         this->cleanTracker();
@@ -186,7 +186,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyTriangleCreation(const sofa
             masses[t[1]]+=mass;
             masses[t[2]]+=mass;
 
-            totalMass+= 3.0*mass;
+            totalMass.wref() += 3.0*mass;
         }
 
         this->cleanTracker();
@@ -228,7 +228,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyTriangleDestruction(const s
             masses[t[1]] -= mass;
             masses[t[2]] -= mass;
 
-            totalMass -= 3.0 * mass;
+            totalMass.wref() -= 3.0 * mass;
         }
 
         this->cleanTracker();
@@ -275,7 +275,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyQuadCreation(const sofa::ty
             masses[q[2]] += mass;
             masses[q[3]] += mass;
 
-            totalMass += 4.0 * mass;
+            totalMass.wref() += 4.0 * mass;
         }
 
         this->cleanTracker();
@@ -318,7 +318,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyQuadDestruction(const sofa:
             masses[q[2]] -= mass;
             masses[q[3]] -= mass;
 
-            totalMass -= 4.0 * mass;
+            totalMass.wref() -= 4.0 * mass;
         }
 
         this->cleanTracker();
@@ -365,7 +365,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyTetrahedronCreation(const s
             masses[t[2]] += mass;
             masses[t[3]] += mass;
 
-            totalMass += 4.0 * mass;
+            totalMass.wref() += 4.0 * mass;
         }
 
         this->cleanTracker();
@@ -408,7 +408,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyTetrahedronDestruction(cons
             masses[t[2]] -= mass;
             masses[t[3]] -= mass;
 
-            totalMass -= 4.0 * mass;
+            totalMass.wref() -= 4.0 * mass;
         }
 
         this->cleanTracker();
@@ -456,7 +456,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyHexahedronCreation(const so
             for (unsigned int j = 0; j < 8; ++j)
                 masses[h[j]] += mass;
 
-            totalMass += 8.0 * mass;
+            totalMass.wref() += 8.0 * mass;
         }
 
         this->cleanTracker();
@@ -501,7 +501,7 @@ void DiagonalMass<DataTypes, GeometricalTypes>::applyHexahedronDestruction(const
             for (unsigned int j = 0; j < 8; ++j)
                 masses[h[j]] -= mass;
 
-            totalMass -= 8.0 * mass;
+            totalMass.wref() -= 8.0 * mass;
         }
 
         this->cleanTracker();
@@ -580,12 +580,12 @@ SReal DiagonalMass<DataTypes, GeometricalTypes>::getKineticEnergy( const core::M
 
     const MassVector &masses= d_vertexMass.getValue();
     helper::ReadAccessor< DataVecDeriv > _v = v;
-    SReal e = 0.0;
+    Real e = 0;
     for (unsigned int i=0; i<masses.size(); i++)
     {
         e += _v[i]*masses[i]*_v[i]; // v[i]*v[i]*masses[i] would be more efficient but less generic
     }
-    return e/2;
+    return sofa::type::toFloatingPoint(e) / 2;
 }
 
 template <class DataTypes, class GeometricalTypes>
@@ -594,7 +594,7 @@ SReal DiagonalMass<DataTypes, GeometricalTypes>::getPotentialEnergy( const core:
 
     const MassVector &masses= d_vertexMass.getValue();
     helper::ReadAccessor< DataVecCoord > _x = x;
-    SReal e = 0;
+    Real e = 0;
     // gravity
     type::Vec3d g ( this->getContext()->getGravity() );
     Deriv theGravity;
@@ -603,7 +603,7 @@ SReal DiagonalMass<DataTypes, GeometricalTypes>::getPotentialEnergy( const core:
     {
         e -= type::dot(theGravity, _x[i]) * masses[i];
     }
-    return e;
+    return sofa::type::toFloatingPoint(e);
 }
 
 // does nothing by default, need to be specialized in .cpp
@@ -1424,17 +1424,18 @@ void DiagonalMass<DataTypes, GeometricalTypes>::draw(const core::visual::VisualP
 
     const auto& x = l_geometryState->read(core::vec_id::read_access::position)->getValue();
     type::Vec3 gravityCenter;
-    Real totalMass=0.0;
+    SReal totalMass=0.0;
 
     std::vector<  sofa::type::Vec3 > points;
 
     for (unsigned int i = 0; i < x.size(); i++)
     {
         const sofa::type::Vec3 p = toVec3(GeometricalTypes::getCPos(x[i]));
+        const SReal mass = sofa::type::toFloatingPoint(static_cast<Real>(masses[i]));
 
         points.push_back(p);
-        gravityCenter += p * masses[i];
-        totalMass += masses[i];
+        gravityCenter += p * mass;
+        totalMass += mass;
     }
 
     if ( d_showCenterOfGravity.getValue() )
