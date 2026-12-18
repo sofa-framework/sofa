@@ -81,6 +81,13 @@ public:
 
     sofa::Data<sofa::Real_t<SpatialTypes>> d_elementSpace;
 
+    /// Indices of the elements contributing to the force field. Empty: all the elements contribute.
+    sofa::Data<sofa::type::vector<sofa::Index>> d_elementIndices;
+
+    /// Weights of the contributing elements, in the order of d_elementIndices (or in the order of the
+    /// topology if d_elementIndices is empty). Empty: all the weights are 1.
+    sofa::Data<sofa::type::vector<SReal>> d_elementWeights;
+
 protected:
 
     FEMForceField();
@@ -135,8 +142,42 @@ protected:
         sofa::VecDeriv_t<DataTypes>& nodeForcesDeriv);
     /// @}
 
+    /// Methods related to the selection of the contributing elements
+    /// @{
+
+    /**
+     * To override in the force fields supporting d_elementIndices and d_elementWeights.
+     *
+     * The forces and the product with the stiffness are restricted to the contributing elements, and
+     * weighted, by this class. But the derived classes assemble the stiffness matrix: they must iterate
+     * over the elements using @forEachContributingElement and apply the weights. It is an opt-in, so that
+     * the forces and the stiffness matrix cannot be silently inconsistent.
+     */
+    virtual bool supportsElementSelection() const { return false; }
+
+    /// Return false, with an error message, if d_elementIndices or d_elementWeights cannot be used
+    bool validateElementSelection() const;
+
+    /**
+     * Call f(elementId, weight) for each contributing element, sequentially.
+     * @param nbElements Number of elements in the topology
+     */
+    template<class Function>
+    void forEachContributingElement(std::size_t nbElements, const Function& f) const;
+
+    /**
+     * Call f(range) on ranges of element ids covering all the contributing elements, possibly in
+     * parallel. The weights are not involved.
+     * @param nbElements Number of elements in the topology
+     */
+    template<class Function>
+    void forEachContributingRange(const sofa::Data<ComputeStrategy>& strategy, std::size_t nbElements, const Function& f);
+    /// @}
+
     sofa::simulation::ForEachExecutionPolicy getExecutionPolicy(const sofa::Data<ComputeStrategy>& strategy) const;
 
+    /// Force in each element, without the weight of the element. Only the values of the contributing
+    /// elements are up-to-date.
     sofa::type::vector<sofa::type::Vec<trait::NumberOfDofsInElement, sofa::Real_t<DataTypes>>> m_elementForce;
     sofa::type::vector<sofa::type::Vec<trait::NumberOfDofsInElement, sofa::Real_t<DataTypes>>> m_elementDForce;
 

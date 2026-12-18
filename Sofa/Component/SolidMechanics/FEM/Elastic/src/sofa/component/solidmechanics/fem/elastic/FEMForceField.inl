@@ -32,11 +32,27 @@ FEMForceField<DataTypes, SpatialTypes, ElementType>::FEMForceField()
     : d_computeForceStrategy(initData(&d_computeForceStrategy, "computeForceStrategy", std::string("The compute strategy used to compute the forces.\n" + ComputeStrategy::dataDescription()).c_str()))
     , d_computeForceDerivStrategy(initData(&d_computeForceDerivStrategy, "computeForceDerivStrategy", std::string("The compute strategy used to compute the forces derivatives.\n" + ComputeStrategy::dataDescription()).c_str()))
     , d_elementSpace(initData(&d_elementSpace, static_cast<sofa::Real_t<SpatialTypes>>(0.125), "elementSpace", "When rendering, the space between elements"))
+    , d_elementIndices(initData(&d_elementIndices, "elementIndices", "Indices of the elements contributing to the force field. If empty, all the elements contribute"))
+    , d_elementWeights(initData(&d_elementWeights, "elementWeights", "Weights applied on the contribution of the elements, in the same order as elementIndices (or one per element of the topology if elementIndices is empty). If empty, the weights are 1"))
 {
     d_elementSpace.setGroup("Visualization");
 
     d_computeForceStrategy.setGroup("Multithreading");
     d_computeForceDerivStrategy.setGroup("Multithreading");
+
+    d_elementIndices.setGroup("Element selection");
+    d_elementWeights.setGroup("Element selection");
+
+    this->addUpdateCallback("validateElementSelection", {&d_elementIndices, &d_elementWeights},
+        [this](const sofa::core::DataTracker&)
+        {
+            // before the end of the initialization, the topology may not be ready. The validation is done in init.
+            if (this->getComponentState() == sofa::core::objectmodel::ComponentState::Valid && !validateElementSelection())
+            {
+                return sofa::core::objectmodel::ComponentState::Invalid;
+            }
+            return this->getComponentState();
+        }, {});
 }
 
 template<class DataTypes, class SpatialTypes, class ElementType>
@@ -49,10 +65,140 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::init()
         TopologyAccessor::init();
     }
 
+    if (!this->isComponentStateInvalid() && !validateElementSelection())
+    {
+        this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
+    }
+
     if (!this->isComponentStateInvalid())
     {
         this->initTaskScheduler();
     }
+}
+
+template<class DataTypes, class SpatialTypes, class ElementType>
+bool FEMForceField<DataTypes, SpatialTypes, ElementType>::validateElementSelection() const
+{
+    const auto indices = sofa::helper::getReadAccessor(d_elementIndices);
+    const auto weights = sofa::helper::getReadAccessor(d_elementWeights);
+
+    if (indices.empty() && weights.empty())
+    {
+        return true;
+    }
+
+    if (!supportsElementSelection())
+    {
+        msg_error() << "The Data '" << d_elementIndices.getName() << "' and '" << d_elementWeights.getName()
+                    << "' are not supported by this component";
+        return false;
+    }
+
+    if (this->l_topology == nullptr)
+    {
+        return true;
+    }
+
+    const std::size_t nbElements = trait::FiniteElement::getElementSequence(*this->l_topology).size();
+    const std::size_t nbContributingElements = indices.empty() ? nbElements : indices.size();
+
+    if (!weights.empty() && weights.size() != nbContributingElements)
+    {
+        msg_error() << "The size of '" << d_elementWeights.getName() << "' (" << weights.size()
+                    << ") does not match the number of contributing elements (" << nbContributingElements << ")";
+        return false;
+    }
+
+    std::vector<bool> isSelected(nbElements, false);
+    for (const auto elementId : indices)
+    {
+        if (elementId >= nbElements)
+        {
+            msg_error() << "'" << d_elementIndices.getName() << "' contains the index " << elementId
+                        << ", but there are only " << nbElements << " elements in the topology";
+            return false;
+        }
+        if (isSelected[elementId])
+        {
+            msg_error() << "'" << d_elementIndices.getName() << "' contains the index " << elementId << " more than once";
+            return false;
+        }
+        isSelected[elementId] = true;
+    }
+
+    return true;
+}
+
+template<class DataTypes, class SpatialTypes, class ElementType>
+template<class Function>
+void FEMForceField<DataTypes, SpatialTypes, ElementType>::forEachContributingElement(
+    const std::size_t nbElements, const Function& f) const
+{
+    const auto indices = sofa::helper::getReadAccessor(d_elementIndices);
+    const auto weights = sofa::helper::getReadAccessor(d_elementWeights);
+
+    const auto getWeight = [&weights](const std::size_t i)
+    {
+        return static_cast<sofa::Real_t<DataTypes>>(i < weights.size() ? weights[i] : 1_sreal);
+    };
+
+    if (indices.empty())
+    {
+        for (std::size_t elementId = 0; elementId < nbElements; ++elementId)
+        {
+            f(elementId, getWeight(elementId));
+        }
+    }
+    else
+    {
+        for (std::size_t i = 0; i < indices.size(); ++i)
+        {
+            // elements may have been removed from the topology since the validation
+            if (indices[i] < nbElements)
+            {
+                f(static_cast<std::size_t>(indices[i]), getWeight(i));
+            }
+        }
+    }
+}
+
+template<class DataTypes, class SpatialTypes, class ElementType>
+template<class Function>
+void FEMForceField<DataTypes, SpatialTypes, ElementType>::forEachContributingRange(
+    const sofa::Data<ComputeStrategy>& strategy, const std::size_t nbElements, const Function& f)
+{
+    using Range = sofa::simulation::Range<std::size_t>;
+    const auto indices = sofa::helper::getReadAccessor(d_elementIndices);
+
+    if (indices.empty())
+    {
+        sofa::simulation::forEachRange(getExecutionPolicy(strategy), *this->m_taskScheduler,
+            static_cast<std::size_t>(0), nbElements, f);
+        return;
+    }
+
+    sofa::simulation::forEachRange(getExecutionPolicy(strategy), *this->m_taskScheduler,
+        static_cast<std::size_t>(0), static_cast<std::size_t>(indices.size()),
+        [&indices, &f, nbElements](const Range& selection)
+        {
+            for (std::size_t i = selection.start; i < selection.end;)
+            {
+                // consecutive elements are gathered in a single range
+                const std::size_t first = indices[i];
+                std::size_t last = first + 1;
+                for (++i; i < selection.end && indices[i] == last; ++i)
+                {
+                    ++last;
+                }
+
+                // elements may have been removed from the topology since the validation
+                last = std::min(last, nbElements);
+                if (first < last)
+                {
+                    f(Range(first, last));
+                }
+            }
+        });
 }
 
 template<class DataTypes, class SpatialTypes, class ElementType>
@@ -98,8 +244,8 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::computeElementsForces(
 
     const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
 
-    sofa::simulation::forEachRange(getExecutionPolicy(d_computeForceStrategy), *this->m_taskScheduler,
-        static_cast<decltype(elements.size())>(0), elements.size(), [this, mparams, &f, &x](const auto& range)
+    forEachContributingRange(d_computeForceStrategy, elements.size(),
+        [this, mparams, &f, &x](const sofa::simulation::Range<std::size_t>& range)
         {
             SCOPED_TIMER_TR("ElementForcesRange");
             this->computeElementsForces(range, mparams, f, x);
@@ -113,20 +259,20 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::dispatchElementForcesT
 {
     SCOPED_TIMER("DispatchElementForces");
 
-    for (sofa::Size i = 0; i < elements.size(); ++i)
+    forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& element = elements[i];
-        const auto& elementForce = m_elementForce[i];
+        const auto& element = elements[elementId];
+        const auto& elementForce = m_elementForce[elementId];
 
         for (sofa::Size j = 0; j < trait::NumberOfNodesInElement; ++j)
         {
             auto& nodeForce = nodeForces[element[j]];
             for (sofa::Size k = 0; k < trait::field_dimensions; ++k)
             {
-                nodeForce[k] -= elementForce[j * trait::field_dimensions + k];
+                nodeForce[k] -= weight * elementForce[j * trait::field_dimensions + k];
             }
         }
-    }
+    });
 }
 
 template<class DataTypes, class SpatialTypes, class ElementType>
@@ -170,8 +316,7 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::computeElementsForcesD
 
     const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
 
-    sofa::simulation::forEachRange(getExecutionPolicy(d_computeForceDerivStrategy), *this->m_taskScheduler,
-        static_cast<std::size_t>(0), elements.size(),
+    forEachContributingRange(d_computeForceDerivStrategy, elements.size(),
         [this, mparams, &df, &dx](const sofa::simulation::Range<std::size_t>& range)
         {
             SCOPED_TIMER_TR("ElementForcesDerivRange");
@@ -189,10 +334,11 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::dispatchElementForcesD
     const auto kFactor = static_cast<sofa::Real_t<DataTypes>>(sofa::core::mechanicalparams::kFactorIncludingRayleighDamping(
             mparams, this->rayleighStiffness.getValue()));
 
-    for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
+    forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
         const auto& element = elements[elementId];
         const auto& elementDForce = m_elementDForce[elementId];
+        const auto weightedKFactor = kFactor * weight;
 
         for (sofa::Size i = 0; i < trait::NumberOfNodesInElement; ++i)
         {
@@ -201,10 +347,10 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::dispatchElementForcesD
 
             for (sofa::Size dim = 0; dim < trait::field_dimensions; ++dim)
             {
-                df[dim] -= kFactor * elementDForce[i * trait::field_dimensions + dim];
+                df[dim] -= weightedKFactor * elementDForce[i * trait::field_dimensions + dim];
             }
         }
-    }
+    });
 }
 
 
@@ -237,7 +383,16 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::draw(const sofa::core:
     const auto& x = this->mstate->read(sofa::core::vec_id::read_access::position)->getValue();
 
     m_drawMesh.elementSpace = d_elementSpace.getValue();
-    m_drawMesh.drawAllElements(vparams->drawTool(), x, this->l_topology.get());
+
+    const auto indices = sofa::helper::getReadAccessor(d_elementIndices);
+    if (indices.empty() || this->isComponentStateInvalid())
+    {
+        m_drawMesh.drawAllElements(vparams->drawTool(), x, this->l_topology.get());
+    }
+    else
+    {
+        m_drawMesh.drawSomeElements(vparams->drawTool(), x, this->l_topology.get(), indices.ref());
+    }
 }
 
 template<class DataTypes, class SpatialTypes, class ElementType>
