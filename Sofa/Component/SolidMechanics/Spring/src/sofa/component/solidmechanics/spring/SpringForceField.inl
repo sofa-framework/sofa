@@ -147,9 +147,9 @@ void SpringForceField<DataTypes>::updateTopologyIndicesFromSprings()
     {
         indices1[i] = springValues[i].m1;
         indices2[i] = springValues[i].m2;
-        lengths[i] = springValues[i].initpos;
-        kds[i] = springValues[i].kd;
-        kss[i] = springValues[i].ks;
+        lengths[i] = sofa::type::toFloatingPoint(springValues[i].initpos);
+        kds[i] = sofa::type::toFloatingPoint(springValues[i].kd);
+        kss[i] = sofa::type::toFloatingPoint(springValues[i].ks);
         elongationOnly[i] = springValues[i].elongationOnly;
         enabled[i] = springValues[i].enabled;
     }
@@ -184,9 +184,9 @@ void SpringForceField<DataTypes>::updateTopologyIndicesFromSprings_springAdded()
     {
         indices1[i] = springValues[i].m1;
         indices2[i] = springValues[i].m2;
-        lengths[i] = springValues[i].initpos;
-        kds[i] = springValues[i].kd;
-        kss[i] = springValues[i].ks;
+        lengths[i] = sofa::type::toFloatingPoint(springValues[i].initpos);
+        kds[i] = sofa::type::toFloatingPoint(springValues[i].kd);
+        kss[i] = sofa::type::toFloatingPoint(springValues[i].ks);
         elongationOnly[i] = springValues[i].elongationOnly;
         enabled[i] = springValues[i].enabled;
     }
@@ -630,7 +630,7 @@ void SpringForceField<DataTypes>::addDForce(const core::MechanicalParams* mparam
 
     for (sofa::Index i=0; i<springs.size(); i++)
     {
-        this->addSpringDForce(df1.wref(), dx1,df2.wref(),dx2, i, springs[i], kFactor, bFactor);
+        this->addSpringDForce(df1.wref(), dx1,df2.wref(),dx2, i, springs[i], sofa::type::toFloatingPoint(kFactor), sofa::type::toFloatingPoint(bFactor));
     }
 }
 
@@ -641,7 +641,7 @@ SReal SpringForceField<DataTypes>::getPotentialEnergy(const core::MechanicalPara
     const VecCoord& p1 =  data_x1.getValue();
     const VecCoord& p2 =  data_x2.getValue();
 
-    SReal ener = 0;
+    Real ener = 0;
 
     for (sofa::Index i=0; i<springs.size(); i++)
     {
@@ -653,7 +653,7 @@ SReal SpringForceField<DataTypes>::getPotentialEnergy(const core::MechanicalPara
         ener += elongation * elongation * springs[i].ks /2;
     }
 
-    return ener;
+    return sofa::type::toFloatingPoint(ener);
 }
 
 
@@ -669,7 +669,7 @@ void SpringForceField<DataTypes>::addToMatrix(Matrix* globalMatrix,
         if constexpr(N == 2 || N == 3 )
         {
             // BaseMatrix::add can accept Mat2x2 and Mat3x3 and it's sometimes faster than the 2 loops
-            globalMatrix->add(offsetRow, offsetCol, -localMatrix);
+            globalMatrix->add(offsetRow, offsetCol, -sofa::type::toFloatingPoint(localMatrix));
         }
         else
         {
@@ -704,7 +704,7 @@ void SpringForceField<DataTypes>::addKToMatrix(const core::MechanicalParams* mpa
             {
                 for (sofa::Index j=0; j<N; j++)
                 {
-                    Real k = (Real)(m(i,j)*kFact);
+                    const SReal k = sofa::type::toFloatingPoint(m(i,j)*kFact);
                     mat.matrix->add(p1+i,p1+j, -k);
                     mat.matrix->add(p1+i,p2+j,  k);
                     mat.matrix->add(p2+i,p1+j,  k);//or mat->add(p1+j,p2+i, k);
@@ -761,7 +761,7 @@ void SpringForceField<DataTypes>::buildStiffnessMatrix(core::behavior::Stiffness
             {
                 for (sofa::Index j = 0; j < N; ++j)
                 {
-                    const auto k = m(i,j);
+                    const auto k = sofa::type::toFloatingPoint(m(i,j));
                     dfdx(p1+i, p1+j) += -k;
                     dfdx(p1+i, p2+j) +=  k;
                     dfdx(p2+i, p1+j) +=  k;
@@ -788,7 +788,8 @@ void SpringForceField<DataTypes>::buildStiffnessMatrix(core::behavior::Stiffness
         for (sofa::Index e = 0; e < n; ++e)
         {
             const Spring& s = ss[e];
-            const Mat& m = this->dfdx[e];
+
+            const auto m = sofa::type::toFloatingPoint(this->dfdx[e]);
 
             const unsigned p1 = Deriv::total_size * s.m1;
             const unsigned p2 = Deriv::total_size * s.m2;

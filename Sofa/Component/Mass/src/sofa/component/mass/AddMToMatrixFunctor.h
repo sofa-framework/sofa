@@ -24,6 +24,7 @@
 
 #include <sofa/linearalgebra/BaseMatrix.h>
 #include <sofa/defaulttype/RigidTypes.h>
+#include <sofa/type/trait/FloatingPoint.h>
 
 namespace sofa::component::mass
 {
@@ -34,12 +35,12 @@ namespace sofa::component::mass
  * This class is specialized for Rigid types.
  *
  * The default implementation assumes it deals with Vec types: Deriv is a Vec type, and
- * MassType is a floating point.
+ * MassType is a scalar whose floating-point type is a floating point.
  */
 template<class Deriv, class MassType, class MatrixType>
 struct AddMToMatrixFunctor
 {
-    static_assert(std::is_floating_point_v<MassType>, "Default implementation of AddMToMatrixFunctor assumes MassType is a floating point");
+    static_assert(std::is_floating_point_v<sofa::type::FloatingPoint_t<MassType>>, "Default implementation of AddMToMatrixFunctor assumes MassType is a scalar");
 
     void operator()(MatrixType * mat, MassType mass, int pos, MassType fact)
     {
@@ -49,7 +50,7 @@ struct AddMToMatrixFunctor
     ///Method to add non-diagonal terms
     void operator()(MatrixType * mat, MassType mass, int posRow, int posColumn, MassType fact)
     {
-        const auto m = mass * fact;
+        const auto m = sofa::type::toFloatingPoint(mass * fact);
         for (unsigned int i = 0; i < Deriv::total_size; ++i)
             mat->add(posRow + i, posColumn + i, m);
     }

@@ -72,7 +72,7 @@ auto IncompressibleMooneyRivlinMaterial<DataTypes>::strainEnergyDensity(Strain<D
     static constexpr Real dim = static_cast<Real>(spatial_dimensions);
 
     // value of I2 in the rest configuration (C = I)
-    static constexpr Real restInvariant2 = static_cast<Real>(0.5) * dim * (dim - static_cast<Real>(1));
+    static const Real restInvariant2 = static_cast<Real>(0.5) * dim * (dim - static_cast<Real>(1));
 
     const auto mu10 = m_mu10.getValue();
     const auto mu01 = m_mu01.getValue();

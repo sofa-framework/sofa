@@ -27,6 +27,7 @@
 
 #include <sofa/linearalgebra/config.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrixGeneric.h>
+#include <sofa/type/trait/FloatingPoint.h>
 #include <sofa/type/trait/is_vector.h>
 #include <sofa/helper/narrow_cast.h>
 
@@ -244,7 +245,7 @@ public:
         }
 
         Index bi=0, bj=0; split_row_index(i, bi); split_col_index(j, bj);
-        return traits::v(this->block(i, j), bi, bj);
+        return sofa::type::toFloatingPoint(traits::v(this->block(i, j), bi, bj));
     }
 
     /**

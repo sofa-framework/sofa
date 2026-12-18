@@ -90,7 +90,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassDestruction(Ind
 {
     SOFA_UNUSED(id);
     auto totalMass = sofa::helper::getWriteOnlyAccessor(d_totalMass);
-    totalMass -= VertexMass;
+    totalMass.wref() -= VertexMass;
 }
 
 
@@ -101,7 +101,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassDestruction(Index
     if(!isLumped())
     {
         auto totalMass = sofa::helper::getWriteOnlyAccessor(d_totalMass);
-        totalMass -= EdgeMass;
+        totalMass.wref() -= EdgeMass;
     }
 }
 
@@ -160,11 +160,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassTriangleCreatio
             // update total mass: 
             if (!this->isLumped())
             {
-                totalMass += 3.0 * mass;
+                totalMass.wref() += 3.0 * mass;
             }
             else
             {
-                totalMass += 3.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() += 3.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -219,7 +219,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassTriangleCreation(
             // update total mass
             if (!this->isLumped())
             {
-                totalMass += 3.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() += 3.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -262,11 +262,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassTriangleDestruc
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 3.0 * mass;
+                totalMass.wref() -= 3.0 * mass;
             }
             else
             {
-                totalMass -= 3.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() -= 3.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -310,7 +310,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassTriangleDestructi
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 3.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() -= 3.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -378,11 +378,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassQuadCreation(co
             // update total mass
             if (!this->isLumped())
             {
-                totalMass += 4.0 * mass;
+                totalMass.wref() += 4.0 * mass;
             }
             else
             {
-                totalMass += 4.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() += 4.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -438,7 +438,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassQuadCreation(cons
             // update total mass
             if (!this->isLumped())
             {
-                totalMass += 4.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() += 4.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -482,11 +482,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassQuadDestruction
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 4.0 * mass;
+                totalMass.wref() -= 4.0 * mass;
             }
             else
             {
-                totalMass -= 4.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() -= 4.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -531,7 +531,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassQuadDestruction(c
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 4.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() -= 4.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -596,11 +596,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassTetrahedronCrea
             // update total mass
             if(!this->isLumped())
             {
-                totalMass += 4.0 * mass;
+                totalMass.wref() += 4.0 * mass;
             }
             else
             {
-                totalMass += 4.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() += 4.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -656,7 +656,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassTetrahedronCreati
             // update total mass
             if (!this->isLumped())
             {
-                totalMass += 6.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() += 6.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -700,11 +700,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassTetrahedronDest
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 4.0 * mass;
+                totalMass.wref() -= 4.0 * mass;
             }
             else
             {
-                totalMass -= 4.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() -= 4.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -749,7 +749,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassTetrahedronDestru
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 6.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() -= 6.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -823,11 +823,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassHexahedronCreat
             // update total mass
             if (!this->isLumped())
             {
-                totalMass += 8.0 * mass;
+                totalMass.wref() += 8.0 * mass;
             }
             else
             {
-                totalMass += 8.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() += 8.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -887,7 +887,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassHexahedronCreatio
             // update total mass
             if (!this->isLumped())
             {
-                totalMass += 12.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() += 12.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -935,11 +935,11 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyVertexMassHexahedronDestr
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 8.0 * mass;
+                totalMass.wref() -= 8.0 * mass;
             }
             else
             {
-                totalMass -= 8.0 * mass * m_massLumpingCoeff;
+                totalMass.wref() -= 8.0 * mass * m_massLumpingCoeff;
             }
         }
     }
@@ -988,7 +988,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::applyEdgeMassHexahedronDestruc
             // update total mass
             if (!this->isLumped())
             {
-                totalMass -= 12.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
+                totalMass.wref() -= 12.0 * mass * 2.0; // x 2 because mass is actually split over half-edges
             }
         }
     }
@@ -2011,7 +2011,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::addMDx(const core::MechanicalP
     helper::WriteAccessor< DataVecDeriv > res = vres;
     helper::ReadAccessor< DataVecDeriv > dx = vdx;
 
-    SReal massTotal = 0.0;
+    Real massTotal = 0;
 
     //using a lumped matrix (default)-----
     if(isLumped())
@@ -2059,7 +2059,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::addMDx(const core::MechanicalP
     {
         std::map < std::string, sofa::type::vector<double> >& graph = *f_graph.beginEdit();
         sofa::type::vector<double>& graph_error = graph["Mass variations"];
-        graph_error.push_back(massTotal+0.000001);
+        graph_error.push_back(sofa::type::toFloatingPoint(massTotal) + 0.000001);
 
         f_graph.endEdit();
     }
@@ -2121,7 +2121,7 @@ SReal MeshMatrixMass<DataTypes, GeometricalTypes>::getKineticEnergy( const core:
 
     const sofa::Size nbEdges = l_topology->getNbEdges();
 
-    SReal e = 0;
+    Real e = 0;
     const auto lumpingCoef = isLumped() ? m_massLumpingCoeff : static_cast<Real>(1.0);
 
     for (unsigned int i = 0; i < v.size(); i++)
@@ -2139,7 +2139,7 @@ SReal MeshMatrixMass<DataTypes, GeometricalTypes>::getKineticEnergy( const core:
         }
     }
 
-    return e/2;
+    return sofa::type::toFloatingPoint(e) / 2;
 }
 
 
@@ -2150,7 +2150,7 @@ SReal MeshMatrixMass<DataTypes, GeometricalTypes>::getPotentialEnergy( const cor
 
     helper::ReadAccessor< DataVecCoord > x = vx;
 
-    SReal e = 0;
+    Real e = 0;
     // gravity
     type::Vec3d g ( this->getContext()->getGravity() );
     Deriv theGravity;
@@ -2159,7 +2159,7 @@ SReal MeshMatrixMass<DataTypes, GeometricalTypes>::getPotentialEnergy( const cor
     for (unsigned int i=0; i<x.size(); i++)
         e -= dot(theGravity,x[i])*vertexMass[i] * m_massLumpingCoeff;
 
-    return e;
+    return sofa::type::toFloatingPoint(e);
 }
 
 
@@ -2213,7 +2213,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::addMToMatrix(sofa::linearalgeb
         mat->resize(l_topology->getNbPoints()*N,l_topology->getNbPoints()*N);
     }
 
-    SReal massTotal=0.0;
+    Real massTotal = 0;
 
     if(isLumped())
     {
@@ -2232,7 +2232,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::addMToMatrix(sofa::linearalgeb
         {
             std::map < std::string, sofa::type::vector<double> >& graph = *f_graph.beginEdit();
             sofa::type::vector<double>& graph_error = graph["Mass variations"];
-            graph_error.push_back(massTotal);
+            graph_error.push_back(sofa::type::toFloatingPoint(massTotal));
 
             f_graph.endEdit();
         }
@@ -2266,7 +2266,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::addMToMatrix(sofa::linearalgeb
         {
             std::map < std::string, sofa::type::vector<double> >& graph = *f_graph.beginEdit();
             sofa::type::vector<double>& graph_error = graph["Mass variations"];
-            graph_error.push_back(massTotal+0.000001);
+            graph_error.push_back(sofa::type::toFloatingPoint(massTotal) + 0.000001);
 
             f_graph.endEdit();
         }
@@ -2321,9 +2321,7 @@ template <class DataTypes, class GeometricalTypes>
 SReal MeshMatrixMass<DataTypes, GeometricalTypes>::getElementMass(Index index) const
 {
     const auto &vertexMass= d_vertexMass.getValue();
-    const SReal mass = vertexMass[index] * m_massLumpingCoeff;
-
-    return mass;
+    return sofa::type::toFloatingPoint(vertexMass[index] * m_massLumpingCoeff);
 }
 
 
@@ -2356,7 +2354,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::draw(const core::visual::Visua
 
     const auto& x = l_geometryState->read(core::vec_id::read_access::position)->getValue();
     type::Vec3 gravityCenter;
-    Real totalMass=0.0;
+    SReal totalMass=0.0;
 
     std::vector<  type::Vec3 > points;
     constexpr sofa::Size dimensions = std::min(static_cast<sofa::Size>(GeometricalTypes::spatial_dimensions), static_cast<sofa::Size>(3));
@@ -2366,12 +2364,13 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::draw(const core::visual::Visua
         type::Vec3 p;
         for (sofa::Index j = 0; j < dimensions; j++)
         {
-            p[j] = position[j];
+            p[j] = sofa::type::toFloatingPoint(position[j]);
         }
+        const SReal mass = sofa::type::toFloatingPoint(vertexMass[i] * m_massLumpingCoeff);
 
         points.push_back(p);
-        gravityCenter += p * vertexMass[i] * m_massLumpingCoeff;
-        totalMass += vertexMass[i] * m_massLumpingCoeff;
+        gravityCenter += p * mass;
+        totalMass += mass;
     }
 
     const auto stateLifeCycle = vparams->drawTool()->makeStateLifeCycle();
@@ -2390,7 +2389,7 @@ void MeshMatrixMass<DataTypes, GeometricalTypes>::draw(const core::visual::Visua
         {
 
             type::Vec3 v{};
-            v[i] = d_showAxisSize.getValue();
+            v[i] = sofa::type::toFloatingPoint(d_showAxisSize.getValue());
             vertices.push_back(gravityCenter - v); 
             vertices.push_back(gravityCenter + v);
         }
