@@ -86,6 +86,11 @@ void SkinningMapping<TIn, TOut>::init()
     if(this->d_weight.getValue().size() != numChildren || this->d_index.getValue().size() != numChildren)
         updateWeights(); // if not defined by user -> recompute based on euclidean distances
 
+    // triangles of the output model, used to display the weights on its surface
+    triangles.clear();
+    if (auto* topology = this->toModel->getContext()->getMeshTopology())
+        triangles = topology->getTriangles();
+
     reinit();
     Inherit::init();
 }
@@ -543,30 +548,43 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
     // Show weights
     if ( d_showWeights.getValue())
     {
-        InReal minValue = 1, maxValue = 0;
+        // weight of the displayed parent for each child, scaled by its maximum: from black (no
+        // influence) to red (largest influence)
+        const unsigned int shownIndex = d_showFromIndex.getValue();
+        type::vector<InReal> shownWeights(xto.size(), 0);
+        InReal maxWeight = 0;
+        for ( unsigned int i = 0; i < xto.size() && i < m_weights.size() && i < index.size(); i++)
+        {
+            if(d_nbRef.getValue().size() == m_weights.size())
+                nbref = d_nbRef.getValue()[i];
 
+            for ( unsigned int m=0 ; m<nbref && m<m_weights[i].size() && m<index[i].size(); m++ )
+                if(index[i][m] == shownIndex)
+                    shownWeights[i] += m_weights[i][m];
+
+            maxWeight = std::max(maxWeight, shownWeights[i]);
+        }
+
+        const auto weightColor = [&shownWeights, maxWeight](unsigned int i)
+        {
+            const float color = maxWeight > 0 ? float(shownWeights[i] / maxWeight) : 0.f;
+            return sofa::type::RGBAColor(color, 0.f, 0.f, 1.f);
+        };
 
         if ( ! triangles.empty()) // Show on mesh
         {
             std::vector< type::Vec3 > points;
             const std::vector< type::Vec3 > normals;
             std::vector<sofa::type::RGBAColor> colors;
-            for ( unsigned int i = 0; i < triangles.size(); i++)
+            for ( const auto& triangle : triangles )
             {
+                if (triangle[0] >= xto.size() || triangle[1] >= xto.size() || triangle[2] >= xto.size())
+                    continue;
+
                 for ( unsigned int j = 0; j < 3; j++)
                 {
-                    const unsigned int& indexPoint = triangles[i][j];
-                    double color = 0;
-
-                    if(d_nbRef.getValue().size() == m_weights.size())
-                        nbref = d_nbRef.getValue()[indexPoint];
-
-                    for ( unsigned int m=0 ; m<nbref; m++ )
-                        if(m_weights[indexPoint][m] != 0 && index[indexPoint][m] == d_showFromIndex.getValue())
-                            color = (m_weights[indexPoint][m] - minValue) / (maxValue - minValue);
-
-                    points.push_back(type::Vec3(xto[indexPoint][0],xto[indexPoint][1],xto[indexPoint][2]));
-                    colors.push_back({ float(color), 0.0f, 0.0f, 1.0f });
+                    points.push_back(type::Vec3(xto[triangle[j]]));
+                    colors.push_back(weightColor(triangle[j]));
                 }
             }
             vparams->drawTool()->drawTriangles(points, normals, colors);
@@ -575,22 +593,12 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
         {
             for ( unsigned int i = 0; i < xto.size(); i++)
             {
-                double color = 0;
-
-                if(d_nbRef.getValue().size() == m_weights.size())
-                    nbref = d_nbRef.getValue()[i];
-
-                for ( unsigned int m=0 ; m<nbref; m++ )
-                    if(m_weights[i][m] != 0 && index[i][m] == d_showFromIndex.getValue())
-                        color = (m_weights[i][m] - minValue) / (maxValue - minValue);
-
-                colorVector.push_back(sofa::type::RGBAColor( color, 0.0, 0.0, 1.0 ));
-                vertices.push_back( sofa::type::Vec3(xto[i][0], xto[i][1], xto[i][2]));
+                colorVector.push_back(weightColor(i));
+                vertices.push_back( sofa::type::Vec3(xto[i]));
             }
             vparams->drawTool()->drawPoints(vertices,10,colorVector);
         }
     }
-
 }
 
 
