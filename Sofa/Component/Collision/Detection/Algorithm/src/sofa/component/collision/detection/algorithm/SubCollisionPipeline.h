@@ -86,6 +86,12 @@ public:
     /// @brief Returns the list of collision models handled by this pipeline.
     std::vector<sofa::core::CollisionModel*> getCollisionModels() override;
 
+    /// @brief Adds a collision model to l_collisionModels, if not already linked.
+    void addCollisionModel(sofa::core::CollisionModel* collisionModel) override;
+
+    /// @brief Removes a collision model from l_collisionModels.
+    void removeCollisionModel(sofa::core::CollisionModel* collisionModel) override;
+
     /// Maximum depth of bounding trees used in collision detection.
     sofa::Data<unsigned int>  d_depth;
 

@@ -25,6 +25,7 @@
 
 #include <sofa/simulation/fwd.h>
 #include <sofa/simulation/Node.h>
+#include <sofa/core/collision/Pipeline.h>
 
 #include <sofa/gui/common/ColourPickingVisitor.h>
 #include <sofa/component/statecontainer/MechanicalObject.h>
@@ -128,6 +129,8 @@ protected:
 
 
     sofa::simulation::NodeSPtr     mouseNode;
+    /// Pipeline the mouse ray is registered in while the ray is active
+    sofa::core::sptr<core::collision::Pipeline> m_rayPipeline;
     MouseContainer::SPtr      mouseContainer;
     sofa::core::sptr<MouseCollisionModel> mouseCollision;
 

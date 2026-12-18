@@ -202,6 +202,12 @@ void PickHandler::activateRay(int width, int height, core::objectmodel::BaseNode
         {
             root->addChild(mouseNode);
             interaction->attach(mouseNode.get());
+
+            // The mouse ray is added after the scene init: register it explicitly, as
+            // pipelines may only process the collision models known at their init.
+            m_rayPipeline = root->getContext()->get<core::collision::Pipeline>(core::objectmodel::BaseContext::SearchRoot);
+            if (m_rayPipeline)
+                m_rayPipeline->addCollisionModel(mouseCollision.get());
         }
 
         if( pickingMethod == SELECTION_BUFFER)
@@ -216,6 +222,12 @@ void PickHandler::deactivateRay()
 {
     if (interactorInUse )
     {
+        if (m_rayPipeline)
+        {
+            m_rayPipeline->removeCollisionModel(mouseCollision.get());
+            m_rayPipeline.reset();
+        }
+
         if (mouseNode)
             mouseNode->detachFromGraph();
 
