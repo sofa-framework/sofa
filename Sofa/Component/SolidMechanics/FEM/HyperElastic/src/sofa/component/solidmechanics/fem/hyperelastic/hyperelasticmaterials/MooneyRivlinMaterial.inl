@@ -48,7 +48,7 @@ auto MooneyRivlinMaterial<DataTypes>::secondPiolaKirchhoffStress(Strain<DataType
     const auto S_isochoric = [this, J, &strain, &C_1, &C]()
     {
         static constexpr auto& I = Strain<DataTypes>::identity;
-        static constexpr Real dim_1 = static_cast<Real>(1) / static_cast<Real>(spatial_dimensions);
+        static const Real dim_1 = static_cast<Real>(1) / static_cast<Real>(spatial_dimensions);
 
         const auto mu10 = m_mu10.getValue();
         const auto mu01 = m_mu01.getValue();
@@ -74,7 +74,7 @@ auto MooneyRivlinMaterial<DataTypes>::secondPiolaKirchhoffStress(Strain<DataType
 template <class DataTypes>
 auto MooneyRivlinMaterial<DataTypes>::elasticityTensor(Strain<DataTypes>& strain) -> ElasticityTensor
 {
-    static constexpr Real dim_1 = static_cast<Real>(1) / static_cast<Real>(spatial_dimensions);
+    static const Real dim_1 = static_cast<Real>(1) / static_cast<Real>(spatial_dimensions);
     const auto& C = strain.getRightCauchyGreenTensor();
     const auto J = strain.getDeterminantDeformationGradient();
     const auto logJ = log(J);
@@ -133,10 +133,10 @@ template <class DataTypes>
 auto MooneyRivlinMaterial<DataTypes>::strainEnergyDensity(Strain<DataTypes>& strain) -> Real
 {
     static constexpr Real dim = static_cast<Real>(spatial_dimensions);
-    static constexpr Real dim_1 = static_cast<Real>(1) / dim;
+    static const Real dim_1 = static_cast<Real>(1) / dim;
 
     // value of I2 in the rest configuration (C = I)
-    static constexpr Real restInvariant2 = static_cast<Real>(0.5) * dim * (dim - static_cast<Real>(1));
+    static const Real restInvariant2 = static_cast<Real>(0.5) * dim * (dim - static_cast<Real>(1));
 
     const auto J = strain.getDeterminantDeformationGradient();
     assert(J > 0);

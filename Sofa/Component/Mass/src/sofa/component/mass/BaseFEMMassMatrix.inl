@@ -269,7 +269,8 @@ void BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::initializeGloba
 
                               const auto& value = elementMatrix(i, j);
                               constexpr Real tolerance { 1e-12 };
-                              if (std::abs(value) > tolerance)
+                              using std::abs;
+                              if (abs(value) > tolerance)
                               {
                                   m_globalMatrix.add(node_i, node_j, value);
                               }
@@ -298,7 +299,7 @@ void BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::buildMassMatrix
 
             for (typename GlobalMatrixType::Index d = 0; d < static_cast<typename GlobalMatrixType::Index>(field_dimensions); ++d)
             {
-                matrices->add(rowId * field_dimensions + d, columnId * field_dimensions + d, value);
+                matrices->add(rowId * field_dimensions + d, columnId * field_dimensions + d, sofa::type::toFloatingPoint(value));
             }
         }
     }
@@ -380,7 +381,7 @@ SReal BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::getKineticEner
     if (this->isComponentStateInvalid())
         return 0_sreal;
 
-    SReal kineticEnergy = 0.0;
+    Real kineticEnergy = 0;
     auto vAccessor = sofa::helper::getReadAccessor(v);
 
     for (std::size_t xi = 0; xi < m_globalMatrix.rowIndex.size(); ++xi)
@@ -396,7 +397,7 @@ SReal BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::getKineticEner
         }
     }
 
-    return kineticEnergy / 2_sreal;
+    return sofa::type::toFloatingPoint(kineticEnergy) / 2_sreal;
 }
 
 }  // namespace sofa::component::mass

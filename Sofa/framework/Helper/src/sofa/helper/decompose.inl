@@ -640,7 +640,8 @@ Real Decompose<Real>::polarDecomposition( const type::Mat<3,3,Real>& M, type::Ma
     Real MadjT_one = oneNorm(MadjTk);
     Real MadjT_inf = infNorm(MadjTk);
 
-    Real gamma = sqrt(sqrt((MadjT_one * MadjT_inf) / (M_oneNorm * M_infNorm)) / fabs(det));
+    using std::abs; // found by argument-dependent lookup for the Real which are not floating-point types
+    Real gamma = sqrt(sqrt((MadjT_one * MadjT_inf) / (M_oneNorm * M_infNorm)) / abs(det));
     Real g1 = gamma * static_cast<Real>(0.5);
     Real g2 = static_cast<Real>(0.5) / (gamma * det);
 
@@ -703,7 +704,8 @@ Real Decompose<Real>::polarDecomposition( const type::Mat<3,3,Real>& M, type::Ma
     Real MadjT_one = oneNorm(MadjTk);
     Real MadjT_inf = infNorm(MadjTk);
 
-    Real gamma = sqrt(sqrt((MadjT_one * MadjT_inf) / (M_oneNorm * M_infNorm)) / fabs(det));
+    using std::abs; // found by argument-dependent lookup for the Real which are not floating-point types
+    Real gamma = sqrt(sqrt((MadjT_one * MadjT_inf) / (M_oneNorm * M_infNorm)) / abs(det));
     Real g1 = gamma * static_cast<Real>(0.5);
     Real g2 = static_cast<Real>(0.5) / (gamma * det);
 

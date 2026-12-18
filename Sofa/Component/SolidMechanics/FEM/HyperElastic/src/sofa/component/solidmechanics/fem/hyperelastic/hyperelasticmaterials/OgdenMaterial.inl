@@ -218,8 +218,9 @@ auto OgdenMaterial<DataTypes>::elasticityTensor(Strain<DataTypes>& strain) -> El
                             // Eigenvalue multiplicity (val1 == val2) causes an indeterminate form;
                             // In that case, the limit of the expression is used
                             constexpr Real tol = static_cast<Real>(1e-8);
-                            const Real maxEval = std::max(std::fabs(eigenvalues(n)), std::fabs(eigenvalues(m)));
-                            const bool isDegenerate = std::fabs(eigenvalues(n) - eigenvalues(m)) < maxEval * tol;
+                            using std::abs;
+                            const Real maxEval = std::max(abs(eigenvalues(n)), abs(eigenvalues(m)));
+                            const bool isDegenerate = abs(eigenvalues(n) - eigenvalues(m)) < maxEval * tol;
                             const Real eigenvalueMultiplier = isDegenerate
                                 ? aBy2Minus1[p] * eigenvaluePowers2[p](n) 
                                 : (eigenvaluePowers1[p](n) - eigenvaluePowers1[p](m)) / (eigenvalues(n) - eigenvalues(m));
