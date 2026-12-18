@@ -331,9 +331,9 @@ void NewtonRaphson::newtonSolve(const core::ExecParams* params, core::Constraint
             msg_warning_when(printLog)<<"Line-search didn't improve anything ! Making the full newton step...";
 
             //LineSearch didn't improve anything let's advance one full step of Newton.
-            intHelper.updateStatesFromLinearSolution( 1.0 - bestalpha, true);
+            intHelper.updateStatesFromLinearSolution( newtonStepSize - bestalpha, true);
             newResidual = intHelper.evaluateResidual(true);
-            bestalpha = 1.0;
+            bestalpha = newtonStepSize;
         }
 
         msg_info_when(printLog)<<"Best alpha : "<<bestalpha;
