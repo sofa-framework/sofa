@@ -202,6 +202,24 @@ std::set< std::string > CompositeCollisionPipeline::getResponseList() const
     return BaseSubCollisionPipeline::getResponseList();
 }
 
+void CompositeCollisionPipeline::addCollisionModel(CollisionModel* collisionModel)
+{
+    for (const auto& subPipeline : l_subCollisionPipelines)
+    {
+        if (subPipeline)
+            subPipeline->addCollisionModel(collisionModel);
+    }
+}
+
+void CompositeCollisionPipeline::removeCollisionModel(CollisionModel* collisionModel)
+{
+    for (const auto& subPipeline : l_subCollisionPipelines)
+    {
+        if (subPipeline)
+            subPipeline->removeCollisionModel(collisionModel);
+    }
+}
+
 /// Entry point for collision reset phase, called by the simulation loop.
 void CompositeCollisionPipeline::computeCollisionReset()
 {
