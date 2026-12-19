@@ -248,6 +248,7 @@ public:
 
     void endIntegration(const core::ExecParams* params, SReal dt) override;
 
+    SOFA_CORE_DEPRECATED_ACCUMULATEFORCE()
     void accumulateForce(const core::ExecParams* params, core::VecDerivId f = core::vec_id::write_access::force) override; // see BaseMechanicalState::accumulateForce(const ExecParams*, VecId) override
 
     /// Increment the index of the given VecCoordId, so that all 'allocated' vectors in this state have a lower index
