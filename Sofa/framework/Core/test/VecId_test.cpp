@@ -237,23 +237,53 @@ TEST(TVecId, NullAndIsNull)
     static_assert(std::is_assignable_v<VecId&, VecCoordId>);
 }
 
+TEST(TVecId, ConstructorFromVecIdEnum)
+{
+    using namespace sofa::core;
+
+    constexpr VecCoordId position(vec_id::Coord::POSITION);
+    EXPECT_EQ(position.getType(), VecType::V_COORD);
+    EXPECT_EQ(position.getIndex(), static_cast<unsigned int>(vec_id::Coord::POSITION));
+    EXPECT_EQ(position, vec_id::write_access::position);
+
+    constexpr ConstVecDerivId force(vec_id::Deriv::FORCE);
+    EXPECT_EQ(force.getType(), VecType::V_DERIV);
+    EXPECT_EQ(force, vec_id::read_access::force);
+
+    constexpr MatrixDerivId jacobian(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN);
+    EXPECT_EQ(jacobian.getType(), VecType::V_MATDERIV);
+    EXPECT_EQ(jacobian, vec_id::write_access::constraintJacobian);
+
+    // The enum must match the type of vector
+    static_assert(std::is_constructible_v<VecCoordId, vec_id::Coord>);
+    static_assert(!std::is_constructible_v<VecCoordId, vec_id::Deriv>);
+    static_assert(!std::is_constructible_v<VecDerivId, vec_id::MatrixDeriv>);
+    static_assert(!std::is_constructible_v<MatrixDerivId, vec_id::Coord>);
+
+    // A generic id cannot be built from these enums: its type would be ambiguous
+    static_assert(!std::is_constructible_v<VecId, vec_id::Coord>);
+
+    // The constructor is explicit
+    static_assert(!std::is_convertible_v<vec_id::Coord, VecCoordId>);
+}
+
 TEST(TVecId, DynamicIndex)
 {
     using namespace sofa::core;
 
-    EXPECT_EQ((TStandardVec<VecType::V_COORD, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_COORD, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_COORD, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(vec_id::Coord::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_COORD, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(vec_id::Coord::DYNAMIC_INDEX));
 
-    EXPECT_EQ((TStandardVec<VecType::V_DERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_DERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_DERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(vec_id::Deriv::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_DERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(vec_id::Deriv::DYNAMIC_INDEX));
 
-    EXPECT_EQ((TStandardVec<VecType::V_MATDERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_MATDERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_MATDERIV, V_READ>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(vec_id::MatrixDeriv::DYNAMIC_INDEX));
+    EXPECT_EQ((TVecId<VecType::V_MATDERIV, V_WRITE>::V_FIRST_DYNAMIC_INDEX), static_cast<uint8_t>(vec_id::MatrixDeriv::DYNAMIC_INDEX));
 
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_COORD)), static_cast<uint8_t>(CoordState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_DERIV)), static_cast<uint8_t>(DerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_MATDERIV)), static_cast<uint8_t>(MatrixDerivState::DYNAMIC_INDEX));
-    EXPECT_EQ((TStandardVec<VecType::V_ALL, V_READ>::getFirstDynamicIndex(VecType::V_ALL)), 0u);
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_COORD), static_cast<uint8_t>(vec_id::Coord::DYNAMIC_INDEX));
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_DERIV), static_cast<uint8_t>(vec_id::Deriv::DYNAMIC_INDEX));
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_MATDERIV), static_cast<uint8_t>(vec_id::MatrixDeriv::DYNAMIC_INDEX));
+    EXPECT_EQ(getFirstDynamicIndex(VecType::V_ALL), 0u);
 }
 
 TEST(TVecId, CopyConstructorsAllCombinations)
@@ -494,62 +524,62 @@ TEST(TVecId, Groups)
     using namespace sofa::core;
 
     // Coord groups
-    EXPECT_EQ(VecCoordId::state<CoordState::NULL_STATE>().getGroup(), "");
-    EXPECT_EQ(VecCoordId::state<CoordState::POSITION>().getGroup(), "States");
-    EXPECT_EQ(VecCoordId::state<CoordState::REST_POSITION>().getGroup(), "Rest States");
-    EXPECT_EQ(VecCoordId::state<CoordState::FREE_POSITION>().getGroup(), "Free Motion");
-    EXPECT_EQ(VecCoordId::state<CoordState::RESET_POSITION>().getGroup(), "States");
+    EXPECT_EQ(VecCoordId(vec_id::Coord::NULL_STATE).getGroup(), "");
+    EXPECT_EQ(VecCoordId(vec_id::Coord::POSITION).getGroup(), "States");
+    EXPECT_EQ(VecCoordId(vec_id::Coord::REST_POSITION).getGroup(), "Rest States");
+    EXPECT_EQ(VecCoordId(vec_id::Coord::FREE_POSITION).getGroup(), "Free Motion");
+    EXPECT_EQ(VecCoordId(vec_id::Coord::RESET_POSITION).getGroup(), "States");
     EXPECT_EQ(VecCoordId(99).getGroup(), "");
 
-    EXPECT_EQ(ConstVecCoordId::state<CoordState::NULL_STATE>().getGroup(), "");
-    EXPECT_EQ(ConstVecCoordId::state<CoordState::POSITION>().getGroup(), "States");
-    EXPECT_EQ(ConstVecCoordId::state<CoordState::REST_POSITION>().getGroup(), "Rest States");
-    EXPECT_EQ(ConstVecCoordId::state<CoordState::FREE_POSITION>().getGroup(), "Free Motion");
-    EXPECT_EQ(ConstVecCoordId::state<CoordState::RESET_POSITION>().getGroup(), "States");
+    EXPECT_EQ(ConstVecCoordId(vec_id::Coord::NULL_STATE).getGroup(), "");
+    EXPECT_EQ(ConstVecCoordId(vec_id::Coord::POSITION).getGroup(), "States");
+    EXPECT_EQ(ConstVecCoordId(vec_id::Coord::REST_POSITION).getGroup(), "Rest States");
+    EXPECT_EQ(ConstVecCoordId(vec_id::Coord::FREE_POSITION).getGroup(), "Free Motion");
+    EXPECT_EQ(ConstVecCoordId(vec_id::Coord::RESET_POSITION).getGroup(), "States");
     EXPECT_EQ(ConstVecCoordId(99).getGroup(), "");
 
     // Deriv groups
-    EXPECT_EQ(VecDerivId::state<DerivState::NULL_STATE>().getGroup(), "");
-    EXPECT_EQ(VecDerivId::state<DerivState::VELOCITY>().getGroup(), "States");
-    EXPECT_EQ(VecDerivId::state<DerivState::DX>().getGroup(), "States");
-    EXPECT_EQ(VecDerivId::state<DerivState::NORMAL>().getGroup(), "States");
-    EXPECT_EQ(VecDerivId::state<DerivState::RESET_VELOCITY>().getGroup(), "States");
-    EXPECT_EQ(VecDerivId::state<DerivState::FREE_VELOCITY>().getGroup(), "Free Motion");
-    EXPECT_EQ(VecDerivId::state<DerivState::FORCE>().getGroup(), "Force");
-    EXPECT_EQ(VecDerivId::state<DerivState::DFORCE>().getGroup(), "Force");
-    EXPECT_EQ(VecDerivId::state<DerivState::EXTERNAL_FORCE>().getGroup(), "Force");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::NULL_STATE).getGroup(), "");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::VELOCITY).getGroup(), "States");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::DX).getGroup(), "States");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::NORMAL).getGroup(), "States");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::RESET_VELOCITY).getGroup(), "States");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::FREE_VELOCITY).getGroup(), "Free Motion");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::FORCE).getGroup(), "Force");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::DFORCE).getGroup(), "Force");
+    EXPECT_EQ(VecDerivId(vec_id::Deriv::EXTERNAL_FORCE).getGroup(), "Force");
     EXPECT_EQ(VecDerivId(99).getGroup(), "");
 
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::NULL_STATE>().getGroup(), "");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::VELOCITY>().getGroup(), "States");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::DX>().getGroup(), "States");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::NORMAL>().getGroup(), "States");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::RESET_VELOCITY>().getGroup(), "States");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::FREE_VELOCITY>().getGroup(), "Free Motion");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::FORCE>().getGroup(), "Force");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::DFORCE>().getGroup(), "Force");
-    EXPECT_EQ(ConstVecDerivId::state<DerivState::EXTERNAL_FORCE>().getGroup(), "Force");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::NULL_STATE).getGroup(), "");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::VELOCITY).getGroup(), "States");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::DX).getGroup(), "States");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::NORMAL).getGroup(), "States");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::RESET_VELOCITY).getGroup(), "States");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::FREE_VELOCITY).getGroup(), "Free Motion");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::FORCE).getGroup(), "Force");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::DFORCE).getGroup(), "Force");
+    EXPECT_EQ(ConstVecDerivId(vec_id::Deriv::EXTERNAL_FORCE).getGroup(), "Force");
     EXPECT_EQ(ConstVecDerivId(99).getGroup(), "");
 
     // Matrix Deriv groups
-    EXPECT_EQ(MatrixDerivId::state<MatrixDerivState::NULL_STATE>().getGroup(), "");
-    EXPECT_EQ(MatrixDerivId::state<MatrixDerivState::CONSTRAINT_JACOBIAN>().getGroup(), "Jacobian");
-    EXPECT_EQ(MatrixDerivId::state<MatrixDerivState::MAPPING_JACOBIAN>().getGroup(), "Jacobian");
+    EXPECT_EQ(MatrixDerivId(vec_id::MatrixDeriv::NULL_STATE).getGroup(), "");
+    EXPECT_EQ(MatrixDerivId(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN).getGroup(), "Jacobian");
+    EXPECT_EQ(MatrixDerivId(vec_id::MatrixDeriv::MAPPING_JACOBIAN).getGroup(), "Jacobian");
     EXPECT_EQ(MatrixDerivId(99).getGroup(), "");
 
-    EXPECT_EQ(ConstMatrixDerivId::state<MatrixDerivState::NULL_STATE>().getGroup(), "");
-    EXPECT_EQ(ConstMatrixDerivId::state<MatrixDerivState::CONSTRAINT_JACOBIAN>().getGroup(), "Jacobian");
-    EXPECT_EQ(ConstMatrixDerivId::state<MatrixDerivState::MAPPING_JACOBIAN>().getGroup(), "Jacobian");
+    EXPECT_EQ(ConstMatrixDerivId(vec_id::MatrixDeriv::NULL_STATE).getGroup(), "");
+    EXPECT_EQ(ConstMatrixDerivId(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN).getGroup(), "Jacobian");
+    EXPECT_EQ(ConstMatrixDerivId(vec_id::MatrixDeriv::MAPPING_JACOBIAN).getGroup(), "Jacobian");
     EXPECT_EQ(ConstMatrixDerivId(99).getGroup(), "");
 
     // Generic VecType::V_ALL groups
-    EXPECT_EQ(VecId(VecType::V_COORD, static_cast<unsigned int>(CoordState::POSITION)).getGroup(), "States");
-    EXPECT_EQ(VecId(VecType::V_DERIV, static_cast<unsigned int>(DerivState::FORCE)).getGroup(), "Force");
-    EXPECT_EQ(VecId(VecType::V_MATDERIV, static_cast<unsigned int>(MatrixDerivState::CONSTRAINT_JACOBIAN)).getGroup(), "Jacobian");
+    EXPECT_EQ(VecId(VecType::V_COORD, static_cast<unsigned int>(vec_id::Coord::POSITION)).getGroup(), "States");
+    EXPECT_EQ(VecId(VecType::V_DERIV, static_cast<unsigned int>(vec_id::Deriv::FORCE)).getGroup(), "Force");
+    EXPECT_EQ(VecId(VecType::V_MATDERIV, static_cast<unsigned int>(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN)).getGroup(), "Jacobian");
 
-    EXPECT_EQ(ConstVecId(VecType::V_COORD, static_cast<unsigned int>(CoordState::POSITION)).getGroup(), "States");
-    EXPECT_EQ(ConstVecId(VecType::V_DERIV, static_cast<unsigned int>(DerivState::FORCE)).getGroup(), "Force");
-    EXPECT_EQ(ConstVecId(VecType::V_MATDERIV, static_cast<unsigned int>(MatrixDerivState::CONSTRAINT_JACOBIAN)).getGroup(), "Jacobian");
+    EXPECT_EQ(ConstVecId(VecType::V_COORD, static_cast<unsigned int>(vec_id::Coord::POSITION)).getGroup(), "States");
+    EXPECT_EQ(ConstVecId(VecType::V_DERIV, static_cast<unsigned int>(vec_id::Deriv::FORCE)).getGroup(), "Force");
+    EXPECT_EQ(ConstVecId(VecType::V_MATDERIV, static_cast<unsigned int>(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN)).getGroup(), "Jacobian");
 
 }
 
@@ -564,8 +594,8 @@ TEST(TVecId, DynamicAndCustomNames)
     EXPECT_EQ(VecDerivId(10).getName(), "10(V_DERIV)");
 
     EXPECT_EQ(MatrixDerivId::null().getName(), "null(V_MATDERIV)");
-    EXPECT_EQ(MatrixDerivId::state<MatrixDerivState::CONSTRAINT_JACOBIAN>().getName(), "holonomic(V_MATDERIV)");
-    EXPECT_EQ(MatrixDerivId::state<MatrixDerivState::MAPPING_JACOBIAN>().getName(), "nonHolonomic(V_MATDERIV)");
+    EXPECT_EQ(MatrixDerivId(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN).getName(), "holonomic(V_MATDERIV)");
+    EXPECT_EQ(MatrixDerivId(vec_id::MatrixDeriv::MAPPING_JACOBIAN).getName(), "nonHolonomic(V_MATDERIV)");
     EXPECT_EQ(MatrixDerivId(10).getName(), "10(V_MATDERIV)");
 
     // Generic VecType::V_ALL dynamic names
@@ -584,12 +614,12 @@ TEST(TVecId, StreamOperator)
         EXPECT_EQ(ss.str(), vecId.getName());
     };
 
-    testStream(VecCoordId::state<CoordState::POSITION>());
-    testStream(ConstVecCoordId::state<CoordState::REST_POSITION>());
-    testStream(VecDerivId::state<DerivState::VELOCITY>());
-    testStream(ConstVecDerivId::state<DerivState::FORCE>());
-    testStream(MatrixDerivId::state<MatrixDerivState::CONSTRAINT_JACOBIAN>());
-    testStream(ConstMatrixDerivId::state<MatrixDerivState::MAPPING_JACOBIAN>());
+    testStream(VecCoordId(vec_id::Coord::POSITION));
+    testStream(ConstVecCoordId(vec_id::Coord::REST_POSITION));
+    testStream(VecDerivId(vec_id::Deriv::VELOCITY));
+    testStream(ConstVecDerivId(vec_id::Deriv::FORCE));
+    testStream(MatrixDerivId(vec_id::MatrixDeriv::CONSTRAINT_JACOBIAN));
+    testStream(ConstMatrixDerivId(vec_id::MatrixDeriv::MAPPING_JACOBIAN));
     testStream(VecId(VecType::V_COORD, 42));
     testStream(ConstVecId(VecType::V_DERIV, 24));
 }
