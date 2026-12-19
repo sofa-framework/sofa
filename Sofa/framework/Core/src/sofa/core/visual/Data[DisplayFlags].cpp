@@ -32,7 +32,7 @@ void showErrorUnkownFlag(sofa::core::visual::DisplayFlags& value, sofa::core::ob
 
         std::stringstream tmp;
         tmp << "Unknown flag '" << unknownFlag << "'" << ". The closest existing ones:" << msgendl;
-        for(auto& [name, score] : sofa::helper::getClosestMatch(unknownFlag, allFlagNames, 2, 0.6))
+        for(auto& [name, score] : sofa::helper::getClosestMatch(unknownFlag, allFlagNames, 2, 0.6_sreal))
         {
             tmp << "\t" << "- " << name << " ("+ std::to_string((int)(100*score))+"% match)" << msgendl;
         }

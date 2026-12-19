@@ -482,7 +482,7 @@ auto TriangleSetGeometryAlgorithms< DataTypes >::computeTriangleBarycoefs(
     const sofa::type::Vec<3,Real> &p) const -> sofa::type::vector<SReal>
 {
     const auto coefs = computeTriangleBarycentricCoordinates(ind_t, p, false);
-    return sofa::type::vector<SReal>{ coefs[0], coefs[1], coefs[2] };
+    return sofa::type::vector<SReal>{ SReal(coefs[0]), SReal(coefs[1]), SReal(coefs[2]) };
 }
 
 template<class DataTypes>
@@ -507,7 +507,7 @@ auto TriangleSetGeometryAlgorithms< DataTypes >::computeRestTriangleBarycoefs(
     const sofa::type::Vec<3, Real>& p) const -> sofa::type::vector<SReal>
 {
     const auto coefs = computeTriangleBarycentricCoordinates(ind_t, p, true);
-    return sofa::type::vector<SReal>{ coefs[0], coefs[1], coefs[2] };
+    return sofa::type::vector<SReal>{ SReal(coefs[0]), SReal(coefs[1]), SReal(coefs[2]) };
 }
 
 // barycentric coefficients of point p in triangle whose vertices are indexed by (ind_p1,ind_p2,ind_p3)
@@ -2280,7 +2280,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     // check first point here:
     if (_elemBorders[0] == sofa::geometry::ElementType::TRIANGLE)
     {
-        type::vector<SReal> _coefs = { _coefsTris[0][0], _coefsTris[0][1], _coefsTris[0][2] };
+        type::vector<SReal> _coefs = { SReal(_coefsTris[0][0]), SReal(_coefsTris[0][1]), SReal(_coefsTris[0][2]) };
         type::vector<PointID> _ancestors = { theTris[0][0] , theTris[0][1], theTris[0][2] };
         PointID uniqID = getUniqueId(theTris[0][0], theTris[0][1], theTris[0][2]);
 
@@ -2295,7 +2295,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     for (unsigned int i = 0; i < edges_list.size(); ++i)
     {
         const Edge& edge = edges[edges_list[i]];
-        type::vector<SReal> _coefs = { coords_list[i], 1.0 - coords_list[i] };
+        type::vector<SReal> _coefs = { SReal(coords_list[i]), SReal(1.0 - coords_list[i]) };
         type::vector<PointID> _ancestors = { edge[0], edge[1] };
 
         PointID uniqID = getUniqueId(edge[0], edge[1]);
@@ -2353,7 +2353,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     // check last point here:
     if (_elemBorders[1] == sofa::geometry::ElementType::TRIANGLE)
     {
-        type::vector<SReal> _coefs = { _coefsTris[1][0], _coefsTris[1][1], _coefsTris[1][2] };
+        type::vector<SReal> _coefs = { SReal(_coefsTris[1][0]), SReal(_coefsTris[1][1]), SReal(_coefsTris[1][2]) };
         type::vector<PointID> _ancestors = { theTris[1][0] , theTris[1][1], theTris[1][2] };
         PointID uniqID = getUniqueId(theTris[1][0], theTris[1][1], theTris[1][2]);
 
@@ -3246,7 +3246,7 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongLinesList(
             a_first_ancestors.push_back(ta[1]);
             a_first_ancestors.push_back(ta[2]);
             p_ancestors.push_back(a_first_ancestors);
-            p_baryCoefs.push_back(sofa::type::vector<SReal>{ a_baryCoefs[0], a_baryCoefs[1], a_baryCoefs[2] });
+            p_baryCoefs.push_back(sofa::type::vector<SReal>{ SReal(a_baryCoefs[0]), SReal(a_baryCoefs[1]), SReal(a_baryCoefs[2]) });
 
             acc_nb_points = acc_nb_points + 1;
 
@@ -3531,7 +3531,7 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongLinesList(
             b_first_ancestors.push_back(tb[1]);
             b_first_ancestors.push_back(tb[2]);
             p_ancestors.push_back(b_first_ancestors);
-            p_baryCoefs.push_back(sofa::type::vector<SReal>{ b_baryCoefs[0], b_baryCoefs[1], b_baryCoefs[2] });
+            p_baryCoefs.push_back(sofa::type::vector<SReal>{ SReal(b_baryCoefs[0]), SReal(b_baryCoefs[1]), SReal(b_baryCoefs[2]) });
 
             acc_nb_points = acc_nb_points + 1;
 
@@ -4519,7 +4519,7 @@ int TriangleSetGeometryAlgorithms<DataTypes>::SplitAlongPath(PointID ind_A, Coor
                 sofa::type::Vec<3, Real> p1; DataTypes::get(p1[0], p1[1], p1[2], positions[secondAncestor]);
                 sofa::type::Vec<3, Real> p2; DataTypes::get(p2[0], p2[1], p2[2], positions[thirdAncestor]);
                 const auto coefs = sofa::geometry::Triangle::getBarycentricCoordinates(SnapedCoord, p0, p1, p2);
-                coefs2Snap[i] = sofa::type::vector<SReal>{ coefs[0], coefs[1], coefs[2] };
+                coefs2Snap[i] = sofa::type::vector<SReal>{ SReal(coefs[0]), SReal(coefs[1]), SReal(coefs[2]) };
                 ancestors2Snap[i].push_back((PointID)points2Snap[i][6]);
             }
             else
