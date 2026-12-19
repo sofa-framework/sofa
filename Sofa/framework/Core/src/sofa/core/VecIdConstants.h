@@ -21,7 +21,7 @@
 ******************************************************************************/
 #pragma once
 
-#include <sofa/core/VecId.h>
+#include <sofa/core/TVecId.h>
 
 namespace sofa::core
 {
