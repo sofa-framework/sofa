@@ -34,6 +34,7 @@ FEMForceField<DataTypes, SpatialTypes, ElementType>::FEMForceField()
     , d_elementSpace(initData(&d_elementSpace, static_cast<sofa::Real_t<SpatialTypes>>(0.125), "elementSpace", "When rendering, the space between elements"))
     , d_elementIndices(initData(&d_elementIndices, "elementIndices", "Indices of the elements contributing to the force field. If empty, all the elements contribute"))
     , d_elementWeights(initData(&d_elementWeights, "elementWeights", "Weights applied on the contribution of the elements, in the same order as elementIndices (or one per element of the topology if elementIndices is empty). If empty, the weights are 1"))
+    , d_elementGradients(initData(&d_elementGradients, "elementGradients", "Output: gradient of the energy of each element with respect to its degrees of freedom (e.g. the internal forces in mechanics), without the weight of the element. Only the values of the contributing elements are up-to-date"))
 {
     d_elementSpace.setGroup("Visualization");
 
@@ -42,6 +43,10 @@ FEMForceField<DataTypes, SpatialTypes, ElementType>::FEMForceField()
 
     d_elementIndices.setGroup("Element selection");
     d_elementWeights.setGroup("Element selection");
+
+    d_elementGradients.setReadOnly(true);
+    d_elementGradients.setPersistent(false);
+    d_elementGradients.setDisplayed(false);
 
     this->addUpdateCallback("validateElementSelection", {&d_elementIndices, &d_elementWeights},
         [this](const sofa::core::DataTracker&)
@@ -218,9 +223,11 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::addForce(
     if (this->l_topology == nullptr) return;
 
     const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
-    m_elementForce.resize(elements.size());
-
-    this->computeElementsForces(mparams, m_elementForce, positionAccessor.ref());
+    {
+        auto elementGradients = sofa::helper::getWriteOnlyAccessor(d_elementGradients);
+        elementGradients.resize(elements.size());
+        this->computeElementsForces(mparams, elementGradients.wref(), positionAccessor.ref());
+    }
 
     auto forceAccessor = sofa::helper::getWriteOnlyAccessor(f);
     if (forceAccessor.size() < positionAccessor.size())
@@ -259,17 +266,19 @@ void FEMForceField<DataTypes, SpatialTypes, ElementType>::dispatchElementForcesT
 {
     SCOPED_TIMER("DispatchElementForces");
 
+    const auto elementGradients = sofa::helper::getReadAccessor(d_elementGradients);
+
     forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
         const auto& element = elements[elementId];
-        const auto& elementForce = m_elementForce[elementId];
+        const auto& elementGradient = elementGradients[elementId];
 
         for (sofa::Size j = 0; j < trait::NumberOfNodesInElement; ++j)
         {
             auto& nodeForce = nodeForces[element[j]];
             for (sofa::Size k = 0; k < trait::field_dimensions; ++k)
             {
-                nodeForce[k] -= weight * elementForce[j * trait::field_dimensions + k];
+                nodeForce[k] -= weight * elementGradient[j * trait::field_dimensions + k];
             }
         }
     });

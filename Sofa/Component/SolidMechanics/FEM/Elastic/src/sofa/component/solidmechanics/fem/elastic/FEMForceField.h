@@ -88,6 +88,12 @@ public:
     /// topology if d_elementIndices is empty). Empty: all the weights are 1.
     sofa::Data<sofa::type::vector<SReal>> d_elementWeights;
 
+    /// Output: gradient of the energy of each element with respect to its degrees of freedom (e.g. the
+    /// internal forces in mechanics), as of the last call to addForce. The contribution of the element to
+    /// the force is the opposite. The weights are not applied, and only the values of the contributing
+    /// elements are up-to-date.
+    sofa::Data<sofa::type::vector<ElementGradient>> d_elementGradients;
+
 protected:
 
     FEMForceField();
@@ -176,9 +182,6 @@ protected:
 
     sofa::simulation::ForEachExecutionPolicy getExecutionPolicy(const sofa::Data<ComputeStrategy>& strategy) const;
 
-    /// Force in each element, without the weight of the element. Only the values of the contributing
-    /// elements are up-to-date.
-    sofa::type::vector<sofa::type::Vec<trait::NumberOfDofsInElement, sofa::Real_t<DataTypes>>> m_elementForce;
     sofa::type::vector<sofa::type::Vec<trait::NumberOfDofsInElement, sofa::Real_t<DataTypes>>> m_elementDForce;
 
     sofa::core::visual::DrawElementMesh<ElementType> m_drawMesh;
