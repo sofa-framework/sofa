@@ -67,6 +67,7 @@ set(HEADER_FILES
     ${SRC_ROOT}/State.inl
     ${SRC_ROOT}/StateVectorStorage.h
     ${SRC_ROOT}/StateVectorStorage.inl
+    ${SRC_ROOT}/TVecId.h
     ${SRC_ROOT}/VecId.h
     ${SRC_ROOT}/VecIdConstants.h
     ${SRC_ROOT}/behavior/BaseAnimationLoop.h
