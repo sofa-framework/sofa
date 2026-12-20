@@ -14,7 +14,8 @@
                 <MeshOBJLoader name="mesh2" filename="mesh/snake_body.obj"/>  
                 
                 <MergeVectors template="Data<double>" name="mergedPositions"  nbInputs="2" input1="@mesh1.position" input2="@mesh2.position" />
-                <MechanicalObject  template="Vec3"  position="@mergedPositions.output" showObject="True" />
+                <MechanicalObject name="dofs"  template="Vec3"  position="@mergedPositions.output" />
+                <VisualPointCloud template="Vec3" name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1"/>
                                 
     </Node>
 </Node>

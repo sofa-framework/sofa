@@ -22,14 +22,16 @@
     <CGLinearSolver iterations="3000" tolerance="1e-9" threshold="1e-9"/>
 
     <Node name="FixedPointNode">
-        <MechanicalObject name="dof" position="0 2 0  1 2 0  2 2 0  3 2 0" showIndices="true" showIndicesScale="0.1"/>
+        <MechanicalObject name="dof" position="0 2 0  1 2 0  2 2 0  3 2 0"/>
+        <VisualPointCloud name="dof_visual" position="@dof.position" drawMode="Point" pointSize="0.1" showIndices="true" indicesScale="0.1"/>
         <FixedProjectiveConstraint indices="0 1 2 3"/>
     </Node>
 
     <Node name="MassNode">
         <PointSetTopologyContainer name="container" position="2 1 0  0 1 0  1 1 0  3 1 0"/>
         <PointSetTopologyModifier name="modifier" />
-        <MechanicalObject name="dof" showIndices="true" showIndicesScale="0.1"/>
+        <MechanicalObject name="dof"/>
+        <VisualPointCloud position="@dof.position" drawMode="Point" pointSize="0.1" showIndices="true" indicesScale="0.1"/>
         <UniformMass name="mass" vertexMass="10"/>
         <TopologicalChangeProcessor useDataInputs="true" pointsToRemove="0 1" timeToRemove="1.2"/>
     </Node>

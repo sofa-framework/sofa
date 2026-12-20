@@ -9,7 +9,7 @@
     <DefaultAnimationLoop/>
     <EulerImplicitIntegrationScheme name="cg_odesolver" printLog="false"  rayleighStiffness="0" rayleighMass="0" />
     <CGLinearSolver iterations="25" name="linear solver" tolerance="1.0e-9" threshold="1.0e-9" />
-    <MechanicalObject template="Vec3" showObject="1" drawMode="1">
+    <MechanicalObject name="dofs" template="Vec3">
         <Attribute type="name">
             <Data value="particleDOF" />
         </Attribute>
@@ -41,6 +41,7 @@
             <Data value="1" />
         </Attribute>
     </MechanicalObject>
+    <VisualPointCloud template="Vec3" name="dofs_visual" position="@dofs.position" drawMode="Sphere" sphereRadius="0.1"/>
     <HermiteSplineProjectiveConstraint template="Vec3">
         <Attribute type="name">
             <Data value="thierry" />
