@@ -165,6 +165,23 @@ protected:
     void cleanLocalMatrices();
 
     /**
+     * Forget the matrix accumulators which are no longer valid: the associated component left the
+     * scene graph, or it has been destroyed and another component has been allocated at the same
+     * address (it happens for the components created by the collision response).
+     */
+    void removeStaleLocalMatrices();
+
+    template<Contribution c>
+    void removeStaleLocalMatrices();
+
+    /**
+     * Remove from the component the accumulators created by this linear system but forgotten since
+     * then, i.e. the component left the scene graph and is now back.
+     */
+    template<Contribution c>
+    void removeForgottenLocalMatrices(sofa::core::matrixaccumulator::get_component_type<c>* component);
+
+    /**
      * Return the element of the tuple corresponding to @c
      * Example: getLocalMatrixMap<Contribution::STIFFNESS>()
      */

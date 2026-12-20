@@ -390,6 +390,7 @@ template<class Matrix, class Vector>
 bool MatrixLinearSolver<Matrix,Vector>::addMInvJtLocal(Matrix * /*M*/,ResMatrixType * result,const JMatrixType * J, SReal fact)
 {
     auto* rhsVector = l_linearSystem->getRHSVector();
+    auto* lhsVector = l_linearSystem->getSolutionVector();
     for (typename JMatrixType::Index row = 0; row < J->rowSize(); ++row)
     {
         // STEP 1 : put each line of matrix Jt in the right hand term of the system
@@ -401,10 +402,10 @@ bool MatrixLinearSolver<Matrix,Vector>::addMInvJtLocal(Matrix * /*M*/,ResMatrixT
         // STEP 2 : solve the system :
         solveSystem();
 
-        // STEP 3 : project the result using matrix J
+        // STEP 3 : store the solution M^-1 * J^T (one row per row of J)
         for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
         {
-            result->add(row, i, rhsVector->element(i) * fact);
+            result->add(row, i, lhsVector->element(i) * fact);
         }
     }
 

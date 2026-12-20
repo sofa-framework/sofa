@@ -62,7 +62,7 @@ template <class DataTypes>
 UniformMass<DataTypes>::UniformMass()
     : d_vertexMass ( initData ( &d_vertexMass, MassType ( 1.0f ), "vertexMass", "Specify one single, positive, real value for the mass of each particle. \n"
                                                                                 "If unspecified or wrongly set, the totalMass information is used." ) )
-    , d_totalMass ( initData ( &d_totalMass, SReal(1.0), "totalMass", "Specify the total mass resulting from all particles. \n"
+    , d_totalMass ( initData ( &d_totalMass, Real(1.0), "totalMass", "Specify the total mass resulting from all particles. \n"
                                                                       "If unspecified or wrongly set, the default value is used: totalMass = 1.0") )
     , d_filenameMass ( initData ( &d_filenameMass, "filename", "rigid file to load the mass parameters" ) )
     , d_showCenterOfGravity ( initData ( &d_showCenterOfGravity, false, "showGravityCenter", "display the center of gravity of the system" ) )
@@ -136,7 +136,7 @@ void UniformMass<DataTypes>::setMass ( const MassType& m )
 }
 
 template <class DataTypes>
-void UniformMass<DataTypes>::setTotalMass ( SReal m )
+void UniformMass<DataTypes>::setTotalMass ( Real m )
 {
     Real currentTotalMass = d_totalMass.getValue();
     d_totalMass.setValue( m );
@@ -302,8 +302,8 @@ void UniformMass<DataTypes>::initFromVertexMass()
     //If the vertexMass attribute is set then the totalMass is computed from it
     //using the following formula: totalMass = vertexMass * number of particules
     const auto size = d_indices.getValue().size();
-    const SReal vertexMass = SReal(d_vertexMass.getValue());
-    const SReal totalMass = vertexMass * SReal(size);
+    const Real vertexMass = Real(d_vertexMass.getValue());
+    const Real totalMass = vertexMass * Real(size);
     d_totalMass.setValue(totalMass);
     msg_info() << "vertexMass information is used";
 }

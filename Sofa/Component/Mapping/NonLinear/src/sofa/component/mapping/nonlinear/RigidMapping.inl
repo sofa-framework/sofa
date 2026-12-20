@@ -240,53 +240,6 @@ void RigidMapping<TIn, TOut>::clear(sofa::Size reserve)
 }
 
 template <class TIn, class TOut>
-void RigidMapping<TIn, TOut>::setRepartition(sofa::Size value)
-{
-    msg_deprecated()<<"setRepartition function. Fill rigidIndexPerPoint instead.";
-
-    type::vector<unsigned int>& rigidIndexPerPoint = *d_rigidIndexPerPoint.beginWriteOnly();
-
-    const size_t size = this->toModel->getSize();
-
-    rigidIndexPerPoint.resize( size );
-
-    unsigned int idx = 0;
-    for( size_t i=0 ; i<size ; )
-    {
-         for( size_t j=0; j<value && i<size ; ++j, ++i )
-         {
-            rigidIndexPerPoint[i] = idx;
-         }
-         ++idx;
-    }
-
-    d_rigidIndexPerPoint.endEdit();
-}
-
-template <class TIn, class TOut>
-void RigidMapping<TIn, TOut>::setRepartition(sofa::type::vector<sofa::Size> values)
-{
-    msg_deprecated()<<"setRepartition function. Fill rigidIndexPerPoint instead.";
-
-    type::vector<unsigned int>& rigidIndexPerPoint = *d_rigidIndexPerPoint.beginWriteOnly();
-
-    const size_t size = this->toModel->getSize();
-
-    rigidIndexPerPoint.resize( size );
-
-    size_t i = 0;
-    for( unsigned int idx=0 ; idx<values.size() ; ++idx )
-    {
-         for( size_t j=0, jend=values[idx]; j<jend ; ++j, ++i )
-         {
-            rigidIndexPerPoint[i] = idx;
-         }
-    }
-
-    d_rigidIndexPerPoint.endEdit();
-}
-
-template <class TIn, class TOut>
 const typename RigidMapping<TIn, TOut>::OutVecCoord & RigidMapping<TIn, TOut>::getPoints() const
 {
     if (d_useX0.getValue())
@@ -795,17 +748,11 @@ void RigidMapping<TIn, TOut>::parse(core::objectmodel::BaseObjectDescription* ar
 {
     Inherit::parse(arg);
 
-    // to be backward compatible with previous data structure
-    const char* repartitionChar = arg->getAttribute("d_repartition");
-    if( repartitionChar )
-    {
-        msg_deprecated() << "parse: You are using a deprecated Data 'd_repartition', please use the new structure data rigidIndexPerPoint";
-
-        type::vector< unsigned int > repartition;
-        std::istringstream ss( repartitionChar );
-        repartition.read( ss );
-        setRepartition( repartition );
-    }
+    // the attribute 'repartition' (number of mapped points attached to each rigid frame) was
+    // replaced by rigidIndexPerPoint (index of the rigid frame of each mapped point)
+    msg_warning_when(arg->getAttribute("repartition") != nullptr)
+        << "The attribute 'repartition' (number of mapped points attached to each rigid frame) has been removed "
+           "and is ignored. Use '" << d_rigidIndexPerPoint.getName() << "' (index of the rigid frame of each mapped point) instead.";
 }
 
 } // namespace sofa::component::mapping::nonlinear

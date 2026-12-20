@@ -162,6 +162,13 @@ SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "Use BaseContext instead of Contex
 #endif
 
 #ifdef SOFA_BUILD_SOFA_CORE
+#define SOFA_CORE_DEPRECATED_ACCUMULATEFORCE()
+#else
+#define SOFA_CORE_DEPRECATED_ACCUMULATEFORCE() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "Use vOp to add the external forces instead: vOp(params, f, f, sofa::core::vec_id::read_access::externalForce, 1.0).")
+#endif
+
+#ifdef SOFA_BUILD_SOFA_CORE
 #define SOFA_ATTRIBUTE_DEPRECATED__ADDDFORCE_OVERLOAD()
 #else
 #define SOFA_ATTRIBUTE_DEPRECATED__ADDDFORCE_OVERLOAD() \
@@ -180,6 +187,13 @@ SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "Use BaseContext instead of Contex
 #else
 #define SOFA_CORE_DEPRECATED_ACCFROMF() \
 SOFA_ATTRIBUTE_DISABLED("v26.12", "v27.06", "Use solveLinearSystem instead of accFromF.")
+#endif
+
+#ifdef SOFA_BUILD_SOFA_CORE
+#define SOFA_CORE_DEPRECATED_MAPPING_DISABLE()
+#else
+#define SOFA_CORE_DEPRECATED_MAPPING_DISABLE() \
+    SOFA_ATTRIBUTE_DEPRECATED("v26.12", "v27.12", "BaseMapping::disable has no effect: it was empty in all mappings.")
 #endif
 
 #ifdef SOFA_BUILD_SOFA_CORE

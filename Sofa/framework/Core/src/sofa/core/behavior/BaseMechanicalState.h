@@ -203,6 +203,7 @@ public:
     { resetVec( params, a ); }
 
     /// Add stored external forces to F
+    SOFA_CORE_DEPRECATED_ACCUMULATEFORCE()
     virtual void accumulateForce( const ExecParams* params, VecDerivId f = vec_id::write_access::force )
     {
         vOp( params, f, f, sofa::core::vec_id::read_access::externalForce, 1.0 ); // f += externalForce

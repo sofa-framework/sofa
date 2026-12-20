@@ -25,6 +25,9 @@
 #include <sofa/core/objectmodel/BaseData.h>
 #include <sofa/core/loader/MeshLoader.h>
 
+#include <memory>
+#include <vector>
+
 namespace sofa::component::io::mesh::basevtkreader
 {
     class BaseVTKReader ;
@@ -60,6 +63,11 @@ protected:
     VTKFileType detectFileType(const char* filename);
 
     BaseVTKReader* reader;
+
+    /// Data created dynamically from the content of the file. Base::addData does
+    /// not take the ownership.
+    std::vector<std::unique_ptr<sofa::core::objectmodel::BaseData> > m_dynamicData;
+
     bool setInputsMesh();
     bool setInputsData();
 

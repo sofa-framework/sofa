@@ -49,6 +49,10 @@ using sofa::testing::BaseSimulationTest;
 
 #include <sofa/simpleapi/SimpleApi.h>
 
+#include <sofa/component/collision/geometry/RayCollisionModel.h>
+using sofa::component::collision::geometry::RayCollisionModel;
+#include <sofa/component/collision/response/contact/RayContact.h>
+
 namespace CollisionPipeline_test
 {
 
@@ -72,6 +76,10 @@ public:
     void checkCollisionPipelineWithMissingCollisionModel();
     int checkCollisionPipelineWithMonkeyValueForDepth(int value);
 
+    /// Load a pipeline and a triangle, then add a ray pointing at the triangle after the scene init
+    RayCollisionModel* loadSceneAndAddRayAfterInit();
+    sofa::core::collision::Pipeline* getPipeline();
+
     void doSetUp() override
     {
         this->loadPlugins({
@@ -79,7 +87,8 @@ public:
             Sofa.Component.Collision.Geometry,
             Sofa.Component.Collision.Detection.Algorithm,
             Sofa.Component.Collision.Detection.Intersection,
-            Sofa.Component.Collision.Response.Contact
+            Sofa.Component.Collision.Response.Contact,
+            Sofa.Component.Topology.Container.Constant
         });
     }
 
@@ -273,6 +282,91 @@ int TestCollisionPipeline::checkCollisionPipelineWithMonkeyValueForDepth(int dva
     return rv;
 }
 
+RayCollisionModel* TestCollisionPipeline::loadSceneAndAddRayAfterInit()
+{
+    std::stringstream scene ;
+    scene << "<?xml version='1.0'?>                                                          \n"
+             "<Node     name='Root' gravity='0 -9.81 0' time='0' animate='0' >               \n"
+             "  <CollisionPipeline name='pipeline'/>                                         \n"
+             "  <BruteForceBroadPhase/>                                                      \n"
+             "  <BVHNarrowPhase/>                                                            \n"
+             "  <CollisionResponse response='PenalityContactForceField'/>                    \n"
+             "  <DiscreteIntersection name='interaction'/>                                   \n"
+             "  <Node name='Triangle'>                                                       \n"
+             "      <MechanicalObject template='Vec3' position='0 0 0  1 0 0  0 1 0'/>       \n"
+             "      <MeshTopology triangles='0 1 2'/>                                        \n"
+             "      <TriangleCollisionModel name='TriangleModel'/>                           \n"
+             "  </Node>                                                                      \n"
+             "</Node>                                                                        \n" ;
+
+    root = SceneLoaderXML::loadFromMemory ("testscene", scene.str().c_str());
+    if (!root)
+        return nullptr;
+    root->init(sofa::core::execparams::defaultInstance()) ;
+
+    // Same situation as the GUI mouse ray: a collision model added once the scene is initialized
+    const Node::SPtr mouseNode = root->createChild("Mouse");
+    sofa::simpleapi::createObject(mouseNode, "MechanicalObject", {{"template", "Vec3"}, {"position", "0.25 0.25 1"}});
+    sofa::simpleapi::createObject(mouseNode, "RayCollisionModel", {{"name", "Ray"}, {"defaultLength", "10"}});
+    mouseNode->init(sofa::core::execparams::defaultInstance());
+
+    RayCollisionModel* ray = dynamic_cast<RayCollisionModel*>(mouseNode->getObject("Ray"));
+    if (ray)
+        ray->getRay(0).setDirection({0, 0, -1});
+    return ray;
+}
+
+sofa::core::collision::Pipeline* TestCollisionPipeline::getPipeline()
+{
+    return dynamic_cast<sofa::core::collision::Pipeline*>(root->getObject("pipeline"));
+}
+
+TEST_F(TestCollisionPipeline, collisionModelAddedAfterInitIsIgnoredUntilRegistered)
+{
+    EXPECT_MSG_NOEMIT(Error) ;
+
+    RayCollisionModel* ray = loadSceneAndAddRayAfterInit();
+    ASSERT_NE(ray, nullptr);
+    sofa::core::collision::Pipeline* pipeline = getPipeline();
+    ASSERT_NE(pipeline, nullptr);
+
+    pipeline->computeCollisions();
+    EXPECT_TRUE(ray->getContacts().empty());
+}
+
+TEST_F(TestCollisionPipeline, addCollisionModelAfterInit)
+{
+    EXPECT_MSG_NOEMIT(Error) ;
+
+    RayCollisionModel* ray = loadSceneAndAddRayAfterInit();
+    ASSERT_NE(ray, nullptr);
+    sofa::core::collision::Pipeline* pipeline = getPipeline();
+    ASSERT_NE(pipeline, nullptr);
+
+    pipeline->addCollisionModel(ray);
+    pipeline->addCollisionModel(ray); // registering twice must not duplicate the model
+    pipeline->computeCollisions();
+    ASSERT_EQ(ray->getContacts().size(), 1u);
+    EXPECT_EQ((*ray->getContacts().begin())->getDetectionOutputs().size(), 1u);
+}
+
+TEST_F(TestCollisionPipeline, removeCollisionModel)
+{
+    EXPECT_MSG_NOEMIT(Error) ;
+
+    RayCollisionModel* ray = loadSceneAndAddRayAfterInit();
+    ASSERT_NE(ray, nullptr);
+    sofa::core::collision::Pipeline* pipeline = getPipeline();
+    ASSERT_NE(pipeline, nullptr);
+
+    pipeline->addCollisionModel(ray);
+    pipeline->computeCollisions();
+    ASSERT_EQ(ray->getContacts().size(), 1u);
+
+    pipeline->removeCollisionModel(ray);
+    pipeline->computeCollisions();
+    EXPECT_TRUE(ray->getContacts().empty());
+}
 
 TEST_F(TestCollisionPipeline, checkCollisionPipelineWithNoAttributes)
 {

@@ -137,12 +137,12 @@ public:
 
     void clear(sofa::Size reserve = 0);
 
-    /// to give the number of mapped points attached to each rigid frame
-    /// @warning the mapped points must be sorted by their parent frame indices
-    /// for backward compatibility with previous data structure
-    void setRepartition(sofa::Size value);
-    void setRepartition(sofa::type::vector<sofa::Size> values);
+    SOFA_ATTRIBUTE_DISABLED__RIGIDMAPPING_SETREPARTITION()
+    void setRepartition(sofa::Size value) = delete;
+    SOFA_ATTRIBUTE_DISABLED__RIGIDMAPPING_SETREPARTITION()
+    void setRepartition(sofa::type::vector<sofa::Size> values) = delete;
 
+    /// Warns that the removed attribute 'repartition' is ignored
     void parse(core::objectmodel::BaseObjectDescription* arg) override;
 
     void getGlobalToLocalCoords(OutCoord& result, const InCoord& xfrom, const OutCoord& xto);
