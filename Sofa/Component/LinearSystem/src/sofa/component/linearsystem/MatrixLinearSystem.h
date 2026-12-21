@@ -89,6 +89,7 @@ public:
     Data< bool > d_applyProjectiveConstraints; ///< If true, projective constraints are applied on the global matrix
     Data< bool > d_applyMappedComponents; ///< If true, mapped components contribute to the global matrix
     Data< bool > d_checkIndices; ///< If true, indices are verified before being added in to the global matrix, favoring security over speed
+    Data< std::string > d_mappedMatrixTemplate; ///< Type of the matrices storing the contributions on mapped states, i.e. a template of MatrixProjectionMethod. If empty, scalar CRS matrices are used. A projection method in the scene graph takes precedence for its pair of mechanical states.
     Data< bool > d_parallelAssemblyIndependentMatrices; ///< If true, independent matrices (global matrix vs mapped matrices) are assembled in parallel
 
 protected:
