@@ -123,6 +123,7 @@ protected:
 
 #if !defined(SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP)
 extern template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> >;
+extern template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >;
 extern template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<linearalgebra::FullMatrix<SReal> >;
 #endif
 

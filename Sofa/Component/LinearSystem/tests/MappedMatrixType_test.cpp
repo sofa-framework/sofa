@@ -472,9 +472,9 @@ INSTANTIATE_TEST_SUITE_P(MatrixProjectionMethod, MappedMatrixType,
     ::testing::Values(
         MappedMatrixTypeParameters{"Default", {}},
         MappedMatrixTypeParameters{"ScalarCRS", {"CompressedRowSparseMatrixd"}},
-//BLOCK        MappedMatrixTypeParameters{"BlockCRS", {"CompressedRowSparseMatrixMat3x3d"}},
+        MappedMatrixTypeParameters{"BlockCRS", {"CompressedRowSparseMatrixMat3x3d"}},
         MappedMatrixTypeParameters{"FullMatrix", {"FullMatrix"}},
-//BLOCK        MappedMatrixTypeParameters{"BlockCRSInScene", explicitProjectionMethod<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >()},
+        MappedMatrixTypeParameters{"BlockCRSInScene", explicitProjectionMethod<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >()},
         MappedMatrixTypeParameters{"FullMatrixInScene", explicitProjectionMethod<FullMatrix<SReal> >()},
         MappedMatrixTypeParameters{"UnknownBaseMatrix", explicitProjectionMethod<MapMatrix>()},
         MappedMatrixTypeParameters{"NotABaseMatrix", explicitProjectionMethod<Triplets>()}),
@@ -491,5 +491,38 @@ TEST(MappedMatrixTypeSelection, unknownTemplate)
     expectSameMatrices(expected, actual);
 }
 
-//BLOCKTESTS
+/// A parent with DoFs of size 1 is compatible with 3x3 blocks, but not a mapped state
+void createSceneWithScalarStates(const Node::SPtr& root)
+{
+    const auto parent = createChild(root, "parent");
+    createObject(parent, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec1"}, {"position", "0 1 2 3"}});
+    const auto mapped = createChild(parent, "mapped");
+    createObject(mapped, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec1"}, {"position", "0 1 2 3"}});
+    createObject(mapped, "IdentityMapping", {{"template", "Vec1,Vec1"}});
+    createObject(mapped, "RestShapeSpringsForceField", {{"stiffness", "10"}, {"points", "0 1 2 3"}});
+}
+
+/// The states whose DoFs are not compatible with the size of the blocks fall back to the default type
+TEST(MappedMatrixTypeSelection, incompatibleBlockSizeFromLinearSystem)
+{
+    const auto expected = assemble(createSceneWithScalarStates, "MatrixLinearSystem", "CompressedRowSparseMatrixd", {});
+
+    helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
+    EXPECT_MSG_EMIT(Warning);
+    const auto actual = assemble(createSceneWithScalarStates, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+        {"CompressedRowSparseMatrixMat3x3d"});
+    expectSameMatrices(expected, actual);
+}
+
+TEST(MappedMatrixTypeSelection, incompatibleBlockSizeFromScene)
+{
+    const auto expected = assemble(createSceneWithScalarStates, "MatrixLinearSystem", "CompressedRowSparseMatrixd", {});
+
+    helper::logging::MessageDispatcher::addHandler(sofa::testing::MainGtestMessageHandler::getInstance());
+    EXPECT_MSG_EMIT(Error);
+    const auto actual = assemble(createSceneWithScalarStates, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+        explicitProjectionMethod<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >());
+    expectSameMatrices(expected, actual);
+}
+
 }

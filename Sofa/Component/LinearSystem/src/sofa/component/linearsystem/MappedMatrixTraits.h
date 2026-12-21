@@ -23,8 +23,12 @@
 #include <sofa/component/linearsystem/config.h>
 #include <sofa/linearalgebra/BaseMatrix.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <sofa/type/Mat.h>
 #include <sofa/type/Vec.h>
+#include <sofa/type/vector.h>
 #include <Eigen/Sparse>
+#include <limits>
+#include <numeric>
 
 namespace sofa::component::linearsystem
 {
@@ -259,6 +263,158 @@ struct MappedMatrixTraits<linearalgebra::CompressedRowSparseMatrix<TReal> >
         }
 
         addToGlobalMatrix(globalMatrix, JT_K_J, positionInGlobalMatrix);
+    }
+};
+
+/**
+ * CRS matrix with square blocks.
+ *
+ * The Jacobian matrices are scalar: the product benefits from the zeros in their blocks (they are
+ * often diagonal), and the size of the DoFs of the parent states does not need to be a multiple of
+ * the size of the blocks.
+ */
+template<sofa::Size N, class TReal>
+struct MappedMatrixTraits<linearalgebra::CompressedRowSparseMatrix<type::Mat<N, N, TReal> > >
+    : CompressedMappedMatrixTraits<type::Mat<N, N, TReal> >
+{
+    using Base = CompressedMappedMatrixTraits<type::Mat<N, N, TReal> >;
+    using typename Base::Storage;
+    using typename Base::JacobianMatrix;
+    using Index = sofa::SignedIndex;
+
+    static void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+        linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix)
+    {
+        const std::size_t nbBlockRows = K.rowIndex.size();
+        const Index nbCols = J1 ? J1->colSize() : K.colSize();
+
+        // KJ = K * J1. A row of KJ gathers N scalar rows, but the columns are scalar.
+        // The rows are the ones listed in K.rowIndex.
+        sofa::type::vector<std::size_t> rowBegin;
+        sofa::type::vector<Index> cols;
+        sofa::type::vector<type::Vec<N, TReal> > values;
+        rowBegin.reserve(nbBlockRows + 1);
+
+        // For each column, location of its last insertion
+        constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+        sofa::type::vector<std::size_t> location;
+        location.resize(nbCols, none);
+
+        const auto addToRow = [&](const Index col, const type::Vec<N, TReal>& value)
+        {
+            auto& id = location[col];
+            if (id == none || id < rowBegin.back())
+            {
+                id = cols.size();
+                cols.push_back(col);
+                values.push_back(value);
+            }
+            else
+            {
+                values[id] += value;
+            }
+        };
+
+        for (std::size_t rowId = 0; rowId < nbBlockRows; ++rowId)
+        {
+            rowBegin.push_back(cols.size());
+            for (Index blockId = K.rowBegin[rowId]; blockId < Index(K.rowBegin[rowId + 1]); ++blockId)
+            {
+                const auto& block = K.colsValue[blockId];
+                for (sofa::Size c = 0; c < N; ++c)
+                {
+                    const Index scalarCol = K.colsIndex[blockId] * Index(N) + Index(c);
+                    const type::Vec<N, TReal> blockCol = block.col(c);
+                    if (J1)
+                    {
+                        for (Index e = J1->rowBegin[scalarCol]; e < Index(J1->rowBegin[scalarCol + 1]); ++e)
+                        {
+                            addToRow(J1->colsIndex[e], blockCol * J1->colsValue[e]);
+                        }
+                    }
+                    else
+                    {
+                        addToRow(scalarCol, blockCol);
+                    }
+                }
+            }
+        }
+        rowBegin.push_back(cols.size());
+
+        if (!J0)
+        {
+            for (std::size_t rowId = 0; rowId < nbBlockRows; ++rowId)
+            {
+                const Index row = K.rowIndex[rowId] * Index(N) + positionInGlobalMatrix[0];
+                for (sofa::Size r = 0; r < N; ++r)
+                {
+                    for (std::size_t e = rowBegin[rowId]; e < rowBegin[rowId + 1]; ++e)
+                    {
+                        globalMatrix.add(row + r, cols[e] + positionInGlobalMatrix[1], values[e][r]);
+                    }
+                }
+            }
+            return;
+        }
+
+        // Transpose J0, restricted to the non-empty rows of K
+        struct TransposedEntry { std::size_t rowId; sofa::Size r; TReal value; };
+        sofa::type::vector<std::size_t> transposedBegin;
+        transposedBegin.resize(J0->colSize() + 1, 0);
+        const auto visitJ0 = [&](const auto& visitor)
+        {
+            for (std::size_t rowId = 0; rowId < nbBlockRows; ++rowId)
+            {
+                for (sofa::Size r = 0; r < N; ++r)
+                {
+                    const Index row = K.rowIndex[rowId] * Index(N) + Index(r);
+                    for (Index e = J0->rowBegin[row]; e < Index(J0->rowBegin[row + 1]); ++e)
+                    {
+                        visitor(J0->colsIndex[e], TransposedEntry{rowId, r, J0->colsValue[e]});
+                    }
+                }
+            }
+        };
+        visitJ0([&](const Index col, const TransposedEntry&) { ++transposedBegin[col + 1]; });
+        std::partial_sum(transposedBegin.begin(), transposedBegin.end(), transposedBegin.begin());
+        std::vector<TransposedEntry> transposed(transposedBegin.back());
+        auto insertion = transposedBegin;
+        visitJ0([&](const Index col, const TransposedEntry& entry) { transposed[insertion[col]++] = entry; });
+
+        // J0^T * KJ, row by row
+        std::fill(location.begin(), location.end(), none);
+        sofa::type::vector<Index> resultCols;
+        sofa::type::vector<TReal> resultValues;
+        std::size_t firstId = 0; // unique id of the first entry of the current row
+        for (Index row = 0; row < Index(J0->colSize()); ++row)
+        {
+            resultCols.clear();
+            resultValues.clear();
+            for (std::size_t t = transposedBegin[row]; t < transposedBegin[row + 1]; ++t)
+            {
+                const auto& entry = transposed[t];
+                for (std::size_t e = rowBegin[entry.rowId]; e < rowBegin[entry.rowId + 1]; ++e)
+                {
+                    const TReal value = entry.value * values[e][entry.r];
+                    auto& id = location[cols[e]];
+                    if (id == none || id < firstId)
+                    {
+                        id = firstId + resultCols.size();
+                        resultCols.push_back(cols[e]);
+                        resultValues.push_back(value);
+                    }
+                    else
+                    {
+                        resultValues[id - firstId] += value;
+                    }
+                }
+            }
+            for (std::size_t e = 0; e < resultCols.size(); ++e)
+            {
+                globalMatrix.add(row + positionInGlobalMatrix[0], resultCols[e] + positionInGlobalMatrix[1], resultValues[e]);
+            }
+            firstId += resultCols.size();
+        }
     }
 };
 
