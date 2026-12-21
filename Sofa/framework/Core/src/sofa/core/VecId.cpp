@@ -21,6 +21,8 @@
 ******************************************************************************/
 #include <sofa/core/VecId.h>
 
+#include <span>
+
 namespace sofa::core
 {
 
@@ -30,5 +32,74 @@ SOFA_CORE_API const std::unordered_map<VecType, std::string> VecTypeLabels {
     {V_DERIV, "(V_DERIV)"},
     {V_MATDERIV, "(V_MATDERIV)"}
 };
+
+namespace
+{
+
+struct VecInfo
+{
+    const char* name;
+    const char* group;
+};
+
+/// Indexed by vec_id::Coord
+constexpr VecInfo coordInfo[] = {
+    {"null", ""},
+    {"position", "States"},
+    {"restPosition", "Rest States"},
+    {"freePosition", "Free Motion"},
+    {"resetPosition", "States"},
+};
+
+/// Indexed by vec_id::Deriv
+constexpr VecInfo derivInfo[] = {
+    {"null", ""},
+    {"velocity", "States"},
+    {"resetVelocity", "States"},
+    {"freeVelocity", "Free Motion"},
+    {"normal", "States"},
+    {"force", "Force"},
+    {"externalForce", "Force"},
+    {"dx", "States"},
+    {"dforce", "Force"},
+};
+
+/// Indexed by vec_id::MatrixDeriv
+constexpr VecInfo matrixDerivInfo[] = {
+    {"null", ""},
+    {"holonomic", "Jacobian"},
+    {"nonHolonomic", "Jacobian"},
+};
+
+static_assert(std::size(coordInfo) == getFirstDynamicIndex(V_COORD));
+static_assert(std::size(derivInfo) == getFirstDynamicIndex(V_DERIV));
+static_assert(std::size(matrixDerivInfo) == getFirstDynamicIndex(V_MATDERIV));
+
+/// Names and groups of the vectors that every State provides: empty for V_ALL
+std::span<const VecInfo> vecInfo(VecType t)
+{
+    switch (t)
+    {
+        case V_COORD:    return coordInfo;
+        case V_DERIV:    return derivInfo;
+        case V_MATDERIV: return matrixDerivInfo;
+        default:         return {};
+    }
+}
+
+} // namespace
+
+std::string BaseVecId::getName() const
+{
+    const auto info = vecInfo(type);
+    std::string name = index < info.size() ? info[index].name : std::to_string(index);
+    return name + VecTypeLabels.at(type);
+}
+
+std::string BaseVecId::getGroup() const
+{
+    const auto info = vecInfo(type);
+    return index < info.size() ? info[index].group : std::string{};
+}
 
 } // namespace sofa::core
