@@ -128,11 +128,17 @@ protected:
     sofa::type::vector<IndependentContributors> m_independentContributors;
 
 
+    /// A matrix storing the contributions on a pair of mechanical states where at least one is mapped
+    struct LocalMappedMatrix
+    {
+        PairMechanicalStates pair;
+        /// The component that created the matrix, and that is able to project it
+        BaseMatrixProjectionMethod* projectionMethod { nullptr };
+        std::shared_ptr<MappedMatrix> matrix;
+    };
+
     /// List of shared local matrices under mappings, in the order of the scene graph traversal
-    sofa::type::vector< std::pair<
-        PairMechanicalStates,
-        std::shared_ptr<LocalMappedMatrixType<Real> >
-    > > m_localMappedMatrices;
+    sofa::type::vector<LocalMappedMatrix> m_localMappedMatrices;
 
     sofa::type::vector<std::shared_ptr<MappedMassMatrixObserver<Real> > > m_mappedMassMatrixObservers;
 
@@ -208,10 +214,7 @@ protected:
         SReal factor);
 
     template<Contribution c>
-    AssemblingMappedMatrixAccumulator<c, Real>* createLocalMappedMatrixT(sofa::core::matrixaccumulator::get_component_type<c>* object, SReal factor);
-
-    using JacobianMatrixType = LocalMappedMatrixType<Real>;
-
+    AssemblingMappedMatrixAccumulator<c>* createLocalMappedMatrixT(sofa::core::matrixaccumulator::get_component_type<c>* object, SReal factor);
 
     /**
      * Project the assembled matrices from mapped states a destination matrix
@@ -226,7 +229,7 @@ protected:
     virtual void applyProjectiveConstraints(const core::MechanicalParams* mparams);
 
     template <Contribution c>
-    std::shared_ptr<LocalMappedMatrixType<Real> > getSharedMatrix(
+    std::shared_ptr<MappedMatrix> getSharedMatrix(
         sofa::core::matrixaccumulator::get_component_type<c>* object,
         const PairMechanicalStates& pair);
 
@@ -236,7 +239,7 @@ protected:
         const PairMechanicalStates& pair);
 
     template <Contribution c>
-    void setSharedMatrix(sofa::core::matrixaccumulator::get_component_type<c>* object, const PairMechanicalStates& pair, std::shared_ptr<LocalMappedMatrixType<Real> > matrix);
+    void setSharedMatrix(sofa::core::matrixaccumulator::get_component_type<c>* object, const PairMechanicalStates& pair, std::shared_ptr<MappedMatrix> matrix);
 
     /**
      * Define how zero Dirichlet boundary conditions are applied on the global matrix
@@ -276,15 +279,16 @@ protected:
     virtual std::shared_ptr<sofa::core::matrixaccumulator::IndexVerificationStrategy>
     makeIndexVerificationStrategy(sofa::core::objectmodel::BaseComponent* component);
 
-    std::map< PairMechanicalStates, BaseMatrixProjectionMethod<LocalMappedMatrixType<Real> >* > m_matrixMappings;
+    std::map< PairMechanicalStates, BaseMatrixProjectionMethod* > m_matrixMappings;
 
-    virtual typename BaseMatrixProjectionMethod<LocalMappedMatrixType<Real> >::SPtr createMatrixMapping(const PairMechanicalStates& pair);
+    /// Create the component projecting the contributions on a pair of mechanical states, when it is not
+    /// found in the scene graph. This component also defines the type of the mapped matrix.
+    virtual BaseMatrixProjectionMethod::SPtr createMatrixMapping(const PairMechanicalStates& pair);
 
     /**
      * Find a projection method in the scene graph given a pair of mechanical states
      */
-    BaseMatrixProjectionMethod<LocalMappedMatrixType<Real> >*
-    findProjectionMethod(const PairMechanicalStates& pair);
+    BaseMatrixProjectionMethod* findProjectionMethod(const PairMechanicalStates& pair);
 
     /**
      * Assemble the precomputed mapped mass matrices
@@ -307,7 +311,7 @@ struct LocalMatrixMaps
     using PairMechanicalStates = sofa::type::fixed_array<core::behavior::BaseMechanicalState*, 2>;
 
     /// The local matrix (value) that has been created and associated to a mapped component (key)
-    std::map< ComponentType*, std::map<PairMechanicalStates, AssemblingMappedMatrixAccumulator<c, Real>*> > mappedLocalMatrix;
+    std::map< ComponentType*, std::map<PairMechanicalStates, AssemblingMappedMatrixAccumulator<c>*> > mappedLocalMatrix;
     /// A verification strategy allowing to verify that the matrix indices provided are valid
     std::map< ComponentType*, std::shared_ptr<core::matrixaccumulator::IndexVerificationStrategy> > indexVerificationStrategy;
 

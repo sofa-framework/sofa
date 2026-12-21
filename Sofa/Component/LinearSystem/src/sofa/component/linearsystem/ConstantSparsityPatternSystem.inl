@@ -106,8 +106,20 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixMapped(c
     {
         for (auto& [states, localMatrix] : localMatrixMap)
         {
-            if (auto* sparsityPatternMatrix = dynamic_cast<SparsityPatternLocalMappedMatrix<c, SReal>*>(localMatrix))
+            if (auto* sparsityPatternMatrix = dynamic_cast<SparsityPatternLocalMappedMatrix<c>*>(localMatrix))
             {
+                // keep the matrix alive: the accumulator sharing it is about to be removed
+                const auto sharedMatrix = localMatrix->getMatrix();
+
+                const auto it = std::find_if(this->m_localMappedMatrices.begin(), this->m_localMappedMatrices.end(),
+                                             [&sharedMatrix](const auto& el){ return el.matrix == sharedMatrix; });
+                if (it == this->m_localMappedMatrices.end())
+                {
+                    // The matrix is not assembled at each time step. It is the case for the
+                    // precomputed mass matrices.
+                    continue;
+                }
+
                 const auto& insertionOrderList = sparsityPatternMatrix->getInsertionOrderList();
 
                 const auto factor = Inherit1::template getContributionFactor<c>(mparams, component);
@@ -120,24 +132,15 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixMapped(c
                 << mat->getClass()->className << ")";
 
                 mat->setMatrixSize(localMatrix->getMatrixSize());
-                const auto& sharedMatrix = localMatrix->getMatrix();
                 mat->shareMatrix(sharedMatrix);
 
-                const auto it = std::find_if(this->m_localMappedMatrices.begin(), this->m_localMappedMatrices.end(),
-                                             [&sharedMatrix](const auto& el){ return el.second == sharedMatrix; });
-                if (it != this->m_localMappedMatrices.end())
+                const auto id = std::distance(this->m_localMappedMatrices.begin(), it);
+                const auto& mapping = m_constantCRSMappingMappedMatrices[id];
+                const auto nbRows = sharedMatrix->getAssemblyTarget()->rowSize();
+                mat->compressedInsertionOrderList.reserve(insertionOrderList.size());
+                for (const auto& [row, col] : insertionOrderList)
                 {
-                    const auto id = std::distance(this->m_localMappedMatrices.begin(), it);
-                    const auto& mapping = m_constantCRSMappingMappedMatrices[id];
-                    mat->compressedInsertionOrderList.reserve(insertionOrderList.size());
-                    for (const auto& [row, col] : insertionOrderList)
-                    {
-                        mat->compressedInsertionOrderList.push_back(mapping.at(static_cast<std::int64_t>(row) + static_cast<std::int64_t>(col) * sharedMatrix->rows()));
-                    }
-                }
-                else
-                {
-                    dmsg_error() << "Cannot find a matrix for this component";
+                    mat->compressedInsertionOrderList.push_back(mapping.at(static_cast<std::int64_t>(row) + static_cast<std::int64_t>(col) * nbRows));
                 }
 
                 component->removeSlave(localMatrix);
@@ -318,6 +321,13 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::reinitLocalMatrices(LocalM
 }
 
 template<class TMatrix, class TVector>
+auto ConstantSparsityPatternSystem<TMatrix, TVector>::getScalarCRS(const typename Inherit1::LocalMappedMatrix& mappedMatrix)
+-> linearalgebra::CompressedRowSparseMatrix<Real>*
+{
+    return dynamic_cast<linearalgebra::CompressedRowSparseMatrix<Real>*>(mappedMatrix.matrix->getAssemblyTarget());
+}
+
+template<class TMatrix, class TVector>
 void ConstantSparsityPatternSystem<TMatrix, TVector>::buildHashTable(linearalgebra::CompressedRowSparseMatrix<SReal>& M, ConstantCRSMapping& mapping)
 {
     for (unsigned int it_rows_k = 0; it_rows_k < M.rowIndex.size() ; it_rows_k ++)
@@ -352,10 +362,14 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::applyProjectiveConstraints
             SCOPED_TIMER("buildHashTableMappedMatrices");
             m_constantCRSMappingMappedMatrices.resize(this->m_localMappedMatrices.size());
             std::size_t i {};
-            for (const auto& mat : this->m_localMappedMatrices)
+            for (const auto& mappedMatrix : this->m_localMappedMatrices)
             {
-                mat.second->fullRows();
-                buildHashTable(*mat.second, m_constantCRSMappingMappedMatrices[i++]);
+                auto& mapping = m_constantCRSMappingMappedMatrices[i++];
+                if (auto* crs = getScalarCRS(mappedMatrix))
+                {
+                    crs->fullRows();
+                    buildHashTable(*crs, mapping);
+                }
             }
         }
 
@@ -372,7 +386,8 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::applyProjectiveConstraints
         dmsg_error_when(!this->getSystemMatrix()->btemp.empty()) << "Matrix is not compressed";
         for (const auto& mat : this->m_localMappedMatrices)
         {
-            dmsg_error_when(!mat.second->btemp.empty()) << "Matrix is not compressed";
+            const auto* crs = getScalarCRS(mat);
+            dmsg_error_when(crs && !crs->btemp.empty()) << "Matrix is not compressed";
         }
     }
 
@@ -402,7 +417,7 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::resizeSystem(sofa::Size n)
 
             for (auto& m : this->m_localMappedMatrices)
             {
-                std::fill(m.second->colsValue.begin(), m.second->colsValue.end(), 0_sreal);
+                m.matrix->resetValues();
             }
         }
     }
@@ -426,14 +441,10 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::clearSystem()
             auto& values = this->getSystemMatrix()->colsValue;
             std::fill(values.begin(), values.end(), 0_sreal);
 
-            unsigned int i = 0;
             for (auto& m : this->m_localMappedMatrices)
             {
-                std::fill(m.second->colsValue.begin(), m.second->colsValue.end(), 0_sreal);
-                ++i;
+                m.matrix->resetValues();
             }
-
-
         }
     }
 
@@ -497,7 +508,7 @@ std::unique_ptr<CreateMatrixDispatcher<c>> ConstantSparsityPatternSystem<TMatrix
         typename BaseAssemblingMatrixAccumulator<c>::SPtr
         createLocalMappedMatrix() override
         {
-            return sofa::core::objectmodel::New<SparsityPatternLocalMappedMatrix<c, Real>>();
+            return sofa::core::objectmodel::New<SparsityPatternLocalMappedMatrix<c>>();
         }
 
     protected:
