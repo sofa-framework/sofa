@@ -130,7 +130,7 @@ void NonUniformHexahedralFEMForceFieldAndMass<T>::reinit()
     for(int currLevel = level; currLevel>=0; --currLevel)
     {
         const int currCoarseNodeSize = 1 << currLevel;
-        const float fineNodeSize = 1.0f / (float) currCoarseNodeSize;
+        const Real fineNodeSize = Real(1) / Real(currCoarseNodeSize);
         int idx=0;
 
         _H[currLevel].resize(currCoarseNodeSize * currCoarseNodeSize * currCoarseNodeSize);
@@ -141,9 +141,9 @@ void NonUniformHexahedralFEMForceFieldAndMass<T>::reinit()
                 {
                     for(int w=0; w<8; ++w) // childNodeId
                     {
-                        const float x = fineNodeSize * (i + ((w&1)!=((w&2) >> 1)) );
-                        const float y = fineNodeSize * (j + ((w&2) >> 1) );
-                        const float z = fineNodeSize * (k + (w>>2));
+                        const Real x = fineNodeSize * (i + ((w&1)!=((w&2) >> 1)) );
+                        const Real y = fineNodeSize * (j + ((w&2) >> 1) );
+                        const Real z = fineNodeSize * (k + (w>>2));
 
                         // entree dans la matrice pour le sommet w
                         _H[currLevel][idx](w, 0) = (1-x) * (1-y) * (1-z);

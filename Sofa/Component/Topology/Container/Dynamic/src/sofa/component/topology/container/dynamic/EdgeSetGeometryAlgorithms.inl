@@ -423,7 +423,7 @@ auto EdgeSetGeometryAlgorithms<DataTypes>::computePointProjectionOnEdge (const E
     sofa::type::Vec<3, Real> coef_CH = cross (ortho_ABC, AB)*1000;
 
     for (unsigned int i = 0; i<Coord::spatial_dimensions; i++)
-        coord_edge2[1][i] = coord_edge2[0][i] + (float)coef_CH[i];
+        coord_edge2[1][i] = coord_edge2[0][i] + coef_CH[i];
 
     // Compute Coord of projection point H:
     Coord coord_H = compute2EdgesIntersection ( coord_edge1, coord_edge2, intersected);

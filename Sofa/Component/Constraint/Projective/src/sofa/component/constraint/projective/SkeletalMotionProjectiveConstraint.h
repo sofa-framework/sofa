@@ -68,8 +68,8 @@ public:
     void init() override;
     void reset() override;
 
-	float getAnimationSpeed() const			{return d_animationSpeed.getValue();}
-	void setAnimationSpeed(float speed)		{d_animationSpeed.setValue(speed);}
+	Real getAnimationSpeed() const			{return d_animationSpeed.getValue();}
+	void setAnimationSpeed(Real speed)		{d_animationSpeed.setValue(speed);}
 
     void findKeyTimes(Real ct);
 
@@ -107,7 +107,7 @@ protected:
     // mesh skeleton bones which need to be updated according to the animated nodes, we use them to fill the mechanical object
     Data<type::SVector<SkeletonBone> >				d_skeletonBones; ///< skeleton bones
 	// control how fast the animation is played since animation time is not simulation time
-	Data<float>											d_animationSpeed; ///< animation speed
+	Data<Real>											d_animationSpeed; ///< animation speed
     /// is the projective constraint activated?
     Data<bool>                                          d_active;
 

@@ -206,9 +206,9 @@ void HexahedronCompositeFEMMapping<BasicMapping>::apply( const sofa::core::Mecha
         {
             InCoord u = _rotations[i] * in[ hexa[w] ] /*-translation*/ - _qCoarse0[hexa[w]];
 
-            coarseDisplacements[i][w*3  ] = (float)u[0];
-            coarseDisplacements[i][w*3+1] = (float)u[1];
-            coarseDisplacements[i][w*3+2] = (float)u[2];
+            coarseDisplacements[i][w*3  ] = u[0];
+            coarseDisplacements[i][w*3+1] = u[1];
+            coarseDisplacements[i][w*3+2] = u[2];
         }
     }
 
@@ -278,9 +278,9 @@ void HexahedronCompositeFEMMapping<BasicMapping>::applyJ( const sofa::core::Mech
         {
             InCoord u = _rotations[i] * in[ hexa[w] ];
 
-            coarseDisplacements[i][w*3  ] = (float)u[0];
-            coarseDisplacements[i][w*3+1] = (float)u[1];
-            coarseDisplacements[i][w*3+2] = (float)u[2];
+            coarseDisplacements[i][w*3  ] = u[0];
+            coarseDisplacements[i][w*3+1] = u[1];
+            coarseDisplacements[i][w*3+2] = u[2];
         }
     }
 

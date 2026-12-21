@@ -306,43 +306,43 @@ void MechanicalObject<DataTypes>::parse ( sofa::core::objectmodel::BaseObjectDes
 
     if (arg->getAttribute("scale") != nullptr)
     {
-        SReal s = (SReal)arg->getAttributeAsFloat("scale", 1.0);
+        SReal s = arg->getAttributeAsReal("scale", 1.0);
         scale.setValue(type::Vec3(s, s, s));
     }
 
     if (arg->getAttribute("sx") != nullptr || arg->getAttribute("sy") != nullptr || arg->getAttribute("sz") != nullptr)
     {
-        scale.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("sx",1.0),
-                               (SReal)arg->getAttributeAsFloat("sy",1.0),
-                               (SReal)arg->getAttributeAsFloat("sz",1.0)));
+        scale.setValue(type::Vec3(arg->getAttributeAsReal("sx",1.0),
+                               arg->getAttributeAsReal("sy",1.0),
+                               arg->getAttributeAsReal("sz",1.0)));
     }
 
     if (arg->getAttribute("rx") != nullptr || arg->getAttribute("ry") != nullptr || arg->getAttribute("rz") != nullptr)
     {
-        rotation.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("rx",0.0),
-                                  (SReal)arg->getAttributeAsFloat("ry",0.0),
-                                  (SReal)arg->getAttributeAsFloat("rz",0.0)));
+        rotation.setValue(type::Vec3(arg->getAttributeAsReal("rx",0.0),
+                                  arg->getAttributeAsReal("ry",0.0),
+                                  arg->getAttributeAsReal("rz",0.0)));
     }
 
     if (arg->getAttribute("dx") != nullptr || arg->getAttribute("dy") != nullptr || arg->getAttribute("dz") != nullptr)
     {
-        translation.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("dx",0.0),
-                                     (SReal)arg->getAttributeAsFloat("dy",0.0),
-                                     (SReal)arg->getAttributeAsFloat("dz",0.0)));
+        translation.setValue(type::Vec3(arg->getAttributeAsReal("dx",0.0),
+                                     arg->getAttributeAsReal("dy",0.0),
+                                     arg->getAttributeAsReal("dz",0.0)));
     }
 
     if (arg->getAttribute("rx2") != nullptr || arg->getAttribute("ry2") != nullptr || arg->getAttribute("rz2") != nullptr)
     {
-        rotation2.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("rx2",0.0),
-                                   (SReal)arg->getAttributeAsFloat("ry2",0.0),
-                                   (SReal)arg->getAttributeAsFloat("rz2",0.0)));
+        rotation2.setValue(type::Vec3(arg->getAttributeAsReal("rx2",0.0),
+                                   arg->getAttributeAsReal("ry2",0.0),
+                                   arg->getAttributeAsReal("rz2",0.0)));
     }
 
     if (arg->getAttribute("dx2") != nullptr || arg->getAttribute("dy2") != nullptr || arg->getAttribute("dz2") != nullptr)
     {
-        translation2.setValue(type::Vec3((SReal)arg->getAttributeAsFloat("dx2",0.0),
-                                      (SReal)arg->getAttributeAsFloat("dy2",0.0),
-                                      (SReal)arg->getAttributeAsFloat("dz2",0.0)));
+        translation2.setValue(type::Vec3(arg->getAttributeAsReal("dx2",0.0),
+                                      arg->getAttributeAsReal("dy2",0.0),
+                                      arg->getAttributeAsReal("dz2",0.0)));
     }
 
     // Done at parse time (and not at init) so that the replacement components are added to

@@ -611,8 +611,8 @@ void RecordedCamera::draw(const core::visual::VisualParams* vparams)
         type::vector<type::Vec3> _positions = d_translationPositions.getValue();
         for (unsigned int i=0; i < _positions.size()-1; ++i)
         {
-            vertices.push_back(sofa::type::Vec3((float)_positions[i  ][0], (float)_positions[i  ][1], (float)_positions[i  ][2]));
-            vertices.push_back(sofa::type::Vec3((float)_positions[i+1][0], (float)_positions[i+1][1], (float)_positions[i+1][2]));
+            vertices.push_back(_positions[i  ]);
+            vertices.push_back(_positions[i+1]);
         }
         vparams->drawTool()->drawLines(vertices,1,color);
     }
