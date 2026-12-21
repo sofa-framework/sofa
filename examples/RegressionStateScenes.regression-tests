@@ -19,7 +19,7 @@
 
 
 ### References relative path ###
-$REGRESSION_DIR/references/examples
+$REGRESSION_DIR/references/sofa/examples
 
 ### Demo scenes ###
 Demos/TriangleSurfaceCutting.scn 100 1e-4 1 1

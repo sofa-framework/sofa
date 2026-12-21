@@ -1,4 +1,4 @@
-# WARNING: 
+# WARNING:
 # REGRESSION_TEST DOES NOT SUPPORT DASHES ("-") IN SCENE NAMES.
 # USE UNDERSCORES ("_") INSTEAD.
 
@@ -12,7 +12,7 @@
 #     directly in the repo Regression
 
 ### References relative path ###
-$REGRESSION_DIR/references/applications/plugins
+$REGRESSION_DIR/references/plugins
 
 
 ### MultiThreading ###
