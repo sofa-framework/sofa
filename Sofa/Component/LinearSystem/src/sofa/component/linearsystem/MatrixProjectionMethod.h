@@ -25,6 +25,8 @@
 #include <sofa/component/linearsystem/MappedMatrixTraits.h>
 #include <sofa/component/linearsystem/MappedMatrixTraits[FullMatrix].h>
 #include <optional>
+#include <array>
+#include <map>
 #include <unordered_map>
 
 namespace sofa::component::linearsystem
@@ -103,6 +105,10 @@ protected:
      * If the Jacobians are full, e.g. in model order reduction, compute
      * globalMatrix += J0^T * K * J1 with dense matrices.
      *
+     * Whether the Jacobians are full is decided at the first projection, and does not change
+     * afterwards. The dense product adds all the entries: the sparsity pattern of the global matrix
+     * would change if the type of product changed between two time steps.
+     *
      * @return false if the Jacobians are not full: nothing is computed
      */
     bool addProjectionIfDense(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
@@ -137,6 +143,12 @@ protected:
     /// Dense copies of the full Jacobians. They have the same lifetime as m_mappingJacobians: they
     /// are computed only once if the Jacobians are constant.
     std::unordered_map<const JacobianMatrix*, CompactJacobian<Real>> m_compactJacobians;
+
+    /// Position and size of a projected matrix in the global matrix
+    using ProjectionLocation = std::array<sofa::Size, 4>;
+
+    /// For each projected matrix, true if it is computed by the dense product
+    std::map<ProjectionLocation, bool> m_isProjectionDense;
 };
 
 #if !defined(SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP)
