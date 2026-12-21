@@ -2374,12 +2374,9 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     // Get points coordinates
     const typename DataTypes::VecCoord& vect_c = (this->object->read(core::vec_id::read_access::position)->getValue());
 
-    auto nbrPoints = PointID(m_container->getNbPoints());
     const auto& triangles = m_container->getTriangles();
-    const auto& edges = m_container->getEdges();
     const auto& triAEdges = m_container->getTrianglesAroundEdgeArray();
     const auto& triAVertex = m_container->getTrianglesAroundVertexArray();
-    const auto& edgesInTri = m_container->getEdgesInTriangleArray();
 
     sofa::type::vector < TriangleSubdivider*> m_subviders;
     for (auto PTA : _pointsToAdd)
@@ -2451,12 +2448,6 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
         points[1] = { p1[0], p1[1], p1[2] };
         points[2] = { p2[0], p2[1], p2[2] };
 
-        auto& pts = triSub->getPointsToAdd();
-        for (auto pt : pts)
-        {
-            std::cout << "Tri: " << triId << " | add pt: " << pt->getIdPoint() << " | clone: " << pt->getIdClone() << std::endl;
-        }
-
         triSub->subdivide(points);
         triSub->cutTriangles(ptA, ptB, triNorm);
     }
@@ -2474,7 +2465,7 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
             _baryCoefs.push_back(ptA->getCoefs());
         }
 
-        if (ptA->getIdClone() != sofa::InvalidID /*&& ptA->m_idLocalSnap == sofa::InvalidID*/) // check here to solve snapping: ptA->getIdClone() >= nbrPoints
+        if (ptA->getIdClone() != sofa::InvalidID)
         {
             _ancestors.push_back(ptA->getAncestors());
             _baryCoefs.push_back(ptA->getCoefs());
@@ -2482,7 +2473,6 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     }
 
     size_t nbrP = _ancestors.size();
-    std::cout << "processSubdividers: nbrP: " << nbrP << std::endl;
 
     // 2. resize the point buffer in the topology
     // warn for the creation of all the points registered to be created
@@ -2495,22 +2485,17 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     _baryCoefs.clear();
     for (auto triSub : m_subviders)
     {
-        std::cout << "-- trianglesToRemove: " << triSub->getTriangleIdToSplit() << std::endl;
         const type::vector<TriangleToAdd*>& TTAS = triSub->getTrianglesToAdd();
         for (auto TTA : TTAS)
         {
             trianglesToAdd.push_back(TTA->m_triangle);
-            std::cout << "trianglesToAdd: " << TTA->m_triangle << std::endl;
             _ancestors.push_back(TTA->m_ancestors);
             _baryCoefs.push_back(TTA->m_coefs);
         }
         trianglesToRemove.push_back(triSub->getTriangleIdToSplit());
-        std::cout << "--------------" << std::endl;
     }
 
-    std::cout << "Nbr trianglesToAdd: " << trianglesToAdd.size() << std::endl;
     m_modifier->addTriangles(trianglesToAdd, _ancestors, _baryCoefs);
-    std::cout << "Nbr trianglesToRemove: " << trianglesToRemove.size() << std::endl;
     // 4. Propagate change to the topology and remove all Triangles registered for removal to the container
     m_modifier->removeTriangles(trianglesToRemove, true, true);
 
