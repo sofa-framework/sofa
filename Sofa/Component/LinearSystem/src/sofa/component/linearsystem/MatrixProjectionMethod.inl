@@ -211,7 +211,21 @@ bool MatrixProjectionMethod<TMatrix>::addProjectionIfDense(Storage& K, const Jac
 {
     if constexpr (requires { Traits::visitEntries(K, [](auto, auto, auto){}); })
     {
-        if (J0 && J1 && isMostlyDense(*J0) && isMostlyDense(*J1))
+        if (!J0 || !J1 || J0->colsValue.empty() || J1->colsValue.empty())
+        {
+            return false;
+        }
+
+        const ProjectionLocation location {
+            positionInGlobalMatrix[0], positionInGlobalMatrix[1],
+            static_cast<sofa::Size>(J0->colSize()), static_cast<sofa::Size>(J1->colSize()) };
+        const auto [it, isFirstProjection] = m_isProjectionDense.try_emplace(location, false);
+        if (isFirstProjection)
+        {
+            it->second = isMostlyDense(*J0) && isMostlyDense(*J1);
+        }
+
+        if (it->second)
         {
             const auto& compactJ0 = m_compactJacobians.try_emplace(J0, *J0).first->second;
             const auto& compactJ1 = m_compactJacobians.try_emplace(J1, *J1).first->second;

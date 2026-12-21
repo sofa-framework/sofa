@@ -583,4 +583,70 @@ TEST(MappedMatrixTypeFullJacobians, constantJacobians)
     compareConstantJacobians<FullMatrix<SReal> >();
 }
 
+/// The Jacobian is sparse during the first assembly, and mostly full after. The last parent DoF never has any influence.
+class DensifyingMapping : public ModesMapping
+{
+public:
+    SOFA_CLASS(DensifyingMapping, ModesMapping);
+    using ModesMapping::applyJT;
+
+    void applyJT(const core::ConstraintParams*, Data<In::MatrixDeriv>& dOut, const Data<Out::MatrixDeriv>& dIn) override
+    {
+        const bool isFirstAssembly = m_nbAssemblies++ == 0;
+        const std::size_t nbInfluences = this->fromModel->getSize() - 1;
+
+        auto out = sofa::helper::getWriteAccessor(dOut);
+        const auto& in = dIn.getValue();
+        for (auto rowIt = in.begin(); rowIt != in.end(); ++rowIt)
+        {
+            if (rowIt.begin() == rowIt.end()) continue;
+            auto o = out->writeLine(rowIt.index());
+            for (auto colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+            {
+                for (std::size_t i = 0; i < nbInfluences; ++i)
+                {
+                    if (isFirstAssembly && (i + colIt.index()) % 2 == 0) continue;
+                    In::Deriv value;
+                    for (std::size_t d = 0; d < 3; ++d)
+                    {
+                        value[0] += mode(3 * colIt.index() + d, i) * colIt.val()[d];
+                    }
+                    o.addCol(i, value);
+                }
+            }
+        }
+    }
+
+private:
+    int m_nbAssemblies = 0;
+};
+
+void createSceneWithDensifyingJacobian(const Node::SPtr& root)
+{
+    const auto parent = createChild(root, "parent");
+    createObject(parent, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec1"}, {"position", "0 0 0 0 0"}});
+    const auto mapped = createChild(parent, "mapped");
+    createObject(mapped, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec3"}, {"position", "0 0 0  1 0 0  2 1 0  3 1 1"}});
+    const auto mapping = core::objectmodel::New<DensifyingMapping>();
+    mapping->setModels(
+        dynamic_cast<core::State<defaulttype::Vec1Types>*>(parent->getMechanicalState()),
+        dynamic_cast<core::State<defaulttype::Vec3Types>*>(mapped->getMechanicalState()));
+    mapped->addObject(mapping);
+    createObject(mapped, "SpringForceField", {{"spring", "0 1 100 0 0.5  1 2 50 0 0.3  2 3 70 0 0.2"}});
+
+    // contributes directly to the global matrix, after the entries of the previous states
+    const auto notMapped = createChild(root, "notMapped");
+    createObject(notMapped, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec3"}, {"position", "0 0 0  1 0 1"}});
+    createObject(notMapped, "SpringForceField", {{"spring", "0 1 100 0 0.5"}});
+}
+
+/// The sparsity pattern must not change when the Jacobian becomes full
+TEST(MappedMatrixTypeFullJacobians, densityChangesWithConstantSparsityPattern)
+{
+    const auto expected = assemble(createSceneWithDensifyingJacobian, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+        explicitProjectionMethod<Triplets>());
+    const auto actual = assemble(createSceneWithDensifyingJacobian, "ConstantSparsityPatternSystem", "CompressedRowSparseMatrixd", {});
+    expectSameMatrices(expected, actual);
+}
+
 }
