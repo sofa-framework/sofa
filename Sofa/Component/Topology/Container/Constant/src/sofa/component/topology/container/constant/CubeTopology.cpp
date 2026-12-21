@@ -32,10 +32,10 @@ using namespace sofa::defaulttype;
 void CubeTopology::parse(core::objectmodel::BaseObjectDescription* arg)
 {
     this->MeshTopology::parse(arg);
-    float scale=1.0f;
+    SReal scale = 1_sreal;
     if (arg->getAttribute("scale")!=nullptr)
     {
-        scale = arg->getAttributeAsFloat("scale",1.0);
+        scale = arg->getAttributeAsReal("scale",1.0);
     }
     this->setSize();
     if (arg->getAttribute("xmin") != nullptr &&
@@ -45,14 +45,14 @@ void CubeTopology::parse(core::objectmodel::BaseObjectDescription* arg)
         arg->getAttribute("ymax") != nullptr &&
         arg->getAttribute("zmax") != nullptr )
     {
-        const float xmin = arg->getAttributeAsFloat("xmin",0);
-        const float ymin = arg->getAttributeAsFloat("ymin",0);
-        const float zmin = arg->getAttributeAsFloat("zmin",0);
-        const float xmax = arg->getAttributeAsFloat("xmax",1);
-        const float ymax = arg->getAttributeAsFloat("ymax",1);
-        const float zmax = arg->getAttributeAsFloat("zmax",1);
-        d_min.setValue(Vec3((SReal)(xmin * scale), (SReal)(ymin * scale), (SReal)(zmin * scale)));
-        d_max.setValue(Vec3((SReal)(xmax * scale), (SReal)(ymax * scale), (SReal)(zmax * scale)));
+        const SReal xmin = arg->getAttributeAsReal("xmin",0);
+        const SReal ymin = arg->getAttributeAsReal("ymin",0);
+        const SReal zmin = arg->getAttributeAsReal("zmin",0);
+        const SReal xmax = arg->getAttributeAsReal("xmax",1);
+        const SReal ymax = arg->getAttributeAsReal("ymax",1);
+        const SReal zmax = arg->getAttributeAsReal("zmax",1);
+        d_min.setValue(Vec3(xmin * scale, ymin * scale, zmin * scale));
+        d_max.setValue(Vec3(xmax * scale, ymax * scale, zmax * scale));
     }
     this->setPos(d_min.getValue()[0], d_max.getValue()[0], d_min.getValue()[1], d_max.getValue()[1], d_min.getValue()[2], d_max.getValue()[2]);
 }

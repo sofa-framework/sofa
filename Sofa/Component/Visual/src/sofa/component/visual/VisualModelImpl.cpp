@@ -79,26 +79,26 @@ void VisualModelImpl::parse(core::objectmodel::BaseObjectDescription* arg)
                                     arg->getAttributeAsFloat("dv",0.0));
 
     if (arg->getAttribute("rx")!=nullptr || arg->getAttribute("ry")!=nullptr || arg->getAttribute("rz")!=nullptr)
-        d_rotation.setValue(Vec3Real((Real)arg->getAttributeAsFloat("rx", 0.0),
-                                     (Real)arg->getAttributeAsFloat("ry",0.0),
-                                     (Real)arg->getAttributeAsFloat("rz",0.0)));
+        d_rotation.setValue(Vec3Real(arg->getAttributeAsReal<Real>("rx", 0.0),
+                                     arg->getAttributeAsReal<Real>("ry",0.0),
+                                     arg->getAttributeAsReal<Real>("rz",0.0)));
 
     if (arg->getAttribute("dx")!=nullptr || arg->getAttribute("dy")!=nullptr || arg->getAttribute("dz")!=nullptr)
-        d_translation.setValue(Vec3Real((Real)arg->getAttributeAsFloat("dx", 0.0),
-                                        (Real)arg->getAttributeAsFloat("dy",0.0),
-                                        (Real)arg->getAttributeAsFloat("dz",0.0)));
+        d_translation.setValue(Vec3Real(arg->getAttributeAsReal<Real>("dx", 0.0),
+                                        arg->getAttributeAsReal<Real>("dy",0.0),
+                                        arg->getAttributeAsReal<Real>("dz",0.0)));
 
     if (arg->getAttribute("scale")!=nullptr)
     {
-        d_scale.setValue(Vec3Real((Real)arg->getAttributeAsFloat("scale", 1.0),
-                                  (Real)arg->getAttributeAsFloat("scale",1.0),
-                                  (Real)arg->getAttributeAsFloat("scale",1.0)));
+        d_scale.setValue(Vec3Real(arg->getAttributeAsReal<Real>("scale", 1.0),
+                                  arg->getAttributeAsReal<Real>("scale",1.0),
+                                  arg->getAttributeAsReal<Real>("scale",1.0)));
     }
     else if (arg->getAttribute("sx")!=nullptr || arg->getAttribute("sy")!=nullptr || arg->getAttribute("sz")!=nullptr)
     {
-        d_scale.setValue(Vec3Real((Real)arg->getAttributeAsFloat("sx", 1.0),
-                                  (Real)arg->getAttributeAsFloat("sy",1.0),
-                                  (Real)arg->getAttributeAsFloat("sz",1.0)));
+        d_scale.setValue(Vec3Real(arg->getAttributeAsReal<Real>("sx", 1.0),
+                                  arg->getAttributeAsReal<Real>("sy",1.0),
+                                  arg->getAttributeAsReal<Real>("sz",1.0)));
     }
 }
 

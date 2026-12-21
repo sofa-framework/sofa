@@ -310,11 +310,11 @@ double BaseCamera::getHorizontalFieldOfView() const
     const sofa::core::visual::VisualParams* vp = sofa::core::visual::VisualParams::defaultInstance();
     const core::visual::VisualParams::Viewport viewport = vp->viewport();
 
-    const float screenwidth = (float)viewport[2];
-    const float screenheight = (float)viewport[3];
-    const float aspectRatio = screenwidth / screenheight;
-    const float fov_radian = (float)getFieldOfView()* (float)(M_PI/180);
-    const float hor_fov_radian = 2.0f * atan ( tan(fov_radian/2.0f) * aspectRatio );
+    const double screenwidth = viewport[2];
+    const double screenheight = viewport[3];
+    const double aspectRatio = screenwidth / screenheight;
+    const double fov_radian = getFieldOfView() * (M_PI/180);
+    const double hor_fov_radian = 2.0 * atan ( tan(fov_radian/2.0) * aspectRatio );
     return hor_fov_radian*(180/M_PI);
 }
 

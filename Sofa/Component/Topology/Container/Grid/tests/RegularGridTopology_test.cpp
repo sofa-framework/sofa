@@ -24,6 +24,7 @@
 using sofa::testing::BaseTest;
 
 #include <sofa/component/topology/container/grid/RegularGridTopology.h>
+#include <sofa/core/objectmodel/BaseObjectDescription.h>
 
 using sofa::core::objectmodel::New;
 using sofa::type::Vec3;
@@ -207,6 +208,93 @@ TEST_F(RegularGridTopology_test, regularGridPosition)
 TEST_F(RegularGridTopology_test, regularGridFindPoint)
 {
     ASSERT_TRUE(regularGridFindPoint());
+}
+
+/// The number of nodes and their spacing are deduced from the bounds and the cell width
+TEST_F(RegularGridTopology_test, regularGridCellWidth)
+{
+    const auto checkGrid = [](const std::string& min, const std::string& max,
+                              const std::string& cellWidth, const int expectedNbNodes)
+    {
+        SCOPED_TRACE("min=" + min + " max=" + max + " cellWidth=" + cellWidth);
+        const sofa::type::Vec3i expected(expectedNbNodes, expectedNbNodes, expectedNbNodes);
+        const SReal first = std::stod(min);
+        const SReal last = std::stod(max);
+
+        const auto checkPositions = [&](const RegularGridTopology& grid)
+        {
+            const SReal expectedSpacing = (last - first) / (expectedNbNodes - 1);
+            const Vec3 firstNode = grid.getPointInGrid(0, 0, 0);
+            const Vec3 secondNode = grid.getPointInGrid(1, 1, 1);
+            const Vec3 lastNode = grid.getPointInGrid(expectedNbNodes - 1, expectedNbNodes - 1, expectedNbNodes - 1);
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                EXPECT_NEAR(firstNode[axis], first, 1e-4);
+                EXPECT_NEAR(secondNode[axis], first + expectedSpacing, 1e-4);
+                EXPECT_NEAR(lastNode[axis], last, 1e-4);
+            }
+        };
+
+        // bounds given by the attributes xmin, xmax...
+        {
+            sofa::core::objectmodel::BaseObjectDescription description("grid", "RegularGridTopology");
+            for (const std::string axis : {"x", "y", "z"})
+            {
+                description.setAttribute(axis + "min", min);
+                description.setAttribute(axis + "max", max);
+            }
+            description.setAttribute("cellWidth", cellWidth);
+
+            const auto grid = New<RegularGridTopology>();
+            grid->parse(&description);
+            grid->init();
+            EXPECT_EQ(grid->d_n.getValue(), expected);
+            checkPositions(*grid);
+        }
+
+        // bounds given by the Data min and max
+        {
+            sofa::core::objectmodel::BaseObjectDescription description("grid", "RegularGridTopology");
+            description.setAttribute("min", min + " " + min + " " + min);
+            description.setAttribute("max", max + " " + max + " " + max);
+            description.setAttribute("cellWidth", cellWidth);
+
+            const auto grid = New<RegularGridTopology>();
+            grid->parse(&description);
+            grid->init();
+            EXPECT_EQ(grid->d_n.getValue(), expected);
+            checkPositions(*grid);
+        }
+    };
+
+    // the extent is a multiple of the cell width, but the division is not exact
+    checkGrid("0.6", "0.9", "0.1", 4);
+    checkGrid("-1.5", "-1.2", "0.1", 4);
+    checkGrid("100.6", "100.9", "0.1", 4);
+
+    // exact division
+    checkGrid("0", "1", "0.25", 5);
+
+    // the extent is not a multiple of the cell width: the number of cells is rounded up
+    checkGrid("0", "0.35", "0.1", 5);
+    checkGrid("0", "0.3001", "0.1", 5);
+}
+
+/// The position of the first node set by the user is not modified by the cell width
+TEST_F(RegularGridTopology_test, regularGridCellWidthWithP0)
+{
+    sofa::core::objectmodel::BaseObjectDescription description("grid", "RegularGridTopology");
+    description.setAttribute("min", "0 0 0");
+    description.setAttribute("max", "1 1 1");
+    description.setAttribute("p0", "5 6 7");
+    description.setAttribute("cellWidth", "0.25");
+
+    const auto grid = New<RegularGridTopology>();
+    grid->parse(&description);
+    grid->init();
+
+    EXPECT_EQ(grid->getPointInGrid(0, 0, 0), Vec3(5, 6, 7));
+    EXPECT_EQ(grid->getPointInGrid(4, 4, 4), Vec3(6, 7, 8));
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

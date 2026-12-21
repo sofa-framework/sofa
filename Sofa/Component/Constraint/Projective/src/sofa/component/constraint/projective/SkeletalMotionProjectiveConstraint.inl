@@ -38,7 +38,7 @@ SkeletalMotionProjectiveConstraint<DataTypes>::SkeletalMotionProjectiveConstrain
     sofa::core::behavior::ProjectiveConstraintSet<DataTypes>()
     , d_skeletonJoints(initData(&d_skeletonJoints, "joints", "skeleton joints"))
     , d_skeletonBones(initData(&d_skeletonBones, "bones", "skeleton bones"))
-	, d_animationSpeed(initData(&d_animationSpeed, 1.0f, "animationSpeed", "animation speed"))
+	, d_animationSpeed(initData(&d_animationSpeed, Real(1), "animationSpeed", "animation speed"))
     , d_active(initData(&d_active, true, "active", "is the constraint active?"))
     , finished(false)
 {
@@ -196,7 +196,7 @@ void SkeletalMotionProjectiveConstraint<DataTypes>::interpolatePosition(Real cT,
                     continue;
 
                 skeletonJoint.mLocalRigid.getCenter() = skeletonJoint.mPreviousMotion.getCenter() + (skeletonJoint.mNextMotion.getCenter() - skeletonJoint.mPreviousMotion.getCenter()) * dt;
-                skeletonJoint.mLocalRigid.getOrientation().slerp(skeletonJoint.mPreviousMotion.getOrientation(), skeletonJoint.mNextMotion.getOrientation(), (float) dt, true);
+                skeletonJoint.mLocalRigid.getOrientation().slerp(skeletonJoint.mPreviousMotion.getOrientation(), skeletonJoint.mNextMotion.getOrientation(), dt, true);
 
                 d_skeletonJoints.endEdit();
             }

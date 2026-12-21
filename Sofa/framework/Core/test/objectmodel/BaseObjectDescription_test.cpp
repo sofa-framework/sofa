@@ -121,6 +121,27 @@ struct BaseObjectDescription_test: public BaseTest
         EXPECT_EQ( objectDescription.getErrors().size(), (size_t)3) ;
     }
 
+    void checkGetAttributeAsReal()
+    {
+        BaseObjectDescription objectDescription("theName", "theType");
+        objectDescription.setAttribute("aRealAttribute", "0.1") ;
+        objectDescription.setAttribute("aFirstNonRealAttribute", "1,0") ;
+        objectDescription.setAttribute("aSecondNonRealAttribute", "1.0 2.0") ;
+
+        // the value must not be truncated to float when SReal is double
+        EXPECT_EQ( objectDescription.getAttributeAsReal("aRealAttribute", -1234.0), static_cast<SReal>(0.1)) ;
+        EXPECT_EQ( objectDescription.getAttributeAsReal<double>("aRealAttribute", -1234.0), 0.1) ;
+        EXPECT_EQ( objectDescription.getAttributeAsReal<float>("aRealAttribute", -1234.0f), 0.1f) ;
+        // the type must not be deduced from the default value
+        EXPECT_EQ( objectDescription.getAttributeAsReal("aRealAttribute", 0), static_cast<SReal>(0.1)) ;
+        EXPECT_EQ( objectDescription.getAttributeAsReal("aMissingAttribute", -1234.0), -1234.0) ;
+        EXPECT_EQ( objectDescription.getErrors().size(), (size_t)0) ;
+
+        EXPECT_EQ( objectDescription.getAttributeAsReal("aFirstNonRealAttribute", -1234.0), -1234.0) ;
+        EXPECT_EQ( objectDescription.getAttributeAsReal("aSecondNonRealAttribute", -1234.0), -1234.0) ;
+        EXPECT_EQ( objectDescription.getErrors().size(), (size_t)2) ;
+    }
+
     void checkGetAttributeAsInt()
     {
         BaseObjectDescription objectDescription("theName", "theType");
@@ -165,6 +186,11 @@ TEST_F(BaseObjectDescription_test, checkSetGetAttribute)
 TEST_F(BaseObjectDescription_test ,  checkGetAttributeAsFloat)
 {
     this->checkGetAttributeAsFloat();
+}
+
+TEST_F(BaseObjectDescription_test ,  checkGetAttributeAsReal)
+{
+    this->checkGetAttributeAsReal();
 }
 
 TEST_F(BaseObjectDescription_test ,  checkGetAttributeAsInt)

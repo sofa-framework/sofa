@@ -23,6 +23,9 @@
 
 #include <sofa/core/ObjectFactory.h>
 
+#include <cmath>
+#include <limits>
+
 namespace sofa::component::topology::container::grid
 {
 
@@ -62,10 +65,10 @@ RegularGridTopology::RegularGridTopology(const type::Vec3i& n, type::BoundingBox
 
 void RegularGridTopology::parse(core::objectmodel::BaseObjectDescription* arg)
 {
-    float scale=1.0f;
+    SReal scale = 1_sreal;
     if (arg->getAttribute("scale")!=nullptr)
     {
-        scale = arg->getAttributeAsFloat("scale", 1.0);
+        scale = arg->getAttributeAsReal("scale", 1.0);
     }
 
     this->GridTopology::parse(arg);
@@ -76,14 +79,14 @@ void RegularGridTopology::parse(core::objectmodel::BaseObjectDescription* arg)
         arg->getAttribute("ymax") != nullptr &&
         arg->getAttribute("zmax") != nullptr )
     {
-        const float xmin = arg->getAttributeAsFloat("xmin",0);
-        const float ymin = arg->getAttributeAsFloat("ymin",0);
-        const float zmin = arg->getAttributeAsFloat("zmin",0);
-        const float xmax = arg->getAttributeAsFloat("xmax",1);
-        const float ymax = arg->getAttributeAsFloat("ymax",1);
-        const float zmax = arg->getAttributeAsFloat("zmax",1);
-        d_min.setValue(type::Vec3((SReal)xmin*scale, (SReal)ymin*scale, (SReal)zmin*scale));
-        d_max.setValue(type::Vec3((SReal)xmax*scale, (SReal)ymax*scale, (SReal)zmax*scale));
+        const SReal xmin = arg->getAttributeAsReal("xmin",0);
+        const SReal ymin = arg->getAttributeAsReal("ymin",0);
+        const SReal zmin = arg->getAttributeAsReal("zmin",0);
+        const SReal xmax = arg->getAttributeAsReal("xmax",1);
+        const SReal ymax = arg->getAttributeAsReal("ymax",1);
+        const SReal zmax = arg->getAttributeAsReal("zmax",1);
+        d_min.setValue(type::Vec3(xmin*scale, ymin*scale, zmin*scale));
+        d_max.setValue(type::Vec3(xmax*scale, ymax*scale, zmax*scale));
     }
     this->setPos(d_min.getValue()[0],d_max.getValue()[0],d_min.getValue()[1],d_max.getValue()[1],d_min.getValue()[2],d_max.getValue()[2]);
 
@@ -95,12 +98,23 @@ void RegularGridTopology::init()
     {
         const SReal w = d_cellWidth.getValue();
 
-        type::Vec3i grid;
-        grid[0]= (int)ceil((d_max.getValue()[0]-d_min.getValue()[0]) / w)+1;
-        grid[1]= (int)ceil((d_max.getValue()[1]-d_min.getValue()[1]) / w)+1;
-        grid[2]= (int)ceil((d_max.getValue()[2]-d_min.getValue()[2]) / w)+1;
+        // ceil must not create an additional cell when the extent is a multiple of the cell width up
+        // to rounding errors, e.g. (0.9 - 0.6) / 0.1 = 3.0000000000000004. The tolerance depends on the
+        // magnitude of the bounds because their subtraction amplifies their own rounding errors.
+        const auto computeNbNodes = [w, &min = d_min.getValue(), &max = d_max.getValue()](const int axis)
+        {
+            const SReal nbCells = (max[axis] - min[axis]) / w;
+            const SReal tolerance = 8 * std::numeric_limits<SReal>::epsilon()
+                * (std::abs(min[axis]) + std::abs(max[axis])) / std::abs(w);
+            return static_cast<int>(std::ceil(nbCells - tolerance)) + 1;
+        };
+
+        const type::Vec3i grid { computeNbNodes(0), computeNbNodes(1), computeNbNodes(2) };
         d_n.setValue(grid);
         setNbGridPoints();
+
+        // the spacing between the nodes depends on the grid resolution
+        changeGridResolutionPostProcess();
     }
 
     Inherit1::init();

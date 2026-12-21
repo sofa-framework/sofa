@@ -81,7 +81,7 @@ void PositionBasedDynamicsProjectiveConstraint<Rigid3Types>::projectPosition(con
         res[i].getCenter() += ( tpos[i].getCenter() - res[i].getCenter()) * s;
 
         if(s==(Real)1.) res[i].getOrientation() = tpos[i].getOrientation();
-        else 	res[i].getOrientation().slerp(res[i].getOrientation(),tpos[i].getOrientation(),(float)s,false);
+        else 	res[i].getOrientation().slerp(res[i].getOrientation(),tpos[i].getOrientation(),s,false);
 
         getLinear(vel[i]) = (res[i].getCenter() - old_pos[i].getCenter())/dt;
         ( res[i].getOrientation() * old_pos[i].getOrientation().inverse() ).quatToAxis(a , phi) ;
