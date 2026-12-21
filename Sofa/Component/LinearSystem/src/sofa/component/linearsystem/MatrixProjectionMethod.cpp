@@ -19,7 +19,7 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#define SOFA_COMPONENT_LINEARSYSTEM_EIGENMATRIXMAPPING_CPP
+#define SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP
 #include <sofa/component/linearsystem/MatrixProjectionMethod.inl>
 #include <sofa/core/ObjectFactory.h>
 
@@ -29,7 +29,7 @@ template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<sofa::line
 
 void registerMatrixProjectionMethod(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("Matrix mapping computing the matrix projection using the Eigen library.")
+    factory->registerObjects(core::ObjectRegistrationData("Matrix mapping computing the matrix projection. The template defines the type of the mapped matrix.")
         .add< MatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<SReal> > >(true));
 }
 

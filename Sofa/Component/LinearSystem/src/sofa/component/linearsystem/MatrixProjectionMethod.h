@@ -21,25 +21,40 @@
 ******************************************************************************/
 #pragma once
 #include <sofa/component/linearsystem/BaseMatrixProjectionMethod.h>
-#include <Eigen/Sparse>
+#include <sofa/component/linearsystem/MappedMatrixTraits.h>
 #include <optional>
 
 namespace sofa::component::linearsystem
 {
 
 /**
- * The component is a @MatrixMapping computing the matrix projection using
- * the Eigen library.
+ * Projection of a mapped matrix using the mapping Jacobian matrices
+ *
+ * @tparam TMatrix The type of the matrix to project. It can be any type for which
+ * @MappedMatrixTraits is defined. The operations depending on this type, including the matrix
+ * product, are defined in @MappedMatrixTraits.
  */
 template<class TMatrix>
-class MatrixProjectionMethod : public BaseMatrixProjectionMethod<TMatrix>
+class MatrixProjectionMethod : public BaseMatrixProjectionMethod
 {
 public:
-    SOFA_CLASS(SOFA_TEMPLATE(MatrixProjectionMethod, TMatrix), SOFA_TEMPLATE(BaseMatrixProjectionMethod, TMatrix));
-    using PairMechanicalStates = typename BaseMatrixProjectionMethod<TMatrix>::PairMechanicalStates;
-    using Block = typename TMatrix::Block;
+    SOFA_CLASS(SOFA_TEMPLATE(MatrixProjectionMethod, TMatrix), BaseMatrixProjectionMethod);
+    using PairMechanicalStates = BaseMatrixProjectionMethod::PairMechanicalStates;
+    using Traits = MappedMatrixTraits<TMatrix>;
+    using Storage = typename Traits::Storage;
+    using Real = typename Traits::Real;
+    using JacobianMatrix = linearalgebra::CompressedRowSparseMatrix<Real>;
 
     ~MatrixProjectionMethod() override;
+
+    [[nodiscard]] std::shared_ptr<MappedMatrix> createMappedMatrix() const override;
+
+    [[nodiscard]] bool supports(const PairMechanicalStates& pairStates) const override;
+
+    void projectMatrixToGlobalMatrix(const core::MechanicalParams* mparams,
+                                     const simulation::MappingGraph& mappingGraph,
+                                     MappedMatrix& matrixToProject,
+                                     linearalgebra::BaseMatrix* globalMatrix) override;
 
     /**
      * Compute (or reuse, if they are constant) the mapping Jacobians required to project
@@ -50,22 +65,33 @@ public:
      */
     bool computeMatrixJacobians(const core::MechanicalParams* mparams,
                                 const simulation::MappingGraph& mappingGraph,
-                                TMatrix* matrixToProject);
+                                Storage& matrixToProject);
+
+    void reinit() override;
+
+    Data<bool> d_areJacobiansConstant; ///< True if mapping jacobians are considered constant over time. They are computed only the first time.
 
 protected:
     explicit MatrixProjectionMethod(const PairMechanicalStates& states);
     MatrixProjectionMethod();
 
-    void reinit() override;
-
+    /**
+     * Project the matrix on each pair of top most mechanical states
+     *
+     * @param mappingGraph The mapping graph used to know the relationships between mechanical states. In particular, it
+     * is used to know where in the global matrix the local matrix must be added.
+     * @param matrixToProject The local matrix
+     * @param globalMatrix Matrix in which the local matrix is added.
+     */
     virtual void computeMatrixProduct(const simulation::MappingGraph& mappingGraph,
-                          TMatrix* matrixToProject,
+                          Storage& matrixToProject,
                           linearalgebra::BaseMatrix* globalMatrix);
 
-    virtual void projectMatrixToGlobalMatrix(const core::MechanicalParams* mparams,
-                                     const simulation::MappingGraph& mappingGraph,
-                                     TMatrix* matrixToProject,
-                                     linearalgebra::BaseMatrix* globalMatrix) override;
+    /**
+     * Compute globalMatrix += J0^T * K * J1. A null Jacobian is the identity.
+     */
+    virtual void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+        linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix);
 
     enum class AffectedSide { Rows, Columns, Both };
 
@@ -78,8 +104,8 @@ protected:
     };
 
     /// Given a Mechanical State and its matrix, identifies the nodes affected by the matrix.
-    /// The matrix must be compressed.
-    AffectedDoFs identifyAffectedDoFs(core::behavior::BaseMechanicalState* mstate, TMatrix* crs, AffectedSide side);
+    /// The matrix must be finalized.
+    AffectedDoFs identifyAffectedDoFs(core::behavior::BaseMechanicalState* mstate, const Storage& matrix, AffectedSide side);
 
     /**
      * Build the jacobian matrices of mappings from a mapped state to its top most parents (in the
@@ -87,43 +113,14 @@ protected:
      *
      * @return std::nullopt if the matrix references a DoF that does not exist in mstate
      */
-    std::optional<simulation::MappingJacobians<TMatrix>> computeJacobiansFrom(core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph, TMatrix* crs, AffectedSide side);
+    std::optional<simulation::MappingJacobians<JacobianMatrix>> computeJacobiansFrom(core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph, Storage& matrix, AffectedSide side);
 
     core::objectmodel::BaseContext* getSolveContext();
 
-    /**
-     * Add the local matrix which has been built locally to the main global matrix, using the Eigen library
-     *
-     * @remark Eigen manages the matrix operations better than CompressedRowSparseMatrix. In terms of performances, it is
-     * preferable to go with Eigen.
-     *
-     * @param mstatePair The mapped mechanical state which the local matrix is associated
-     * @param mappedMatrix The local matrix
-     * @param jacobians The required mapping jacobians to project from a mechanical state toward the top most mechanical states
-     * @param mappingGraph The mapping graph used to know the relationships between mechanical states. In particular, it
-     * is used to know where in the global matrix the local matrix must be added.
-     * @param globalMatrix Matrix in which the local matrix is added.
-     */
-    void addMappedMatrixToGlobalMatrixEigen(
-        sofa::type::fixed_array<core::behavior::BaseMechanicalState*, 2> mstatePair,
-        TMatrix* mappedMatrix,
-        sofa::type::fixed_array<simulation::MappingJacobians<TMatrix>, 2> jacobians,
-        const simulation::MappingGraph& mappingGraph,
-        linearalgebra::BaseMatrix* globalMatrix);
-
-    Eigen::Map<Eigen::SparseMatrix<Block, Eigen::RowMajor> > makeEigenMap(const TMatrix& matrix);
-
-    virtual void computeProjection(
-        const Eigen::Map<Eigen::SparseMatrix<Block, Eigen::RowMajor> > KMap,
-        const sofa::type::fixed_array<std::shared_ptr<TMatrix>, 2> J,
-        Eigen::SparseMatrix<Block, Eigen::RowMajor>& JT_K_J);
-
-    Data<bool> d_areJacobiansConstant; ///< True if mapping jacobians are considered constant over time. They are computed only the first time.
-
-    std::optional<sofa::type::fixed_array<simulation::MappingJacobians<TMatrix>, 2>> m_mappingJacobians;
+    std::optional<sofa::type::fixed_array<simulation::MappingJacobians<JacobianMatrix>, 2>> m_mappingJacobians;
 };
 
-#if !defined(SOFA_COMPONENT_LINEARSYSTEM_EIGENMATRIXMAPPING_CPP)
+#if !defined(SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP)
 extern template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> >;
 #endif
 

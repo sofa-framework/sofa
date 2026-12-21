@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/core/behavior/BaseMass.h>
 #include <sofa/component/linearsystem/config.h>
+#include <sofa/component/linearsystem/MappedMatrix.h>
 #include <sofa/component/linearsystem/matrixaccumulators/BaseAssemblingMatrixAccumulator.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 
@@ -57,7 +58,8 @@ struct MappedMassMatrixObserver
     [[nodiscard]] bool hasObservableChanged();
 
 
-    std::shared_ptr<linearalgebra::CompressedRowSparseMatrix<Real> > m_invariantMassMatrix;
+    /// The mass matrix before its projection. Its type is defined by the projection method.
+    std::shared_ptr<MappedMatrix> m_invariantMassMatrix;
     Data<linearalgebra::CompressedRowSparseMatrix<Real>> m_invariantProjectedMassMatrix;
 
 protected:

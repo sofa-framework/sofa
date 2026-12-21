@@ -19,10 +19,26 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#define SOFA_COMPONENT_LINEARSYSTEM_MATRIXMAPPING_CPP
-#include <sofa/component/linearsystem/BaseMatrixProjectionMethod.inl>
+#include <sofa/component/linearsystem/BaseMatrixProjectionMethod.h>
+#include <sofa/core/behavior/BaseMechanicalState.h>
 
 namespace sofa::component::linearsystem
 {
-template class SOFA_COMPONENT_LINEARSYSTEM_API BaseMatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> >;
+
+BaseMatrixProjectionMethod::~BaseMatrixProjectionMethod() = default;
+
+bool BaseMatrixProjectionMethod::hasPairStates(const PairMechanicalStates& pairStates) const
+{
+    return l_mechanicalStates.size() >= 2 &&
+        l_mechanicalStates[0] == pairStates[0] &&
+        l_mechanicalStates[1] == pairStates[1];
+}
+
+void BaseMatrixProjectionMethod::setPairStates(const PairMechanicalStates& pairStates)
+{
+    l_mechanicalStates.clear();
+    l_mechanicalStates.add(pairStates[0]);
+    l_mechanicalStates.add(pairStates[1]);
+}
+
 }

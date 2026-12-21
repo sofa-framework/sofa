@@ -267,7 +267,7 @@ template <class TMatrix, class TVector>
 template<Contribution c>
 auto MatrixLinearSystem<TMatrix, TVector>::getSharedMatrix(
     sofa::core::matrixaccumulator::get_component_type<c>* object, const PairMechanicalStates& pair)
--> std::shared_ptr<LocalMappedMatrixType<Real> >
+-> std::shared_ptr<MappedMatrix>
 {
     const auto& localMaps = getLocalMatrixMap<c>().mappedLocalMatrix;
     const auto localMapIt = localMaps.find(object);
@@ -316,7 +316,7 @@ auto MatrixLinearSystem<TMatrix, TVector>::getSharedMatrixSize(
 template <class TMatrix, class TVector>
 template<Contribution c>
 void MatrixLinearSystem<TMatrix, TVector>::setSharedMatrix(
-    sofa::core::matrixaccumulator::get_component_type<c>* object, const PairMechanicalStates& pair, std::shared_ptr<LocalMappedMatrixType<Real> > matrix)
+    sofa::core::matrixaccumulator::get_component_type<c>* object, const PairMechanicalStates& pair, std::shared_ptr<MappedMatrix> matrix)
 {
     const auto& localMaps = getLocalMatrixMap<c>().mappedLocalMatrix;
     const auto localMapIt = localMaps.find(object);
@@ -409,7 +409,7 @@ void MatrixLinearSystem<TMatrix, TVector>::makeLocalMatrixGroups(const core::Mec
 
         if (isMapped1 || isMapped2)
         {
-            std::shared_ptr<LocalMappedMatrixType<Real> > mat;
+            std::shared_ptr<MappedMatrix> mat;
 
             if (assembleStiffness || assembleDamping)
             for (auto* component : group.forcefieds)
@@ -489,7 +489,7 @@ void MatrixLinearSystem<TMatrix, TVector>::makeLocalMatrixGroups(const core::Mec
 
                 msg_info() << "Create a matrix to be mapped, shared among the following components: "
                     << ss.str() << ", for a contribution on mechanical state " << mstateNames;
-                mat = std::make_shared<LocalMappedMatrixType<Real> >();
+                mat = findProjectionMethod(pair)->createMappedMatrix();
             }
 
             if (mat)
@@ -546,7 +546,7 @@ void MatrixLinearSystem<TMatrix, TVector>::makeLocalMatrixGroups(const core::Mec
                     mat->resize((*matrixSize)[0], (*matrixSize)[1]);
                 }
 
-                m_localMappedMatrices.emplace_back(pair, mat);
+                m_localMappedMatrices.push_back({pair, findProjectionMethod(pair), mat});
             }
         }
     }
@@ -896,7 +896,7 @@ void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixTo(
             BaseAssemblingMatrixAccumulator<c>* mat { nullptr };
             if (isAnyMapped) //is component mapped?
             {
-                AssemblingMappedMatrixAccumulator<c, Real>* mappedMatrix = createLocalMappedMatrixT<c>(component, factor);
+                AssemblingMappedMatrixAccumulator<c>* mappedMatrix = createLocalMappedMatrixT<c>(component, factor);
 
                 matrixMaps.mappedLocalMatrix[component][pairs] = mappedMatrix;
                 mat = mappedMatrix;
@@ -1017,7 +1017,7 @@ std::unique_ptr<CreateMatrixDispatcher<c>> MatrixLinearSystem<TMatrix, TVector>
         typename BaseAssemblingMatrixAccumulator<c>::SPtr
         createLocalMappedMatrix() override
         {
-            return sofa::core::objectmodel::New<AssemblingMappedMatrixAccumulator<c, Real>>();
+            return sofa::core::objectmodel::New<AssemblingMappedMatrixAccumulator<c>>();
         }
 
     protected:
@@ -1080,7 +1080,7 @@ BaseAssemblingMatrixAccumulator<c>* MatrixLinearSystem<TMatrix, TVector>::create
 
 template <class TMatrix, class TVector>
 template <core::matrixaccumulator::Contribution c>
-AssemblingMappedMatrixAccumulator<c, typename MatrixLinearSystem<TMatrix, TVector>::Real>*
+AssemblingMappedMatrixAccumulator<c>*
 MatrixLinearSystem<TMatrix, TVector>::createLocalMappedMatrixT(
     sofa::core::matrixaccumulator::get_component_type<c>* object, SReal factor)
 {
@@ -1088,27 +1088,27 @@ MatrixLinearSystem<TMatrix, TVector>::createLocalMappedMatrixT(
     auto& dispatcher = std::get<std::unique_ptr<CreateMatrixDispatcher<c>>>(m_createDispatcher);
     typename BaseAssemblingMatrixAccumulator<c>::SPtr m = dispatcher->createLocalMappedMatrix();
     configureCreatedMatrixComponent<c>(m, object, factor, !this->notMuted(), this);
-    return dynamic_cast<AssemblingMappedMatrixAccumulator<c, Real>*>(m.get());
+    return dynamic_cast<AssemblingMappedMatrixAccumulator<c>*>(m.get());
 }
 
 template <class TMatrix, class TVector>
 auto MatrixLinearSystem<TMatrix, TVector>::createMatrixMapping(
     const PairMechanicalStates& pair)
-    -> typename BaseMatrixProjectionMethod<LocalMappedMatrixType<Real> >::SPtr
+    -> BaseMatrixProjectionMethod::SPtr
 {
-    return core::objectmodel::New<MatrixProjectionMethod<LocalMappedMatrixType<Real> > >(pair);
+    return core::objectmodel::New<MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<Real> > >(pair);
 }
 
 template <class TMatrix, class TVector>
 auto MatrixLinearSystem<TMatrix, TVector>::findProjectionMethod(
     const PairMechanicalStates& pair)
--> BaseMatrixProjectionMethod<LocalMappedMatrixType<Real> >*
+-> BaseMatrixProjectionMethod*
 {
     auto it = m_matrixMappings.find(pair);
     if (it == m_matrixMappings.end())
     {
         //look in the scene graph
-        sofa::type::vector<BaseMatrixProjectionMethod<LocalMappedMatrixType<Real> >*> allMatrixMappings;
+        sofa::type::vector<BaseMatrixProjectionMethod*> allMatrixMappings;
         this->getContext()->getObjects(allMatrixMappings, core::objectmodel::BaseContext::SearchDirection::SearchRoot);
         for (auto* m : allMatrixMappings)
         {
@@ -1144,32 +1144,24 @@ void MatrixLinearSystem<TMatrix, TVector>::recomputeMappedMassMatrix(const core:
         assert(observer->getObservableMass());
         msg_info(this) << "Recompute mapped mass matrix for mass " << observer->getObservableMass()->getPathName();
 
-        observer->m_invariantMassMatrix = std::make_shared<linearalgebra::CompressedRowSparseMatrix<Real>>();
-        observer->m_invariantMassMatrix->resize(observer->getObservableState()->getMatrixSize(), observer->getObservableState()->getMatrixSize());
-        observer->m_invariantMassMatrix->clear();
+        const PairMechanicalStates pair {observer->getObservableState(), observer->getObservableState()};
+        auto* projectionMethod = findProjectionMethod(pair);
 
-        setSharedMatrix<Contribution::MASS>(observer->getObservableMass(),
-            PairMechanicalStates{observer->getObservableState(), observer->getObservableState()},
-            observer->m_invariantMassMatrix);
+        observer->m_invariantMassMatrix = projectionMethod->createMappedMatrix();
+        observer->m_invariantMassMatrix->resize(observer->getObservableState()->getMatrixSize(), observer->getObservableState()->getMatrixSize());
+
+        setSharedMatrix<Contribution::MASS>(observer->getObservableMass(), pair, observer->m_invariantMassMatrix);
         observer->getObservableMass()->buildMassMatrix(observer->accumulator);
 
         auto invariantProjectedMassMatrix = helper::getWriteAccessor(observer->m_invariantProjectedMassMatrix);
         invariantProjectedMassMatrix->resize(this->getSystemMatrix()->rows(), this->getSystemMatrix()->cols());
         invariantProjectedMassMatrix->clear();
 
-        auto* projectionMethod = findProjectionMethod({observer->getObservableState(), observer->getObservableState()});
-        if (projectionMethod != nullptr)
-        {
-            projectionMethod->reinit();
-            projectionMethod->projectMatrixToGlobalMatrix(mparams,
-                this->getMappingGraph(), observer->m_invariantMassMatrix.get(), invariantProjectedMassMatrix.operator->());
-            invariantProjectedMassMatrix->compress();
-            projectionMethod->reinit();
-        }
-        else
-        {
-            msg_error() << "Cannot find a projection method to project the matrix";
-        }
+        projectionMethod->reinit();
+        projectionMethod->projectMatrixToGlobalMatrix(mparams,
+            this->getMappingGraph(), *observer->m_invariantMassMatrix, invariantProjectedMassMatrix.operator->());
+        invariantProjectedMassMatrix->compress();
+        projectionMethod->reinit();
     }
 }
 
@@ -1202,27 +1194,21 @@ void MatrixLinearSystem<TMatrix, TVector>::projectMappedMatrices(const core::Mec
     assemblePrecomputedMappedMassMatrix(mparams, destination);
 
     SCOPED_TIMER("projection");
-    for (const auto& [pair, mappedMatrix] : m_localMappedMatrices)
+    for (const auto& [pair, projectionMethod, mappedMatrix] : m_localMappedMatrices)
     {
-        if (!mappedMatrix)
+        if (!mappedMatrix || !projectionMethod)
         {
             msg_error() << "Mapped matrix not created properly";
             continue;
         }
 
-        LocalMappedMatrixType<Real>* crs = mappedMatrix.get();
-
-        crs->compress();
-        if (crs->colsValue.empty())
+        mappedMatrix->finalize();
+        if (mappedMatrix->isStructurallyEmpty())
         {
             continue;
         }
 
-        auto projectionMethod = findProjectionMethod(pair);
-        if (projectionMethod != nullptr)
-        {
-            projectionMethod->projectMatrixToGlobalMatrix(mparams, this->getMappingGraph(), crs, destination);
-        }
+        projectionMethod->projectMatrixToGlobalMatrix(mparams, this->getMappingGraph(), *mappedMatrix, destination);
     }
 }
 
