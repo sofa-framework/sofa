@@ -72,9 +72,22 @@ struct MappedMatrixTraits
     static void resetValues(Storage& matrix) { matrix.clear(); }
     static void finalize(Storage& matrix) { matrix.compress(); }
 
+    /// Return true if there is no entry in the structure of the matrix. For the dense matrices, it
+    /// is not possible to know if a contribution has been added.
     static bool isStructurallyEmpty(const Storage& matrix)
     {
-        return matrix.rowSize() == 0 || matrix.colSize() == 0;
+        if (matrix.rowSize() == 0 || matrix.colSize() == 0)
+        {
+            return true;
+        }
+        for (auto [rowIt, rowEnd] = matrix.bRowsRange(); rowIt != rowEnd; ++rowIt)
+        {
+            if (const auto [colIt, colEnd] = rowIt.range(); colIt != colEnd)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     template<class Visitor>

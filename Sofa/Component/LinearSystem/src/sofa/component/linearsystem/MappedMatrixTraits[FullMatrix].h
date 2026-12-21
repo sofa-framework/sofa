@@ -30,16 +30,86 @@ namespace sofa::component::linearsystem
 {
 
 /**
+ * Full matrix allocated only when it receives its first contribution.
+ *
+ * Some mapped states do not receive any contribution, e.g. the intermediate states in a chain of
+ * mappings without geometric stiffness. It avoids allocating and projecting a full matrix of zeros.
+ */
+template<class TReal>
+class LazyFullMatrix final : public linearalgebra::BaseMatrix
+{
+public:
+    using Real = TReal;
+
+    void resize(Index nbRows, Index nbCols) override
+    {
+        m_nbRows = nbRows;
+        m_nbCols = nbCols;
+        m_hasContribution = false;
+    }
+
+    void clear() override
+    {
+        if (m_hasContribution)
+        {
+            m_matrix.clear();
+        }
+    }
+
+    [[nodiscard]] Index rowSize() const override { return m_nbRows; }
+    [[nodiscard]] Index colSize() const override { return m_nbCols; }
+
+    [[nodiscard]] SReal element(Index i, Index j) const override
+    {
+        return m_hasContribution ? m_matrix.element(i, j) : 0_sreal;
+    }
+
+    void set(Index i, Index j, double v) override
+    {
+        allocate();
+        m_matrix.set(i, j, v);
+    }
+
+    using linearalgebra::BaseMatrix::add;
+    void add(Index i, Index j, double v) override
+    {
+        allocate();
+        m_matrix.add(i, j, v);
+    }
+
+    /// Return true if the matrix received a contribution since it has been resized
+    [[nodiscard]] bool hasContribution() const { return m_hasContribution; }
+
+    /// The underlying matrix. It is valid only if the matrix received a contribution.
+    [[nodiscard]] const linearalgebra::FullMatrix<Real>& getMatrix() const { return m_matrix; }
+
+private:
+    void allocate()
+    {
+        if (!m_hasContribution)
+        {
+            m_matrix.resize(m_nbRows, m_nbCols); // the values are set to 0
+            m_hasContribution = true;
+        }
+    }
+
+    linearalgebra::FullMatrix<Real> m_matrix;
+    Index m_nbRows {};
+    Index m_nbCols {};
+    bool m_hasContribution { false };
+};
+
+/**
  * Dense matrix. It is appropriate for small mechanical states whose DoFs are all coupled.
  *
- * The structure of the matrix is considered full, whatever its values. The sparsity pattern of the
- * projected matrix therefore does not depend on the values.
+ * As soon as the matrix receives a contribution, its structure is considered full, whatever its
+ * values. The sparsity pattern of the projected matrix therefore does not depend on the values.
  */
 template<class TReal>
 struct MappedMatrixTraits<linearalgebra::FullMatrix<TReal> >
 {
     using Real = TReal;
-    using Storage = linearalgebra::FullMatrix<TReal>;
+    using Storage = LazyFullMatrix<TReal>;
     using JacobianMatrix = linearalgebra::CompressedRowSparseMatrix<Real>;
 
     static constexpr sofa::Size BlockSize = 1;
@@ -49,13 +119,13 @@ struct MappedMatrixTraits<linearalgebra::FullMatrix<TReal> >
 
     static bool isStructurallyEmpty(const Storage& matrix)
     {
-        return matrix.rowSize() == 0 || matrix.colSize() == 0;
+        return !matrix.hasContribution() || matrix.rowSize() == 0 || matrix.colSize() == 0;
     }
 
     template<class Visitor>
     static void visitRows(const Storage& matrix, const Visitor& visitor)
     {
-        for (sofa::SignedIndex i = 0; i < matrix.rowSize(); ++i)
+        for (sofa::SignedIndex i = 0; matrix.hasContribution() && i < matrix.rowSize(); ++i)
         {
             visitor(i);
         }
@@ -64,7 +134,7 @@ struct MappedMatrixTraits<linearalgebra::FullMatrix<TReal> >
     template<class Visitor>
     static void visitColumns(const Storage& matrix, const Visitor& visitor)
     {
-        for (sofa::SignedIndex j = 0; j < matrix.colSize(); ++j)
+        for (sofa::SignedIndex j = 0; matrix.hasContribution() && j < matrix.colSize(); ++j)
         {
             visitor(j);
         }
@@ -73,18 +143,29 @@ struct MappedMatrixTraits<linearalgebra::FullMatrix<TReal> >
     template<class Visitor>
     static void visitEntries(const Storage& matrix, const Visitor& visitor)
     {
-        for (sofa::SignedIndex i = 0; i < matrix.rowSize(); ++i)
+        if (!matrix.hasContribution())
         {
-            for (sofa::SignedIndex j = 0; j < matrix.colSize(); ++j)
+            return;
+        }
+        const auto& values = matrix.getMatrix();
+        for (sofa::SignedIndex i = 0; i < values.rowSize(); ++i)
+        {
+            for (sofa::SignedIndex j = 0; j < values.colSize(); ++j)
             {
-                visitor(i, j, matrix[i][j]);
+                visitor(i, j, values[i][j]);
             }
         }
     }
 
-    static void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+    static void addProjection(Storage& storage, const JacobianMatrix* J0, const JacobianMatrix* J1,
         linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix)
     {
+        if (!storage.hasContribution())
+        {
+            return;
+        }
+        const auto& K = storage.getMatrix();
+
         using DenseMatrix = Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
         using DenseMap = Eigen::Map<const DenseMatrix, 0, Eigen::OuterStride<> >;
 
