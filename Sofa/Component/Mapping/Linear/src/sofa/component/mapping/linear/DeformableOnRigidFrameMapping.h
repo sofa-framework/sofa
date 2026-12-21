@@ -96,13 +96,10 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
     Data<unsigned int> d_index; ///< input DOF index
     Data< bool > d_indexFromEnd; ///< input DOF index starts from the end of input DOFs vector
     Data<sofa::type::vector<unsigned int> >  d_repartition; ///< number of dest dofs per entry dof
-    Data< bool > d_globalToLocalCoords; ///< are the output DOFs initially expressed in global coordinates
+    core::objectmodel::lifecycle::DeprecatedData d_globalToLocalCoords {this, "v26.12", "v27.06", "globalToLocalCoords", "It never had any effect in this component: it can be safely removed from your scene."};
 
     Data< Real > d_rootAngularForceScaleFactor; ///< Scale factor applied on the angular force accumulated on the rigid model
     Data< Real > d_rootLinearForceScaleFactor; ///< Scale factor applied on the linear force accumulated on the rigid model
-
-    int addPoint ( const OutCoord& c );
-    int addPoint ( const OutCoord& c, int indexFrom );
 
     void init() override;
 
@@ -149,16 +146,7 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
         const type::vector< InRootDataMatrixDeriv*>&  dataMatOutRootConst ,
         const type::vector<const OutDataMatrixDeriv*>& dataMatInConst) override;
 
-    /**
-      * @brief
-      MAP the mass: this function recompute the rigid mass (gravity center position and inertia) of the object
-          based on its deformed shape
-      */
-    void recomputeRigidMass();
-
     void draw(const core::visual::VisualParams* vparams) override;
-
-    void clear ( int reserve=0 );
 
     void setRepartition ( unsigned int value );
     void setRepartition ( sofa::type::vector<unsigned int> values );

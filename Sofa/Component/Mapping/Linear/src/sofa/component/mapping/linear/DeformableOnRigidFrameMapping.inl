@@ -34,27 +34,12 @@ DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::DeformableOnRigidFrameMapping
     : d_index (initData (&d_index, ( unsigned ) 0, "index", "input DOF index" ) )
     , d_indexFromEnd(initData (&d_indexFromEnd, false, "indexFromEnd", "input DOF index starts from the end of input DOFs vector") )
     , d_repartition (initData (&d_repartition, "repartition", "number of dest dofs per entry dof" ) )
-    , d_globalToLocalCoords (initData (&d_globalToLocalCoords, "globalToLocalCoords", "are the output DOFs initially expressed in global coordinates" ) )
     , d_rootAngularForceScaleFactor(initData(&d_rootAngularForceScaleFactor, (Real)1.0, "rootAngularForceScaleFactor", "Scale factor applied on the angular force accumulated on the rigid model"))
     , d_rootLinearForceScaleFactor(initData(&d_rootLinearForceScaleFactor, (Real)1.0, "rootLinearForceScaleFactor", "Scale factor applied on the linear force accumulated on the rigid model"))
     , m_fromModel(nullptr)
     , m_toModel(nullptr)
     , m_fromRootModel(nullptr)
 {
-}
-
-template <class TIn, class TInRoot, class TOut>
-int DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::addPoint(const OutCoord& /*c*/)
-{
-    msg_info() << "addPoint should be suppressed" ;
-    return 0;
-}
-
-template <class TIn, class TInRoot, class TOut>
-int DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::addPoint(const OutCoord& /*c*/, int /*indexFrom*/)
-{
-    msg_info() << "addPoint should be suppressed" ;
-    return 0;
 }
 
 template <class TIn, class TInRoot, class TOut>
@@ -88,12 +73,6 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::init()
 }
 
 template <class TIn, class TInRoot, class TOut>
-void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::clear(int /*reserve*/)
-{
-
-}
-
-template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::setRepartition(unsigned int value)
 {
     type::vector<unsigned int>& rep = *this->d_repartition.beginEdit();
@@ -106,18 +85,6 @@ template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::setRepartition(sofa::type::vector<unsigned int> /*values*/)
 {
 
-}
-
-template<class DataTypes>
-const typename DataTypes::VecCoord& M_getX0(core::behavior::MechanicalState<DataTypes>* model)
-{
-    return model->read(core::vec_id::read_access::restPosition)->getValue();
-}
-
-template<class DataTypes>
-const typename DataTypes::VecCoord& M_getX0(core::State<DataTypes>* /*model*/)
-{
-    return nullptr;
 }
 
 template <class TIn, class TInRoot, class TOut>
@@ -511,12 +478,6 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::handleTopologyChange(cor
 
     }
 
-}
-
-template <class TIn, class TInRoot, class TOut>
-void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::recomputeRigidMass()
-{
-    // (30-11-2018, Olivier Goury): Not implemented yet. Someone want to do it?
 }
 
 template <class TIn, class TInRoot, class TOut>
