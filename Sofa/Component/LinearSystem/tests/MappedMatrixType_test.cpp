@@ -22,6 +22,7 @@
 #include <sofa/component/linearsystem/MatrixProjectionMethod.inl>
 #include <sofa/component/linearsystem/MatrixLinearSystem.h>
 #include <sofa/Modules.h>
+#include <sofa/core/Mapping.inl>
 #include <sofa/core/MechanicalParams.h>
 #include <sofa/core/ObjectFactory.h>
 #include <sofa/core/behavior/BaseForceField.h>
@@ -33,6 +34,7 @@
 #include <sofa/testing/ScopedPlugin.h>
 #include <sofa/testing/TestMessageHandler.h>
 
+#include <cmath>
 #include <map>
 
 namespace
@@ -233,6 +235,115 @@ void createScene(const Node::SPtr& root)
     addSpring("body0/points", "body1/points/copy", "3 1 30 0 1  0 2 10 0 1");
 }
 
+/// Linear mapping such that each mapped DoF depends on all the parent DoFs, as in model order
+/// reduction. The Jacobian matrix is full.
+class ModesMapping : public sofa::core::Mapping<sofa::defaulttype::Vec1Types, sofa::defaulttype::Vec3Types>
+{
+public:
+    SOFA_CLASS(ModesMapping, SOFA_TEMPLATE2(sofa::core::Mapping, sofa::defaulttype::Vec1Types, sofa::defaulttype::Vec3Types));
+    using In = sofa::defaulttype::Vec1Types;
+    using Out = sofa::defaulttype::Vec3Types;
+
+    static SReal mode(const std::size_t row, const std::size_t i)
+    {
+        return std::cos(0.37 * static_cast<SReal>(row + 1) * static_cast<SReal>(i + 1));
+    }
+
+    void apply(const sofa::core::MechanicalParams*, sofa::Data<Out::VecCoord>& dOut, const sofa::Data<In::VecCoord>& dIn) override
+    {
+        const auto rest = this->toModel->readRestPositions();
+        auto out = sofa::helper::getWriteAccessor(dOut);
+        const auto in = sofa::helper::getReadAccessor(dIn);
+        for (std::size_t n = 0; n < out.size(); ++n)
+        {
+            out[n] = rest[n];
+            for (std::size_t i = 0; i < in.size(); ++i)
+                for (std::size_t d = 0; d < 3; ++d)
+                    out[n][d] += mode(3 * n + d, i) * in[i][0];
+        }
+    }
+    void applyJ(const sofa::core::MechanicalParams*, sofa::Data<Out::VecDeriv>& dOut, const sofa::Data<In::VecDeriv>& dIn) override
+    {
+        auto out = sofa::helper::getWriteAccessor(dOut);
+        const auto in = sofa::helper::getReadAccessor(dIn);
+        for (std::size_t n = 0; n < out.size(); ++n)
+        {
+            out[n].clear();
+            for (std::size_t i = 0; i < in.size(); ++i)
+                for (std::size_t d = 0; d < 3; ++d)
+                    out[n][d] += mode(3 * n + d, i) * in[i][0];
+        }
+    }
+    void applyJT(const sofa::core::MechanicalParams*, sofa::Data<In::VecDeriv>& dOut, const sofa::Data<Out::VecDeriv>& dIn) override
+    {
+        auto out = sofa::helper::getWriteAccessor(dOut);
+        const auto in = sofa::helper::getReadAccessor(dIn);
+        for (std::size_t n = 0; n < in.size(); ++n)
+            for (std::size_t i = 0; i < out.size(); ++i)
+                for (std::size_t d = 0; d < 3; ++d)
+                    out[i][0] += mode(3 * n + d, i) * in[n][d];
+    }
+    void applyJT(const sofa::core::ConstraintParams*, sofa::Data<In::MatrixDeriv>& dOut, const sofa::Data<Out::MatrixDeriv>& dIn) override
+    {
+        auto out = sofa::helper::getWriteAccessor(dOut);
+        const auto& in = dIn.getValue();
+        const std::size_t nbModes = this->fromModel->getSize();
+        for (auto rowIt = in.begin(); rowIt != in.end(); ++rowIt)
+        {
+            if (rowIt.begin() == rowIt.end()) continue;
+            auto o = out->writeLine(rowIt.index());
+            for (auto colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+            {
+                for (std::size_t i = 0; i < nbModes; ++i)
+                {
+                    In::Deriv value;
+                    for (std::size_t d = 0; d < 3; ++d)
+                        value[0] += mode(3 * colIt.index() + d, i) * colIt.val()[d];
+                    o.addCol(i, value);
+                }
+            }
+        }
+    }
+};
+
+/**
+ * Two sets of points, each one depending on a few modes. The scene contains:
+ * - contributions on a single mapped state
+ * - contributions on a pair of states with full Jacobians
+ * - contributions on a pair of states where only one Jacobian is full
+ * Some of the points do not have any contribution.
+ */
+void createSceneWithFullJacobians(const Node::SPtr& root)
+{
+    static const std::string points = "0 0 0  1 0 0  2 1 0  3 1 1  4 0 1";
+
+    for (const std::string id : {"0", "1"})
+    {
+        const auto modes = createChild(root, "modes" + id);
+        createObject(modes, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec1"},
+            {"position", id == "0" ? "0 0 0 0" : "0 0"}});
+        const auto mapped = createChild(modes, "points");
+        createObject(mapped, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec3"}, {"position", points}});
+
+        const auto mapping = core::objectmodel::New<ModesMapping>();
+        mapping->setModels(
+            dynamic_cast<core::State<defaulttype::Vec1Types>*>(modes->getMechanicalState()),
+            dynamic_cast<core::State<defaulttype::Vec3Types>*>(mapped->getMechanicalState()));
+        mapped->addObject(mapping);
+    }
+    const auto particles = createChild(root, "particles");
+    createObject(particles, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec3"}, {"position", "5 1 0  5 2 1"}});
+
+    const auto addSpring = [&root](const std::string& name, const std::string& a, const std::string& b, const std::string& springs)
+    {
+        createObject(root, "SpringForceField", {{"name", name},
+            {"object1", "@/" + a + "/dofs"}, {"object2", "@/" + b + "/dofs"}, {"spring", springs}});
+    };
+    addSpring("internal", "modes0/points", "modes0/points", "0 1 100 0 0.5  1 3 50 0 0.3");
+    addSpring("coupling", "modes0/points", "modes1/points", "0 4 80 0 1  3 2 70 0 1");
+    addSpring("particles", "modes1/points", "particles", "4 0 60 0 1  2 1 40 0 1");
+}
+
 void loadPlugins()
 {
     for (const std::string& plugin : std::initializer_list<std::string>{
@@ -345,9 +456,14 @@ TEST_P(MappedMatrixType, sameGlobalMatrixAsScalarCRS)
                 continue; // it only exists for the scalar CRS format
             }
             SCOPED_TRACE(linearSystem + " " + globalMatrix);
-            const auto expected = assemble(createScene, "MatrixLinearSystem", "CompressedRowSparseMatrixd", {});
-            const auto actual = assemble(createScene, linearSystem, globalMatrix, GetParam().choice);
-            expectSameMatrices(expected, actual);
+            for (const auto& scene : {createScene, createSceneWithFullJacobians})
+            {
+                // Triplets does not provide visitEntries: the full Jacobians are not processed
+                // by the dense product
+                const auto expected = assemble(scene, "MatrixLinearSystem", "CompressedRowSparseMatrixd", explicitProjectionMethod<Triplets>());
+                const auto actual = assemble(scene, linearSystem, globalMatrix, GetParam().choice);
+                expectSameMatrices(expected, actual);
+            }
         }
     }
 }
