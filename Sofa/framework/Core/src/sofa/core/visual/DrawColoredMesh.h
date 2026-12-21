@@ -61,6 +61,8 @@ struct BaseDrawColoredMesh
             return;
         if (!topology)
             return;
+        if (elementIndices.empty())
+            return;
 
         static_cast<Derived&>(*this).doDraw(drawTool, position, topology, elementIndices, nodesColors);
     }
