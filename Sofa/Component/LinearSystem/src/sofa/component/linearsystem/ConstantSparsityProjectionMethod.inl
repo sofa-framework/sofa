@@ -92,6 +92,11 @@ void ConstantSparsityProjectionMethod<TMatrix>::addProjection(Storage& K,
     const JacobianMatrix* J0, const JacobianMatrix* J1, linearalgebra::BaseMatrix& globalMatrix,
     const type::Vec2u& positionInGlobalMatrix)
 {
+    if (this->addProjectionIfDense(K, J0, J1, globalMatrix, positionInGlobalMatrix))
+    {
+        return;
+    }
+
     K.fullRows();
     const K_Type KMap = makeEigenMap(K);
 

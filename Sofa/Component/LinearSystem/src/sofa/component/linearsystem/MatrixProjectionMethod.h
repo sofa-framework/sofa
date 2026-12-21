@@ -21,9 +21,11 @@
 ******************************************************************************/
 #pragma once
 #include <sofa/component/linearsystem/BaseMatrixProjectionMethod.h>
+#include <sofa/component/linearsystem/DenseProjection.h>
 #include <sofa/component/linearsystem/MappedMatrixTraits.h>
 #include <sofa/component/linearsystem/MappedMatrixTraits[FullMatrix].h>
 #include <optional>
+#include <unordered_map>
 
 namespace sofa::component::linearsystem
 {
@@ -90,8 +92,20 @@ protected:
 
     /**
      * Compute globalMatrix += J0^T * K * J1. A null Jacobian is the identity.
+     *
+     * It can be overridden to provide another product. By default, a dense product is computed if
+     * the Jacobians are full. Otherwise, the product is defined in the traits.
      */
     virtual void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+        linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix);
+
+    /**
+     * If the Jacobians are full, e.g. in model order reduction, compute
+     * globalMatrix += J0^T * K * J1 with dense matrices.
+     *
+     * @return false if the Jacobians are not full: nothing is computed
+     */
+    bool addProjectionIfDense(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
         linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix);
 
     enum class AffectedSide { Rows, Columns, Both };
@@ -119,6 +133,10 @@ protected:
     core::objectmodel::BaseContext* getSolveContext();
 
     std::optional<sofa::type::fixed_array<simulation::MappingJacobians<JacobianMatrix>, 2>> m_mappingJacobians;
+
+    /// Dense copies of the full Jacobians. They have the same lifetime as m_mappingJacobians: they
+    /// are computed only once if the Jacobians are constant.
+    std::unordered_map<const JacobianMatrix*, CompactJacobian<Real>> m_compactJacobians;
 };
 
 #if !defined(SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP)

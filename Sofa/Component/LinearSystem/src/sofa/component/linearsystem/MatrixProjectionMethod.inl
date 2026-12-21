@@ -21,7 +21,6 @@
 ******************************************************************************/
 #pragma once
 #include <sofa/component/linearsystem/MatrixProjectionMethod.h>
-#include <sofa/component/linearsystem/DenseProjection.h>
 #include <sofa/core/BaseMapping.h>
 #include <sofa/core/behavior/BaseMechanicalState.h>
 #include <sofa/core/ConstraintParams.h>
@@ -49,6 +48,7 @@ void MatrixProjectionMethod<TMatrix>::reinit()
 
     //cached jacobians are invalidated
     m_mappingJacobians.reset();
+    m_compactJacobians.clear();
 }
 
 template <class TMatrix>
@@ -80,6 +80,8 @@ bool MatrixProjectionMethod<TMatrix>::computeMatrixJacobians(
 {
     if (!m_mappingJacobians.has_value() || !d_areJacobiansConstant.getValue())
     {
+        m_compactJacobians.clear();
+
         auto* rowState = this->l_mechanicalStates[0];
         auto* colState = this->l_mechanicalStates[1];
 
@@ -187,16 +189,6 @@ void MatrixProjectionMethod<TMatrix>::computeMatrixProduct(
         }
 #endif
 
-        // The Jacobians can be full, e.g. in model order reduction
-        if constexpr (requires { Traits::visitEntries(matrixToProject, [](auto, auto, auto){}); })
-        {
-            if (J0 && J1 && isMostlyDense(*J0) && isMostlyDense(*J1))
-            {
-                addDenseProjection<Traits>(matrixToProject, *J0, *J1, *globalMatrix, positionInGlobalMatrix);
-                continue;
-            }
-        }
-
         this->addProjection(matrixToProject, J0.get(), J1.get(), *globalMatrix, positionInGlobalMatrix);
     }
 }
@@ -206,7 +198,28 @@ void MatrixProjectionMethod<TMatrix>::addProjection(Storage& K, const JacobianMa
     const JacobianMatrix* J1, linearalgebra::BaseMatrix& globalMatrix,
     const type::Vec2u& positionInGlobalMatrix)
 {
-    Traits::addProjection(K, J0, J1, globalMatrix, positionInGlobalMatrix);
+    if (!addProjectionIfDense(K, J0, J1, globalMatrix, positionInGlobalMatrix))
+    {
+        Traits::addProjection(K, J0, J1, globalMatrix, positionInGlobalMatrix);
+    }
+}
+
+template <class TMatrix>
+bool MatrixProjectionMethod<TMatrix>::addProjectionIfDense(Storage& K, const JacobianMatrix* J0,
+    const JacobianMatrix* J1, linearalgebra::BaseMatrix& globalMatrix,
+    const type::Vec2u& positionInGlobalMatrix)
+{
+    if constexpr (requires { Traits::visitEntries(K, [](auto, auto, auto){}); })
+    {
+        if (J0 && J1 && isMostlyDense(*J0) && isMostlyDense(*J1))
+        {
+            const auto& compactJ0 = m_compactJacobians.try_emplace(J0, *J0).first->second;
+            const auto& compactJ1 = m_compactJacobians.try_emplace(J1, *J1).first->second;
+            addDenseProjection<Traits>(K, compactJ0, compactJ1, globalMatrix, positionInGlobalMatrix);
+            return true;
+        }
+    }
+    return false;
 }
 
 template <class TMatrix>

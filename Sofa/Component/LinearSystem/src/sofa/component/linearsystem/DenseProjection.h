@@ -45,71 +45,69 @@ bool isMostlyDense(const linearalgebra::CompressedRowSparseMatrix<Real>& J)
 }
 
 /**
+ * Dense copy of the non-empty rows of a Jacobian matrix.
+ *
+ * The non-empty rows are the DoFs involved in the matrix to project. In a hyper-reduction, they are
+ * the nodes of the selected elements.
+ */
+template<class Real>
+struct CompactJacobian
+{
+    using DenseMatrix = Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+
+    /// For each row of the Jacobian matrix: its row in values, or -1 if it is empty
+    sofa::type::vector<Eigen::Index> compactRow;
+    DenseMatrix values;
+
+    explicit CompactJacobian(const linearalgebra::CompressedRowSparseMatrix<Real>& J)
+    {
+        compactRow.resize(J.rowSize(), -1);
+        Eigen::Index nbRows = 0;
+        for (std::size_t i = 0; i < J.rowIndex.size(); ++i)
+        {
+            if (J.rowBegin[i + 1] > J.rowBegin[i])
+            {
+                compactRow[J.rowIndex[i]] = nbRows++;
+            }
+        }
+
+        values.setZero(nbRows, J.colSize());
+        for (std::size_t i = 0; i < J.rowIndex.size(); ++i)
+        {
+            for (auto e = J.rowBegin[i]; e < J.rowBegin[i + 1]; ++e)
+            {
+                values(compactRow[J.rowIndex[i]], J.colsIndex[e]) = J.colsValue[e];
+            }
+        }
+    }
+};
+
+/**
  * Compute globalMatrix += J0^T * K * J1, where J0 and J1 are mostly dense.
  *
- * Whatever the type of K, the products are computed on dense matrices restricted to the rows and
- * columns present in K. It is compatible with all the types of matrix for which
- * @MappedMatrixTraits provides visitEntries.
+ * It is compatible with all the types of matrix for which @MappedMatrixTraits provides visitEntries.
  */
 template<class Traits>
 void addDenseProjection(const typename Traits::Storage& K,
-    const typename Traits::JacobianMatrix& J0, const typename Traits::JacobianMatrix& J1,
+    const CompactJacobian<typename Traits::Real>& J0, const CompactJacobian<typename Traits::Real>& J1,
     linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix)
 {
     using Real = typename Traits::Real;
-    using JacobianMatrix = typename Traits::JacobianMatrix;
-    using DenseMatrix = Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
-
-    // Rows of a Jacobian matrix involved in the product, stored contiguously
-    struct CompactJacobian
-    {
-        sofa::type::vector<Eigen::Index> compactRow;
-        DenseMatrix values;
-
-        explicit CompactJacobian(const std::size_t nbRows) { compactRow.resize(nbRows, -1); }
-
-        void gather(const JacobianMatrix& J)
-        {
-            Eigen::Index nbRows = 0;
-            for (auto& row : compactRow)
-            {
-                if (row >= 0)
-                {
-                    row = nbRows++;
-                }
-            }
-            values.setZero(nbRows, J.colSize());
-            for (std::size_t row = 0; row < compactRow.size(); ++row)
-            {
-                if (compactRow[row] >= 0)
-                {
-                    for (auto e = J.rowBegin[row]; e < J.rowBegin[row + 1]; ++e)
-                    {
-                        values(compactRow[row], J.colsIndex[e]) = J.colsValue[e];
-                    }
-                }
-            }
-        }
-    };
-
-    CompactJacobian compact0(K.rowSize());
-    CompactJacobian compact1(K.colSize());
-    Traits::visitEntries(K, [&](const auto row, const auto col, const auto)
-    {
-        compact0.compactRow[row] = 0;
-        compact1.compactRow[col] = 0;
-    });
-    compact0.gather(J0);
-    compact1.gather(J1);
+    using DenseMatrix = typename CompactJacobian<Real>::DenseMatrix;
 
     DenseMatrix KJ;
-    KJ.setZero(compact0.values.rows(), compact1.values.cols());
+    KJ.setZero(J0.values.rows(), J1.values.cols());
     Traits::visitEntries(K, [&](const auto row, const auto col, const auto value)
     {
-        KJ.row(compact0.compactRow[row]).noalias() += static_cast<Real>(value) * compact1.values.row(compact1.compactRow[col]);
+        const auto compactRow = J0.compactRow[row];
+        const auto compactCol = J1.compactRow[col];
+        if (compactRow >= 0 && compactCol >= 0)
+        {
+            KJ.row(compactRow).noalias() += static_cast<Real>(value) * J1.values.row(compactCol);
+        }
     });
 
-    const DenseMatrix JT_K_J = compact0.values.transpose() * KJ;
+    const DenseMatrix JT_K_J = J0.values.transpose() * KJ;
 
     for (Eigen::Index i = 0; i < JT_K_J.rows(); ++i)
     {
