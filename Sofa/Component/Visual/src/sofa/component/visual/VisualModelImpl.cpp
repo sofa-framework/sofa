@@ -38,6 +38,7 @@
 
 #include <sofa/component/topology/container/grid/SparseGridTopology.h>
 
+#include <algorithm>
 #include <sstream>
 #include <map>
 #include <memory>
@@ -165,6 +166,10 @@ VisualModelImpl::VisualModelImpl() //const std::string &name, std::string filena
 
     d_edges.setAutoLink(false); // disable linking of edges by default
 
+    m_elementsTracker.trackData(d_triangles);
+    m_elementsTracker.trackData(d_quads);
+    m_elementsTracker.trackData(d_edges);
+
     // add one identity matrix
     xforms.resize(1);
 
@@ -237,6 +242,7 @@ void VisualModelImpl::doDrawVisual(const core::visual::VisualParams* vparams)
             }
             m_textureChanged = false;
         }
+        updateElementsToDraw();
         initVisual(vparams);
         updateBuffers();
         d_componentState.setValue(sofa::core::objectmodel::ComponentState::Valid);
@@ -245,6 +251,7 @@ void VisualModelImpl::doDrawVisual(const core::visual::VisualParams* vparams)
     //Update external buffers (like VBO) if the mesh change AFTER doing the updateVisual() process
     if(d_vertices2.isDirty())
     {
+        updateElementsToDraw();
         updateBuffers();
     }
 
@@ -947,15 +954,134 @@ void VisualModelImpl::initFromTopology()
 
 
 
+namespace
+{
+
+/// Number of vertices that the elements require: their highest vertex index + 1
+template<class Elements>
+std::size_t computeNbRequiredVertices(const Elements& elements)
+{
+    if (elements.empty()) return 0;
+
+    sofa::Index highestIndex = 0;
+    for (const auto& element : elements)
+    {
+        for (const auto vertex : element)
+        {
+            highestIndex = std::max(highestIndex, vertex);
+        }
+    }
+    return static_cast<std::size_t>(highestIndex) + 1;
+}
+
+/// Copy the elements. Those which refer to other vertices than the first nbVertices are replaced by
+/// degenerate elements, whose indices are all 0.
+/// @return the number of elements replaced
+template<class Elements>
+std::size_t copyElementsInRange(const Elements& elements, const std::size_t nbVertices,
+                                Elements& copy)
+{
+    std::size_t nbReplaced = 0;
+    copy = elements;
+    for (auto& element : copy)
+    {
+        if (*std::max_element(element.begin(), element.end()) >= nbVertices)
+        {
+            std::fill(element.begin(), element.end(), 0);
+            ++nbReplaced;
+        }
+    }
+    return nbReplaced;
+}
+
+} // namespace
+
+VisualModelImpl::ElementsInRange VisualModelImpl::getElementsInRange(const std::size_t nbVertices)
+{
+    // Get the values before asking the tracker: this is what updates them if they are linked
+    const VecVisualTriangle& triangles = d_triangles.getValue();
+    const VecVisualQuad& quads = d_quads.getValue();
+    const VecVisualEdge& edges = d_edges.getValue();
+
+    if (m_elementsTracker.hasChanged())
+    {
+        m_nbRequiredVertices =
+            std::max({computeNbRequiredVertices(triangles), computeNbRequiredVertices(quads),
+                      computeNbRequiredVertices(edges)});
+        m_elementsTracker.clean();
+    }
+
+    if (m_nbRequiredVertices <= nbVertices)
+    {
+        return {triangles, quads};
+    }
+
+    const std::size_t nbIgnored = copyElementsInRange(triangles, nbVertices, m_trianglesInRange) +
+                                  copyElementsInRange(quads, nbVertices, m_quadsInRange);
+    const std::size_t nbIgnoredEdges = copyElementsInRange(edges, nbVertices, m_edgesInRange);
+    return {m_trianglesInRange, m_quadsInRange, nbIgnored, nbIgnoredEdges};
+}
+
+void VisualModelImpl::updateElementsToDraw()
+{
+    const std::size_t nbVertices = getVertices().size();
+    const ElementsInRange elements = getElementsInRange(nbVertices);
+
+    const bool hadElementsOutOfRange = m_hasElementsOutOfRange;
+    m_hasElementsOutOfRange = m_nbRequiredVertices > nbVertices;
+
+    // The renderers send the elements to the GPU again only if the revision of the Data changes. So
+    // it must also change if the number of vertices changes which elements are out of range.
+    if (nbVertices != m_nbDrawnVertices && (m_hasElementsOutOfRange || hadElementsOutOfRange))
+    {
+        const auto changeRevision = [](auto& data)
+        {
+            if (!data.getValue().empty())
+            {
+                data.beginEdit();
+                data.endEdit();
+            }
+        };
+        changeRevision(d_triangles);
+        changeRevision(d_quads);
+        changeRevision(d_edges);
+        m_elementsTracker.clean();
+    }
+    m_nbDrawnVertices = nbVertices;
+
+    const std::size_t nbIgnored = elements.nbIgnored + elements.nbIgnoredEdges;
+    if (nbIgnored > 0)
+    {
+        msg_warning_once() << nbIgnored << " edge(s), triangle(s) or quad(s) refer to vertices out"
+                           << " of range: they are not drawn. Only the first " << nbVertices
+                           << " vertices have a position.";
+    }
+}
+
 void VisualModelImpl::computeNormals()
 {
     const VecCoord& vertices = getVertices();
 
     if (vertices.empty() || (!d_updateNormals.getValue() && (m_vnormals.getValue()).size() == (vertices).size())) return;
 
-    const VecVisualTriangle& triangles = d_triangles.getValue();
-    const VecVisualQuad& quads = d_quads.getValue();
     const type::vector<visual_index_type> &vertNormIdx = d_vertNormIdx.getValue();
+
+    // The elements of a malformed mesh, or of a topology out of sync with the positions, may refer
+    // to vertices that do not exist. They are ignored, not to read and write out of bounds.
+    const std::size_t nbUsableVertices =
+        vertNormIdx.empty() ? vertices.size() : std::min(vertices.size(), vertNormIdx.size());
+    const ElementsInRange elements = getElementsInRange(nbUsableVertices);
+    const VecVisualTriangle& triangles = elements.triangles;
+    const VecVisualQuad& quads = elements.quads;
+
+    if (elements.nbIgnored > 0)
+    {
+        msg_warning_once()
+            << elements.nbIgnored << " triangle(s) or quad(s) refer to vertices out of range:"
+            << " they are ignored in the computation of the normals. Only the first "
+            << nbUsableVertices << " vertices have a position"
+            << (vertNormIdx.empty() ? "." : " and a normal index (vertNormIdx).");
+    }
 
     if (vertNormIdx.empty())
     {
@@ -1040,9 +1166,13 @@ void VisualModelImpl::computeNormals()
 
         auto vnormals = sofa::helper::getWriteOnlyAccessor(m_vnormals);
         vnormals.resize(vertices.size());
-        for (std::size_t i = 0; i < vertices.size(); i++)
+        for (std::size_t i = 0; i < nbUsableVertices; i++)
         {
             vnormals[i] = normals[vertNormIdx[i]];
+        }
+        for (std::size_t i = nbUsableVertices; i < vertices.size(); i++)
+        {
+            vnormals[i].clear();
         }
     }
 }
@@ -1067,11 +1197,26 @@ void VisualModelImpl::computeTangents()
 {
     if (!d_computeTangents.getValue() || !d_vtexcoords.getValue().size()) return;
 
-    const VecVisualTriangle& triangles = d_triangles.getValue();
-    const VecVisualQuad& quads = d_quads.getValue();
     const VecCoord& vertices = getVertices();
+    if (vertices.empty()) return;
+
     const VecTexCoord& texcoords = d_vtexcoords.getValue();
     const auto& normals = m_vnormals.getValue();
+
+    // As in computeNormals, the elements referring to vertices out of range are ignored
+    const std::size_t nbUsableVertices =
+        std::min({vertices.size(), texcoords.size(), normals.size()});
+    const ElementsInRange elements = getElementsInRange(nbUsableVertices);
+    const VecVisualTriangle& triangles = elements.triangles;
+    const VecVisualQuad& quads = elements.quads;
+
+    if (elements.nbIgnored > 0)
+    {
+        msg_warning_once()
+            << elements.nbIgnored << " triangle(s) or quad(s) refer to vertices out of range:"
+            << " they are ignored in the computation of the tangents. Only the first "
+            << nbUsableVertices << " vertices have a position, texture coordinates and a normal.";
+    }
 
     auto tangents = sofa::helper::getWriteOnlyAccessor(d_vtangents);
     auto bitangents = sofa::helper::getWriteOnlyAccessor(d_vbitangents);
@@ -1145,7 +1290,7 @@ void VisualModelImpl::computeTangents()
         tangents  [quads[i][3]] +=        t234 + t341 + t412;
         bitangents[quads[i][3]] +=        b234 + b341 + b412;
     }
-    for (std::size_t i = 0; i < vertices.size(); i++)
+    for (std::size_t i = 0; i < nbUsableVertices; i++)
     {
         const Coord& n = normals[i];
         Coord& t = tangents[i];
@@ -1325,6 +1470,7 @@ void VisualModelImpl::doUpdateVisual(const core::visual::VisualParams* vparams)
             SCOPED_TIMER_VARNAME(t, "VisualModelImpl::computeUVSphereProjection");
             computeUVSphereProjection();
         }
+        updateElementsToDraw();
         {
             SCOPED_TIMER_VARNAME(t, "VisualModelImpl::updateBuffers");
             updateBuffers();
@@ -1498,6 +1644,15 @@ void VisualModelImpl::exportOBJ(std::string name, std::ostream* out, std::ostrea
     const type::vector<visual_index_type> &vertPosIdx = d_vertPosIdx.getValue();
     const type::vector<visual_index_type> &vertNormIdx = d_vertNormIdx.getValue();
 
+    // The elements which refer to vertices that do not exist are not exported
+    std::size_t nbUsableVertices = getVertices().size();
+    if (!vertPosIdx.empty()) nbUsableVertices = std::min(nbUsableVertices, vertPosIdx.size());
+    if (!vertNormIdx.empty()) nbUsableVertices = std::min(nbUsableVertices, vertNormIdx.size());
+    const auto isInRange = [nbUsableVertices](const auto& element)
+    {
+        return *std::max_element(element.begin(), element.end()) < nbUsableVertices;
+    };
+
     auto nbv = Size(x.size());
 
     for (std::size_t i=0; i<nbv; i++)
@@ -1546,6 +1701,8 @@ void VisualModelImpl::exportOBJ(std::string name, std::ostream* out, std::ostrea
 
     for (std::size_t i = 0; i < edges.size() ; i++)
     {
+        if (!isInRange(edges[i])) continue;
+
         *out << "f";
         for (int j=0; j<2; j++)
         {
@@ -1561,6 +1718,8 @@ void VisualModelImpl::exportOBJ(std::string name, std::ostream* out, std::ostrea
     }
     for (std::size_t i = 0; i < triangles.size() ; i++)
     {
+        if (!isInRange(triangles[i])) continue;
+
         *out << "f";
         for (int j=0; j<3; j++)
         {
@@ -1576,6 +1735,8 @@ void VisualModelImpl::exportOBJ(std::string name, std::ostream* out, std::ostrea
     }
     for (std::size_t i = 0; i < quads.size() ; i++)
     {
+        if (!isInRange(quads[i])) continue;
+
         *out << "f";
         for (int j=0; j<4; j++)
         {
