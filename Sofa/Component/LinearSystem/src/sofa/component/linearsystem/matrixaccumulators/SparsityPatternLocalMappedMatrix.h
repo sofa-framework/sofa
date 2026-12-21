@@ -27,51 +27,17 @@
 namespace sofa::component::linearsystem
 {
 
-template<core::matrixaccumulator::Contribution c, class TBlockType>
+/**
+ * Local matrix used to collect the order values are inserted into a mapped matrix
+ */
+template<core::matrixaccumulator::Contribution c>
 class SparsityPatternLocalMappedMatrix :
     public SparsityPatternLocalMatrix<c>,
-    public AssemblingMappedMatrixAccumulator<c, TBlockType>
+    public AssemblingMappedMatrixAccumulator<c>
 {
 public:
-    SOFA_CLASS2(SparsityPatternLocalMappedMatrix, SparsityPatternLocalMatrix<c>, SOFA_TEMPLATE2(AssemblingMappedMatrixAccumulator, c, TBlockType));
+    SOFA_CLASS2(SparsityPatternLocalMappedMatrix, SparsityPatternLocalMatrix<c>, AssemblingMappedMatrixAccumulator<c>);
     using ComponentType = typename Inherit1::ComponentType;
-
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, float value) override;
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, double value) override;
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, const sofa::type::Mat<3, 3, float>& value) override;
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, const sofa::type::Mat<3, 3, double>& value) override;
 };
-
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void SparsityPatternLocalMappedMatrix<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    float value)
-{
-    this->insertionOrderList.emplace_back(row + this->m_cachedPositionInGlobalMatrix[0], col + this->m_cachedPositionInGlobalMatrix[1]);
-    Inherit2::add(core::matrixaccumulator::no_check, row, col, value);
-}
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void SparsityPatternLocalMappedMatrix<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    double value)
-{
-    this->insertionOrderList.emplace_back(row + this->m_cachedPositionInGlobalMatrix[0], col + this->m_cachedPositionInGlobalMatrix[1]);
-    Inherit2::add(core::matrixaccumulator::no_check, row, col, value);
-}
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void SparsityPatternLocalMappedMatrix<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    const sofa::type::Mat<3, 3, float>& value)
-{
-    Inherit1::add(core::matrixaccumulator::no_check, row, col, value);
-}
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void SparsityPatternLocalMappedMatrix<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    const sofa::type::Mat<3, 3, double>& value)
-{
-    Inherit1::add(core::matrixaccumulator::no_check, row, col, value);
-}
-
 
 }

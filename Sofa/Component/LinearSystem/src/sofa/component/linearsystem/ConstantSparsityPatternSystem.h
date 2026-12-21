@@ -31,7 +31,7 @@ namespace sofa::component::linearsystem
 using core::matrixaccumulator::no_check_policy;
 template<core::matrixaccumulator::Contribution c, class TStrategy>
 class SparsityPatternLocalMatrix;
-template<core::matrixaccumulator::Contribution c, class TStrategy>
+template<core::matrixaccumulator::Contribution c>
 class SparsityPatternLocalMappedMatrix;
 
 /**
@@ -108,6 +108,9 @@ protected:
     template<core::matrixaccumulator::Contribution c>
     void reinitLocalMatrices(LocalMatrixMaps<c, Real>& matrixMaps);
 
+
+    /// Return the mapped matrix if it is a scalar CRS matrix, nullptr otherwise
+    static linearalgebra::CompressedRowSparseMatrix<Real>* getScalarCRS(const typename Inherit1::LocalMappedMatrix& mappedMatrix);
 
     static void buildHashTable(linearalgebra::CompressedRowSparseMatrix<SReal>& M, ConstantCRSMapping& mapping);
 

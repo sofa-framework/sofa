@@ -88,15 +88,23 @@ void ConstantSparsityProjectionMethod<TMatrix>::reinit()
 }
 
 template <class TMatrix>
-void ConstantSparsityProjectionMethod<TMatrix>::computeProjection(
-    const Eigen::Map<Eigen::SparseMatrix<Block, Eigen::RowMajor>> KMap,
-    const sofa::type::fixed_array<std::shared_ptr<TMatrix>, 2> J,
-    Eigen::SparseMatrix<Block, Eigen::RowMajor>& JT_K_J)
+void ConstantSparsityProjectionMethod<TMatrix>::addProjection(Storage& K,
+    const JacobianMatrix* J0, const JacobianMatrix* J1, linearalgebra::BaseMatrix& globalMatrix,
+    const type::Vec2u& positionInGlobalMatrix)
 {
-    if (J[0] && J[1])
+    if (this->addProjectionIfDense(K, J0, J1, globalMatrix, positionInGlobalMatrix))
     {
-        const auto JMap0 = this->makeEigenMap(*J[0]);
-        const auto JMap1 = this->makeEigenMap(*J[1]);
+        return;
+    }
+
+    K.fullRows();
+    const K_Type KMap = makeEigenMap(K);
+
+    JTKJ_Type JT_K_J;
+    if (J0 && J1)
+    {
+        const auto JMap0 = makeEigenMap(*J0);
+        const auto JMap1 = makeEigenMap(*J1);
 
         m_matrixProductKJ->m_lhs = &KMap;
         m_matrixProductKJ->m_rhs = &JMap1;
@@ -109,14 +117,14 @@ void ConstantSparsityProjectionMethod<TMatrix>::computeProjection(
 
         JT_K_J = m_matrixProductJTKJ->getProductResult();
     }
-    else if (J[0] && !J[1])
+    else if (J0 && !J1)
     {
-        const auto JMap0 = this->makeEigenMap(*J[0]);
+        const auto JMap0 = makeEigenMap(*J0);
         JT_K_J = JMap0.transpose() * KMap;
     }
-    else if (!J[0] && J[1])
+    else if (!J0 && J1)
     {
-        const auto JMap1 = this->makeEigenMap(*J[1]);
+        const auto JMap1 = makeEigenMap(*J1);
 
         m_matrixProductKJ->m_lhs = &KMap;
         m_matrixProductKJ->m_rhs = &JMap1;
@@ -129,6 +137,8 @@ void ConstantSparsityProjectionMethod<TMatrix>::computeProjection(
     {
         JT_K_J = KMap;
     }
+
+    addToGlobalMatrix(globalMatrix, JT_K_J, positionInGlobalMatrix);
 }
 
 

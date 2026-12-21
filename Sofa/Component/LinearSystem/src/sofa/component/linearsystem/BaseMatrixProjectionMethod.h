@@ -20,11 +20,10 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #pragma once
-
 #include <sofa/component/linearsystem/config.h>
+#include <sofa/component/linearsystem/MappedMatrix.h>
 #include <sofa/simulation/MappingGraph.h>
 #include <sofa/core/behavior/StateAccessor.h>
-#include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 
 namespace sofa::component::linearsystem
 {
@@ -37,12 +36,15 @@ namespace sofa::component::linearsystem
  * Basically, if K is the matrix to be projected, it computes J, and then the
  * product J^T * K * J. The J matrix comes from the chain of mappings from
  * the @BaseMechanicalState to its top most parents.
+ *
+ * The component also defines the type of the matrix to be projected, through
+ * the factory method @createMappedMatrix. This type is unknown from the
+ * linear system.
  */
-template<class TMatrix>
-class BaseMatrixProjectionMethod : public core::behavior::StateAccessor
+class SOFA_COMPONENT_LINEARSYSTEM_API BaseMatrixProjectionMethod : public core::behavior::StateAccessor
 {
 public:
-    SOFA_ABSTRACT_CLASS(SOFA_TEMPLATE(BaseMatrixProjectionMethod, TMatrix), core::behavior::StateAccessor);
+    SOFA_ABSTRACT_CLASS(BaseMatrixProjectionMethod, core::behavior::StateAccessor);
 
     using PairMechanicalStates = sofa::type::fixed_array<core::behavior::BaseMechanicalState*, 2>;
 
@@ -51,30 +53,31 @@ public:
     virtual bool hasPairStates(const PairMechanicalStates& pairStates) const;
     void setPairStates(const PairMechanicalStates& pairStates);
 
+    /// Create an empty matrix that this component is able to project
+    [[nodiscard]] virtual std::shared_ptr<MappedMatrix> createMappedMatrix() const = 0;
+
+    /// Return true if the contributions on the pair of mechanical states can be stored in the type
+    /// of matrix created by this component
+    [[nodiscard]] virtual bool supports(const PairMechanicalStates& pairStates) const = 0;
+
     /**
      * \brief The main function of the component: it compute the mappings
      * jacobian matrices, then the projection of the provided matrix.
      *
      * \param mparams
      * \param mappingGraph The current mapping graph linking all the @BaseMechanicalState
-     * \param matrixToProject The matrix to project. Its size must be compatible
-     * with the sizes of the @BaseMechanicalState's
+     * \param matrixToProject The matrix to project. It must have been created by
+     * @createMappedMatrix, and its size must be compatible with the sizes of the
+     * @BaseMechanicalState's
      * \param globalMatrix The product is added into this matrix
      */
     virtual void projectMatrixToGlobalMatrix(const core::MechanicalParams* mparams,
                                              const simulation::MappingGraph& mappingGraph,
-                                             TMatrix* matrixToProject,
+                                             MappedMatrix& matrixToProject,
                                              linearalgebra::BaseMatrix* globalMatrix) = 0;
 
 protected:
-    explicit BaseMatrixProjectionMethod(const PairMechanicalStates& states);
     BaseMatrixProjectionMethod() = default;
 };
-
-
-
-#if !defined(SOFA_COMPONENT_LINEARSYSTEM_MATRIXMAPPING_CPP)
-extern template class SOFA_COMPONENT_LINEARSYSTEM_API BaseMatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<SReal> >;
-#endif
 
 } // namespace sofa::component::linearsystem

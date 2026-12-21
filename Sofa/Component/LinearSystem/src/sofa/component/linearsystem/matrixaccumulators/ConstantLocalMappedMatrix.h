@@ -21,75 +21,26 @@
 ******************************************************************************/
 #pragma once
 
+#include <sofa/component/linearsystem/matrixaccumulators/AssemblingMappedMatrixAccumulator.h>
 #include <sofa/component/linearsystem/matrixaccumulators/ConstantLocalMatrix.h>
 
 namespace sofa::component::linearsystem
 {
 
-
-template<core::matrixaccumulator::Contribution c, class TBlockType>
+/**
+ * Local matrix using the insertion order to insert the value directly into the compressed mapped
+ * matrix. The shared mapped matrix must be a scalar CRS matrix.
+ */
+template<core::matrixaccumulator::Contribution c, class TReal>
 class ConstantLocalMappedMatrix :
-    public ConstantLocalMatrix<linearalgebra::CompressedRowSparseMatrix<TBlockType>, c>,
-    public AssemblingMappedMatrixAccumulator<c, TBlockType>
+    public ConstantLocalMatrix<linearalgebra::CompressedRowSparseMatrix<TReal>, c>,
+    public AssemblingMappedMatrixAccumulator<c>
 {
 public:
     SOFA_CLASS2(ConstantLocalMappedMatrix,
-        SOFA_TEMPLATE2(ConstantLocalMatrix, linearalgebra::CompressedRowSparseMatrix<TBlockType>, c),
-        SOFA_TEMPLATE2(AssemblingMappedMatrixAccumulator, c, TBlockType));
+        SOFA_TEMPLATE2(ConstantLocalMatrix, linearalgebra::CompressedRowSparseMatrix<TReal>, c),
+        AssemblingMappedMatrixAccumulator<c>);
     using ComponentType = typename Inherit1::ComponentType;
-
-    using Inherit1::add;
-
-protected:
-    void add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, float value) override;
-    void add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, double value) override;
-    void add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, const sofa::type::Mat<3, 3, float>& value) override;
-    void add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, const sofa::type::Mat<3, 3, double>& value) override;
 };
-
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void ConstantLocalMappedMatrix<c, TBlockType>::add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    float value)
-{
-    SOFA_UNUSED(row);
-    SOFA_UNUSED(col);
-    this->m_mappedMatrix->colsValue[this->compressedInsertionOrderList[this->currentId++]] += this->m_cachedFactor * value;
-}
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void ConstantLocalMappedMatrix<c, TBlockType>::add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    double value)
-{
-    SOFA_UNUSED(row);
-    SOFA_UNUSED(col);
-    this->m_mappedMatrix->colsValue[this->compressedInsertionOrderList[this->currentId++]] += this->m_cachedFactor * value;
-}
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void ConstantLocalMappedMatrix<c, TBlockType>::add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    const sofa::type::Mat<3, 3, float>& value)
-{
-    for (sofa::SignedIndex i = 0; i < 3; ++i)
-    {
-        for (sofa::SignedIndex j = 0; j < 3; ++j)
-        {
-            this->add(row + i, col + j, value(i, j));
-        }
-    }
-}
-
-template <core::matrixaccumulator::Contribution c, class TBlockType>
-void ConstantLocalMappedMatrix<c, TBlockType>::add(const no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    const sofa::type::Mat<3, 3, double>& value)
-{
-    for (sofa::SignedIndex i = 0; i < 3; ++i)
-    {
-        for (sofa::SignedIndex j = 0; j < 3; ++j)
-        {
-            this->add(row + i, col + j, value(i, j));
-        }
-    }
-}
 
 }
