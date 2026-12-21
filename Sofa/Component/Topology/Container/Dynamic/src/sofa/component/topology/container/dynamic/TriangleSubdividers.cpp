@@ -142,14 +142,14 @@ void TriangleSubdivider::cutTriangles(const sofa::type::Vec3& ptA, const sofa::t
             TTA->isUp = false; // need to update points
             for (auto PTA : m_points)
             {
-                if (PTA->m_idClone == sofa::InvalidID)
+                if (PTA->getIdClone() == sofa::InvalidID)
                     continue;
 
                 for (unsigned int k = 0; k < 3; ++k)
                 {
-                    if (TTA->m_triangle[k] == PTA->m_idPoint)
+                    if (TTA->m_triangle[k] == PTA->getIdPoint())
                     {
-                        TTA->m_triangle[k] = PTA->m_idClone;
+                        TTA->m_triangle[k] = PTA->getIdClone();
                         break;
                     }
                 }
@@ -157,14 +157,14 @@ void TriangleSubdivider::cutTriangles(const sofa::type::Vec3& ptA, const sofa::t
 
             for (auto PTA : m_snappedPoints)
             {
-                if (PTA->m_idClone == sofa::InvalidID)
+                if (PTA->getIdClone() == sofa::InvalidID)
                     continue;
 
                 for (unsigned int k = 0; k < 3; ++k)
                 {
-                    if (TTA->m_triangle[k] == PTA->m_idPoint)
+                    if (TTA->m_triangle[k] == PTA->getIdPoint())
                     {
-                        TTA->m_triangle[k] = PTA->m_idClone;
+                        TTA->m_triangle[k] = PTA->getIdClone();
                         break;
                     }
                 }

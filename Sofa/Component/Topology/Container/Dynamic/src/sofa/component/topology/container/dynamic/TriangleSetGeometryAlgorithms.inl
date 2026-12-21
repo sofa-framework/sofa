@@ -2386,19 +2386,19 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     {
         sofa::type::vector<TriangleID> triIds;
 
-        if (PTA->m_ancestorType == sofa::geometry::ElementType::POINT)
+        if (PTA->getAncestorType() == sofa::geometry::ElementType::POINT)
         {
             // Will register PTA in triangle around vertex
-            triIds = triAVertex[PTA->m_ownerId];
+            triIds = triAVertex[PTA->getOwnerId()];
         }
-        else if (PTA->m_ancestorType == sofa::geometry::ElementType::EDGE)
+        else if (PTA->getAncestorType() == sofa::geometry::ElementType::EDGE)
         {
             // Will register PTA in triangle around edge
-            triIds = triAEdges[PTA->m_ownerId];
+            triIds = triAEdges[PTA->getOwnerId()];
         }
-        else if (PTA->m_ancestorType == sofa::geometry::ElementType::TRIANGLE)
+        else if (PTA->getAncestorType() == sofa::geometry::ElementType::TRIANGLE)
         {
-            triIds.push_back(PTA->m_ownerId);
+            triIds.push_back(PTA->getOwnerId());
         }
 
         for (int triId : triIds)
@@ -2454,7 +2454,7 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
         auto& pts = triSub->getPointsToAdd();
         for (auto pt : pts)
         {
-            std::cout << "Tri: " << triId << " | add pt: " << pt->m_idPoint << " | clone: " << pt->m_idClone << std::endl;
+            std::cout << "Tri: " << triId << " | add pt: " << pt->getIdPoint() << " | clone: " << pt->getIdClone() << std::endl;
         }
 
         triSub->subdivide(points);
@@ -2468,16 +2468,16 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     auto nbrPoints2 = PointID(m_container->getNbPoints());
     for (auto ptA : _pointsToAdd)
     {
-        if (ptA->m_idPoint >= nbrPoints2)
+        if (ptA->getIdPoint() >= nbrPoints2)
         {
-            _ancestors.push_back(ptA->m_ancestors);
-            _baryCoefs.push_back(ptA->m_coefs);
+            _ancestors.push_back(ptA->getAncestors());
+            _baryCoefs.push_back(ptA->getCoefs());
         }
 
-        if (ptA->m_idClone != sofa::InvalidID /*&& ptA->m_idLocalSnap == sofa::InvalidID*/) // check here to solve snapping: ptA->m_idClone >= nbrPoints
+        if (ptA->getIdClone() != sofa::InvalidID /*&& ptA->m_idLocalSnap == sofa::InvalidID*/) // check here to solve snapping: ptA->getIdClone() >= nbrPoints
         {
-            _ancestors.push_back(ptA->m_ancestors);
-            _baryCoefs.push_back(ptA->m_coefs);
+            _ancestors.push_back(ptA->getAncestors());
+            _baryCoefs.push_back(ptA->getCoefs());
         }
     }
 
