@@ -649,4 +649,37 @@ TEST(MappedMatrixTypeFullJacobians, densityChangesWithConstantSparsityPattern)
     expectSameMatrices(expected, actual);
 }
 
+/// The structure of the matrix must be empty until it receives a contribution
+template<class TMatrix>
+void checkStructurallyEmpty()
+{
+    component::linearsystem::TypedMappedMatrix<TMatrix> matrix;
+    for (const int size : {6, 9})
+    {
+        matrix.resize(size, size);
+        matrix.finalize();
+        EXPECT_TRUE(matrix.isStructurallyEmpty());
+
+        matrix.getAssemblyTarget()->add(3, 3, type::Mat<3, 3, SReal>::Identity());
+        matrix.finalize();
+        EXPECT_FALSE(matrix.isStructurallyEmpty());
+        EXPECT_EQ(matrix.getAssemblyTarget()->element(3, 3), 1_sreal);
+        EXPECT_EQ(matrix.getAssemblyTarget()->element(0, 0), 0_sreal);
+        EXPECT_EQ(matrix.getAssemblyTarget()->rowSize(), size);
+        EXPECT_EQ(matrix.getAssemblyTarget()->colSize(), size);
+
+        // the structure is preserved, not the values
+        matrix.resetValues();
+        EXPECT_FALSE(matrix.isStructurallyEmpty());
+        EXPECT_EQ(matrix.getAssemblyTarget()->element(3, 3), 0_sreal);
+    }
+}
+
+TEST(MappedMatrixTypeStructure, isEmptyWithoutContribution)
+{
+    checkStructurallyEmpty<linearalgebra::CompressedRowSparseMatrix<SReal> >();
+    checkStructurallyEmpty<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >();
+    checkStructurallyEmpty<FullMatrix<SReal> >();
+}
+
 }
