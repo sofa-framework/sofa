@@ -35,7 +35,11 @@ namespace sofa::component::linearsystem
  * The mapping Jacobian matrices are always stored in the scalar CRS format, whatever the type of the
  * matrix to project.
  *
- * It must be specialized for each supported type of matrix, with the following members:
+ * This default implementation is compatible with any matrix deriving from BaseMatrix: the matrix is
+ * converted into a scalar CRS matrix before its projection. It must be specialized for the other
+ * types. It can also be specialized to provide a more efficient projection.
+ *
+ * The members are:
  * - Real: the scalar type
  * - Storage: the type receiving the contributions. It must derive from BaseMatrix. It is TMatrix
  *   itself if TMatrix derives from BaseMatrix. Otherwise, it is an adapter.
@@ -48,7 +52,72 @@ namespace sofa::component::linearsystem
  *   each row (see CompressedRowSparseMatrix::fullRows).
  */
 template<class TMatrix>
-struct MappedMatrixTraits;
+struct MappedMatrixTraits
+{
+    static_assert(std::is_base_of_v<linearalgebra::BaseMatrix, TMatrix>,
+        "MappedMatrixTraits must be specialized for types which do not derive from BaseMatrix");
+
+    using Real = typename TMatrix::Real;
+    using Storage = TMatrix;
+    using JacobianMatrix = linearalgebra::CompressedRowSparseMatrix<Real>;
+
+    static constexpr sofa::Size BlockSize = 1;
+
+    static void resetValues(Storage& matrix) { matrix.clear(); }
+    static void finalize(Storage& matrix) { matrix.compress(); }
+
+    static bool isStructurallyEmpty(const Storage& matrix)
+    {
+        return matrix.rowSize() == 0 || matrix.colSize() == 0;
+    }
+
+    template<class Visitor>
+    static void visitRows(const Storage& matrix, const Visitor& visitor)
+    {
+        visitEntries(matrix, [&visitor](const auto row, const auto, const auto) { visitor(row); });
+    }
+
+    template<class Visitor>
+    static void visitColumns(const Storage& matrix, const Visitor& visitor)
+    {
+        visitEntries(matrix, [&visitor](const auto, const auto col, const auto) { visitor(col); });
+    }
+
+    static void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+        linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix)
+    {
+        JacobianMatrix crs;
+        crs.resize(K.rowSize(), K.colSize());
+        visitEntries(K, [&crs](const auto row, const auto col, const auto value) { crs.add(row, col, value); });
+        crs.compress();
+
+        MappedMatrixTraits<JacobianMatrix>::addProjection(crs, J0, J1, globalMatrix, positionInGlobalMatrix);
+    }
+
+private:
+
+    /// Call a function on all the entries present in the structure of the matrix
+    template<class Visitor>
+    static void visitEntries(const linearalgebra::BaseMatrix& matrix, const Visitor& visitor)
+    {
+        const auto nbRowsInBlock = matrix.getBlockRows();
+        const auto nbColsInBlock = matrix.getBlockCols();
+        for (auto [rowIt, rowEnd] = matrix.bRowsRange(); rowIt != rowEnd; ++rowIt)
+        {
+            for (auto [colIt, colEnd] = rowIt.range(); colIt != colEnd; ++colIt)
+            {
+                const auto& block = colIt.bloc();
+                for (sofa::SignedIndex i = 0; i < nbRowsInBlock; ++i)
+                {
+                    for (sofa::SignedIndex j = 0; j < nbColsInBlock; ++j)
+                    {
+                        visitor(block.getRow() * nbRowsInBlock + i, block.getCol() * nbColsInBlock + j, block.element(i, j));
+                    }
+                }
+            }
+        }
+    }
+};
 
 /// Map a CRS matrix as an Eigen matrix. All the rows must have an entry in the CRS matrix.
 template<class Real>

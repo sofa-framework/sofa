@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/linearsystem/BaseMatrixProjectionMethod.h>
 #include <sofa/component/linearsystem/MappedMatrixTraits.h>
+#include <sofa/component/linearsystem/MappedMatrixTraits[FullMatrix].h>
 #include <optional>
 
 namespace sofa::component::linearsystem
@@ -122,6 +123,7 @@ protected:
 
 #if !defined(SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP)
 extern template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> >;
+extern template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<linearalgebra::FullMatrix<SReal> >;
 #endif
 
 }

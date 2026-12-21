@@ -124,7 +124,19 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixMapped(c
 
                 const auto factor = Inherit1::template getContributionFactor<c>(mparams, component);
 
-                auto mat = sofa::core::objectmodel::New<ConstantLocalMappedMatrix<c, Real>>();
+                // The insertion order is only used to write directly into the values of a scalar CRS
+                // matrix. A regular accumulator is appropriate for the other types of matrix.
+                typename ConstantLocalMappedMatrix<c, Real>::SPtr constantMatrix;
+                typename AssemblingMappedMatrixAccumulator<c>::SPtr mat;
+                if (getScalarCRS(*it))
+                {
+                    constantMatrix = sofa::core::objectmodel::New<ConstantLocalMappedMatrix<c, Real>>();
+                    mat = constantMatrix;
+                }
+                else
+                {
+                    mat = sofa::core::objectmodel::New<AssemblingMappedMatrixAccumulator<c>>();
+                }
                 configureCreatedMatrixComponent<c>(mat, component, factor, !this->notMuted(), this);
 
                 msg_info() << "Replacing " << sparsityPatternMatrix->getPathName() << " (class "
@@ -134,13 +146,16 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixMapped(c
                 mat->setMatrixSize(localMatrix->getMatrixSize());
                 mat->shareMatrix(sharedMatrix);
 
-                const auto id = std::distance(this->m_localMappedMatrices.begin(), it);
-                const auto& mapping = m_constantCRSMappingMappedMatrices[id];
-                const auto nbRows = sharedMatrix->getAssemblyTarget()->rowSize();
-                mat->compressedInsertionOrderList.reserve(insertionOrderList.size());
-                for (const auto& [row, col] : insertionOrderList)
+                if (constantMatrix)
                 {
-                    mat->compressedInsertionOrderList.push_back(mapping.at(static_cast<std::int64_t>(row) + static_cast<std::int64_t>(col) * nbRows));
+                    const auto id = std::distance(this->m_localMappedMatrices.begin(), it);
+                    const auto& mapping = m_constantCRSMappingMappedMatrices[id];
+                    const auto nbRows = sharedMatrix->getAssemblyTarget()->rowSize();
+                    constantMatrix->compressedInsertionOrderList.reserve(insertionOrderList.size());
+                    for (const auto& [row, col] : insertionOrderList)
+                    {
+                        constantMatrix->compressedInsertionOrderList.push_back(mapping.at(static_cast<std::int64_t>(row) + static_cast<std::int64_t>(col) * nbRows));
+                    }
                 }
 
                 component->removeSlave(localMatrix);

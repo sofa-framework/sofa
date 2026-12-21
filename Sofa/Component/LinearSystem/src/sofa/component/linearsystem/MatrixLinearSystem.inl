@@ -36,6 +36,8 @@
 #include <sofa/core/behavior/BaseLocalForceFieldMatrix.h>
 #include <sofa/core/behavior/BaseLocalMassMatrix.h>
 #include <sofa/core/MechanicalParams.h>
+#include <sofa/core/ObjectFactory.h>
+#include <sofa/defaulttype/TemplatesAliases.h>
 #include <sofa/simulation/task/MainTaskSchedulerFactory.h>
 #include <sofa/simulation/task/ParallelForEach.h>
 #include <sofa/component/linearsystem/MappedMassMatrixObserver.inl>
@@ -56,6 +58,7 @@ MatrixLinearSystem<TMatrix, TVector>::MatrixLinearSystem()
     , d_applyProjectiveConstraints(initData(&d_applyProjectiveConstraints, true,  "applyProjectiveConstraints", "If true, projective constraints are applied on the global matrix"))
     , d_applyMappedComponents     (initData(&d_applyMappedComponents,      true,  "applyMappedComponents",      "If true, mapped components contribute to the global matrix"))
     , d_checkIndices              (initData(&d_checkIndices,               false, "checkIndices",               "If true, indices are verified before being added in to the global matrix, favoring security over speed"))
+    , d_mappedMatrixTemplate      (initData(&d_mappedMatrixTemplate, "mappedMatrixTemplate", "Type of the matrices storing the contributions on mapped states, i.e. a template of MatrixProjectionMethod. If empty, scalar CRS matrices are used. A projection method in the scene graph takes precedence for its pair of mechanical states."))
     , d_parallelAssemblyIndependentMatrices
         (initData(&d_parallelAssemblyIndependentMatrices, false, "parallelAssemblyIndependentMatrices", "If true, independent matrices (global matrix vs mapped matrices) are assembled in parallel"))
 {
@@ -409,6 +412,16 @@ void MatrixLinearSystem<TMatrix, TVector>::makeLocalMatrixGroups(const core::Mec
 
         if (isMapped1 || isMapped2)
         {
+            // The precomputed masses do not contribute at each time step: no matrix is required if
+            // they are the only contributors
+            const bool hasForceField = (assembleStiffness || assembleDamping) && !group.forcefieds.empty();
+            const bool hasMapping = assembleGeometricStiffness && !group.mappings.empty();
+            if (!hasForceField && !hasMapping &&
+                std::all_of(group.masses.begin(), group.masses.end(), [this](auto* mass) { return getMassObserver(mass) != nullptr; }))
+            {
+                continue;
+            }
+
             std::shared_ptr<MappedMatrix> mat;
 
             if (assembleStiffness || assembleDamping)
@@ -1096,6 +1109,35 @@ auto MatrixLinearSystem<TMatrix, TVector>::createMatrixMapping(
     const PairMechanicalStates& pair)
     -> BaseMatrixProjectionMethod::SPtr
 {
+    if (std::string templateName = d_mappedMatrixTemplate.getValue(); !templateName.empty())
+    {
+        if (const auto* alias = sofa::defaulttype::TemplateAliases::getTemplateAlias(templateName))
+        {
+            templateName = alias->first;
+        }
+
+        // The creator is searched explicitly because the factory silently replaces an unknown
+        // template by the default one
+        const auto& creators = core::ObjectFactory::getInstance()->getEntry("MatrixProjectionMethod").creatorMap;
+        const auto it = creators.find(templateName);
+        if (it == creators.end())
+        {
+            msg_warning() << "Unknown type of mapped matrix '" << templateName << "'. The available types are: "
+                << sofa::helper::join(creators.begin(), creators.end(), [](const auto& creator) { return creator.first; }, ", ")
+                << ". Scalar CRS matrices are used instead.";
+        }
+        else if (const auto method = core::objectmodel::SPtr_dynamic_cast<BaseMatrixProjectionMethod>(it->second->createInstance(nullptr, nullptr)))
+        {
+            if (method->supports(pair))
+            {
+                method->setPairStates(pair);
+                return method;
+            }
+            msg_warning() << "Mapped matrices of type '" << templateName << "' are not compatible with the size of the DoFs of "
+                << pair[0]->getPathName() << " and " << pair[1]->getPathName() << ". A scalar CRS matrix is used instead.";
+        }
+    }
+
     return core::objectmodel::New<MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<Real> > >(pair);
 }
 
@@ -1114,6 +1156,14 @@ auto MatrixLinearSystem<TMatrix, TVector>::findProjectionMethod(
         {
             if (m->hasPairStates(pair))
             {
+                if (!m->supports(pair))
+                {
+                    msg_error() << "The type of matrix of the projection method " << m->getPathName()
+                        << " is not compatible with the size of the DoFs of " << pair[0]->getPathName()
+                        << " and " << pair[1]->getPathName() << ". This projection method is ignored.";
+                    continue;
+                }
+
                 msg_info() << "Found a matrix projection method for pair " << pair[0]->getPathName() << " and " << pair[1]->getPathName() << ": " << m->getPathName();
                 const auto [insert_it, success] = m_matrixMappings.insert({pair, m});
                 it = insert_it;
