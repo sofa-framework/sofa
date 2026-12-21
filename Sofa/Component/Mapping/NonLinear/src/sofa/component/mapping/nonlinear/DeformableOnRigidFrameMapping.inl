@@ -21,12 +21,12 @@
 ******************************************************************************/
 #pragma once
 
-#include <sofa/component/mapping/linear/DeformableOnRigidFrameMapping.h>
+#include <sofa/component/mapping/nonlinear/DeformableOnRigidFrameMapping.h>
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/core/topology/TopologyDataHandler.h>
 
-namespace sofa::component::mapping::linear
+namespace sofa::component::mapping::nonlinear
 {
 
 template <class TIn, class TInRoot, class TOut>
@@ -496,4 +496,4 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::draw(const core::visual:
     vparams->drawTool()->drawPoints(points, 7, sofa::type::RGBAColor::yellow());
 }
 
-} // namespace sofa::component::mapping::linear
+} // namespace sofa::component::mapping::nonlinear

@@ -21,11 +21,11 @@
 ******************************************************************************/
 #pragma once
 
-#include <sofa/component/mapping/linear/config.h>
+#include <sofa/component/mapping/nonlinear/config.h>
 
 #include <sofa/core/Multi2Mapping.h>
 
-namespace sofa::component::mapping::linear
+namespace sofa::component::mapping::nonlinear
 {
 
 /** \brief Maps a deformable mechanical state to another deformable mechanical state mapped onto a rigid frame.
@@ -164,8 +164,8 @@ protected:
 };
 
 #if !defined(SOFA_COMPONENT_MAPPING_DEFORMABLEONRIGIDFRAMEMAPPING_CPP)
-extern template class SOFA_COMPONENT_MAPPING_LINEAR_API DeformableOnRigidFrameMapping< sofa::defaulttype::Vec3Types, sofa::defaulttype::Rigid3Types, sofa::defaulttype::Vec3Types >;
+extern template class SOFA_COMPONENT_MAPPING_NONLINEAR_API DeformableOnRigidFrameMapping< sofa::defaulttype::Vec3Types, sofa::defaulttype::Rigid3Types, sofa::defaulttype::Vec3Types >;
 
 #endif
 
-} // namespace sofa::component::mapping::linear
+} // namespace sofa::component::mapping::nonlinear
