@@ -241,24 +241,23 @@ void CorotationalFEMForceField<DataTypes, ElementType>::buildStiffnessMatrix(
     }
 
     const auto& elementTangentStiffness = m_tangents.empty() ? elementStiffness.ref() : m_tangents;
-    auto elementStiffnessIt = elementTangentStiffness.begin();
-    auto rotationMatrixIt = m_rotations.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& elementRotation = *rotationMatrixIt++;
+        const auto& element = elements[elementId];
+        const auto& elementRotation = m_rotations[elementId];
         const auto elementRotation_T = elementRotation.transposed();
 
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& stiffnessMatrix = elementTangentStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < trait::NumberOfNodesInElement; ++n1)
         {
             for (sofa::Index n2 = 0; n2 < trait::NumberOfNodesInElement; ++n2)
             {
                 stiffnessMatrix.getsub(trait::spatial_dimensions * n1, trait::spatial_dimensions * n2, localMatrix);  // extract the submatrix corresponding to the coupling of nodes n1 and n2
-                dfdx(element[n1] * trait::spatial_dimensions, element[n2] * trait::spatial_dimensions) += -elementRotation * localMatrix * elementRotation_T;
+                dfdx(element[n1] * trait::spatial_dimensions, element[n2] * trait::spatial_dimensions) += -weight * elementRotation * localMatrix * elementRotation_T;
             }
         }
-    }
+    });
 }
 
 template <class DataTypes, class ElementType>
@@ -280,7 +279,7 @@ SReal CorotationalFEMForceField<DataTypes, ElementType>::getPotentialEnergy(
 
     sofa::Real_t<DataTypes> energy {};
 
-    for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
         const auto& element = elements[elementId];
 
@@ -291,8 +290,8 @@ SReal CorotationalFEMForceField<DataTypes, ElementType>::getPotentialEnergy(
             elementNodesCoordinates, restElementNodesCoordinates, m_rotations[elementId]);
 
         // Quadratic form of strain energy: 1/2 d^T K d
-        energy += displacement * (elementStiffness[elementId] * displacement);
-    }
+        energy += weight * displacement * (elementStiffness[elementId] * displacement);
+    });
 
     return static_cast<SReal>(0.5 * energy);
 }

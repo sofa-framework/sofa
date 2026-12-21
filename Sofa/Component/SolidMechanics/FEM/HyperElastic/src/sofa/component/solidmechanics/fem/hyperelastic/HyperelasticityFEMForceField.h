@@ -102,6 +102,8 @@ protected:
 
     HyperelasticityFEMForceField();
 
+    bool supportsElementSelection() const override { return true; }
+
     using trait = sofa::component::solidmechanics::fem::elastic::trait<DataTypes, DataTypes, TElementType>;
     using ElementGradient = typename trait::ElementGradient;
 
@@ -112,7 +114,8 @@ protected:
     void computeHessian(const VecCoord& coordinates);
 
     /**
-     * List of precomputed element stiffness matrices
+     * List of precomputed element stiffness matrices, without the weights of the elements. Only the
+     * matrices of the contributing elements are up-to-date.
      */
     sofa::type::vector<ElementStiffness> m_elementStiffness;
 
