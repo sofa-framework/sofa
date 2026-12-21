@@ -525,4 +525,62 @@ TEST(MappedMatrixTypeSelection, incompatibleBlockSizeFromScene)
     expectSameMatrices(expected, actual);
 }
 
+/// Provides its own product. It is similar to the projection methods dedicated to model order reduction.
+class CustomProjectionMethod : public component::linearsystem::MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> >
+{
+public:
+    using Matrix = linearalgebra::CompressedRowSparseMatrix<SReal>;
+    SOFA_CLASS(CustomProjectionMethod, SOFA_TEMPLATE(component::linearsystem::MatrixProjectionMethod, Matrix));
+
+    inline static int nbProjectionsWithFullJacobians = 0;
+
+protected:
+    void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+        BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix) override
+    {
+        nbProjectionsWithFullJacobians += J0 && J1
+            && component::linearsystem::isMostlyDense(*J0) && component::linearsystem::isMostlyDense(*J1);
+        Traits::addProjection(K, J0, J1, globalMatrix, positionInGlobalMatrix);
+    }
+};
+
+TEST(MappedMatrixTypeFullJacobians, productCanBeOverridden)
+{
+    const auto expected = assemble(createSceneWithFullJacobians, "MatrixLinearSystem", "CompressedRowSparseMatrixd", {});
+
+    CustomProjectionMethod::nbProjectionsWithFullJacobians = 0;
+    const auto actual = assemble(createSceneWithFullJacobians, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+        {"", [](auto* a, auto* b)
+        {
+            const auto method = core::objectmodel::New<CustomProjectionMethod>();
+            method->setPairStates({a, b});
+            return core::behavior::StateAccessor::SPtr(method);
+        }});
+    expectSameMatrices(expected, actual);
+    EXPECT_GT(CustomProjectionMethod::nbProjectionsWithFullJacobians, 0);
+}
+
+template<class TMatrix>
+void compareConstantJacobians()
+{
+    const auto expected = assemble(createSceneWithFullJacobians, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+        explicitProjectionMethod<Triplets>());
+    const auto actual = assemble(createSceneWithFullJacobians, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+        {"", [](auto* a, auto* b)
+        {
+            const auto method = core::objectmodel::New<component::linearsystem::MatrixProjectionMethod<TMatrix>>();
+            method->setPairStates({a, b});
+            method->d_areJacobiansConstant.setValue(true);
+            return core::behavior::StateAccessor::SPtr(method);
+        }});
+    expectSameMatrices(expected, actual);
+}
+
+TEST(MappedMatrixTypeFullJacobians, constantJacobians)
+{
+    compareConstantJacobians<linearalgebra::CompressedRowSparseMatrix<SReal> >();
+    compareConstantJacobians<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >();
+    compareConstantJacobians<FullMatrix<SReal> >();
+}
+
 }
