@@ -25,6 +25,12 @@
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/core/topology/TopologyDataHandler.h>
+#include <sofa/core/BaseLocalMappingMatrix.h>
+#include <sofa/core/MechanicalParams.h>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
 
 namespace sofa::component::mapping::nonlinear
 {
@@ -82,111 +88,131 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::setRepartition(unsigned 
 }
 
 template <class TIn, class TInRoot, class TOut>
-void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::setRepartition(sofa::type::vector<unsigned int> /*values*/)
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::setRepartition(sofa::type::vector<unsigned int> values)
 {
+    d_repartition.setValue(values);
+}
 
+template <class TIn, class TInRoot, class TOut>
+bool DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::updateRigidIndices(const std::size_t nbPoints, const std::size_t nbRigids)
+{
+    const auto& repartition = d_repartition.getValue();
+
+    m_rigidIndices.clear();
+
+    if (repartition.empty())
+    {
+        const std::size_t index = d_index.getValue();
+        if (index >= nbRigids)
+        {
+            msg_error() << "Invalid '" << d_index.getName() << "': " << index << ". The rigid input contains "
+                << nbRigids << " frame(s)";
+            return false;
+        }
+        m_rigidIndices.resize(nbPoints, static_cast<unsigned int>(d_indexFromEnd.getValue() ? nbRigids - 1 - index : index));
+        return true;
+    }
+
+    if (repartition.size() != 1 && repartition.size() != nbRigids)
+    {
+        msg_error() << "Invalid '" << d_repartition.getName() << "': it must contain either a single value, or one value "
+            "per rigid frame (" << nbRigids << "), but it contains " << repartition.size() << " values";
+        return false;
+    }
+
+    // a single value is applied to all the rigid frames
+    const auto nbPointsOnRigid = [&repartition](const std::size_t rigidId) -> std::size_t
+    {
+        return repartition.size() == 1 ? repartition[0] : repartition[rigidId];
+    };
+
+    std::size_t total = 0;
+    for (std::size_t rigidId = 0; rigidId < nbRigids; ++rigidId)
+    {
+        total += nbPointsOnRigid(rigidId);
+    }
+    if (total != nbPoints)
+    {
+        msg_error() << "Invalid '" << d_repartition.getName() << "': it distributes " << total
+            << " points, but the deformable input contains " << nbPoints << " points";
+        return false;
+    }
+
+    m_rigidIndices.reserve(nbPoints);
+    for (std::size_t rigidId = 0; rigidId < nbRigids; ++rigidId)
+    {
+        for (std::size_t i = 0; i < nbPointsOnRigid(rigidId); ++i)
+        {
+            m_rigidIndices.push_back(static_cast<unsigned int>(rigidId));
+        }
+    }
+    return true;
+}
+
+template <class TIn, class TInRoot, class TOut>
+bool DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::updateRotations(const InVecCoord& inDeformed, const InRootVecCoord& inRigid)
+{
+    if (!updateRigidIndices(inDeformed.size(), inRigid.size()))
+    {
+        rotatedPoints.clear();
+        m_rotations.clear();
+        return false;
+    }
+
+    m_rotations.resize(inRigid.size());
+    for (std::size_t i = 0; i < inRigid.size(); ++i)
+    {
+        inRigid[i].writeRotationMatrix(m_rotations[i]);
+    }
+
+    rotatedPoints.resize(inDeformed.size());
+    for (std::size_t i = 0; i < inDeformed.size(); ++i)
+    {
+        rotatedPoints[i] = m_rotations[m_rigidIndices[i]] * inDeformed[i];
+    }
+    return true;
 }
 
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply( typename Out::VecCoord& out, const typename In::VecCoord& inDeformed, const typename InRoot::VecCoord* inRigid  )
 {
-    //Find the rigid center[s] and its displacement
-    //Apply the displacement to all the located points
-
-    //Root
     if(!m_fromRootModel && !this->getFromModels2().empty())
     {
         m_fromRootModel = this->getFromModels2()[0];
     }
 
+    out.resize(inDeformed.size());
+
     if (m_fromRootModel)
     {
-        unsigned int cptOut;
-        unsigned int val;
-        Coord translation;
-        Mat rotation;
-
-        rotatedPoints.resize(inDeformed.size());
-        out.resize(inDeformed.size());
-        switch (d_repartition.getValue().size())
+        if (!inRigid)
         {
-        case 0 :
-            if (d_indexFromEnd.getValue())
-            {
-                translation = (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()].getCenter();
-                (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[(*inRigid).size() - 1 - d_index.getValue()];
-            }
-            else
-            {
-                translation = (*inRigid)[d_index.getValue()].getCenter();
-                (*inRigid)[d_index.getValue()].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[d_index.getValue()];
-            }
+            msg_error() << "Cannot access the positions of the rigid input";
+            return;
+        }
 
-            for(unsigned int i=0; i<inDeformed.size(); i++)
-            {
-                rotatedPoints[i] = rotation*inDeformed[i];
-                out[i] = rotatedPoints[i];
-                out[i] += translation;
-            }
-            break;
+        if (!updateRotations(inDeformed, *inRigid))
+        {
+            return;
+        }
 
-        case 1 ://one value specified : uniform d_repartition mapping on the input dofs
-            val = d_repartition.getValue()[0];
-            cptOut=0;
-            for (unsigned int ifrom=0 ; ifrom<(*inRigid).size() ; ifrom++)
-            {
-                translation = (*inRigid)[ifrom].getCenter();
-                (*inRigid)[ifrom].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[ifrom];
-
-                for(unsigned int ito=0; ito<val; ito++)
-                {
-                    rotatedPoints[cptOut] = rotation*inDeformed[cptOut];
-                    out[cptOut] = rotatedPoints[cptOut];
-                    out[cptOut] += translation;
-                    cptOut++;
-                }
-            }
-            break;
-
-        default :
-            if (d_repartition.getValue().size() != (*inRigid).size())
-            {
-                msg_error()<<"Error : mapping dofs d_repartition is not correct";
-                return;
-            }
-            cptOut=0;
-
-            for (unsigned int ifrom=0 ; ifrom<(*inRigid).size() ; ifrom++)
-            {
-                translation = (*inRigid)[ifrom].getCenter();
-                (*inRigid)[ifrom].writeRotationMatrix(rotation);
-                rootX = (*inRigid)[ifrom];
-
-                for(unsigned int ito=0; ito < d_repartition.getValue()[ifrom]; ito++)
-                {
-                    rotatedPoints[cptOut] = rotation*inDeformed[cptOut];
-                    out[cptOut] = rotatedPoints[cptOut];
-                    out[cptOut] += translation;
-                    cptOut++;
-                }
-            }
-            break;
+        for (std::size_t i = 0; i < inDeformed.size(); ++i)
+        {
+            out[i] = rotatedPoints[i];
+            out[i] += (*inRigid)[m_rigidIndices[i]].getCenter();
         }
     }
     else  // no m_fromRootModel found => mapping is identity !
     {
-        rootX = InRootCoord();
-        out.resize(inDeformed.size()); rotatedPoints.resize(inDeformed.size());
-        for(unsigned int i=0; i<inDeformed.size(); i++)
+        rotatedPoints.resize(inDeformed.size());
+        for (std::size_t i = 0; i < inDeformed.size(); ++i)
         {
             rotatedPoints[i] = inDeformed[i];
-            out[i] = rotatedPoints[i];
+            out[i] = inDeformed[i];
         }
     }
 }
+
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply(
     const core::MechanicalParams* /* mparams */, const type::vector<OutDataVecCoord*>& dataVecOutPos,
@@ -213,34 +239,24 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::apply(
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ( typename Out::VecDeriv&  out , const typename In::VecDeriv& inDeformed , const typename InRoot::VecDeriv* inRigid)
 {
+    out.resize(inDeformed.size());
+
     if (m_fromRootModel)
     {
-        Deriv v,omega;//Vec3d
-        out.resize(inDeformed.size());
-        if (d_indexFromEnd.getValue())
+        const std::size_t nbPoints = std::min(inDeformed.size(), m_rigidIndices.size());
+        for (std::size_t i = 0; i < nbPoints; ++i)
         {
-            v = getVCenter((*inRigid)[(*inRigid).size() - 1 - d_index.getValue()]);
-            omega = getVOrientation((*inRigid)[(*inRigid).size() - 1 - d_index.getValue()]);
-        }
-        else
-        {
-            v = getVCenter((*inRigid)[d_index.getValue()]);
-            omega = getVOrientation((*inRigid)[d_index.getValue()]);
-        }
+            const auto rigidId = m_rigidIndices[i];
+            const InRootDeriv& rigidVelocity = (*inRigid)[rigidId];
 
-
-        for(unsigned int i=0; i<inDeformed.size(); i++)
-        {
-            out[i] = cross(omega,rotatedPoints[i]);
-            out[i] += rootX.getOrientation().rotate(inDeformed[i]); //velocity on the local system : (Vrigid + Vdeform)
-            out[i]+= v; //center velocity
+            out[i] = getVCenter(rigidVelocity);
+            out[i] += cross(getVOrientation(rigidVelocity), rotatedPoints[i]);
+            out[i] += m_rotations[rigidId] * inDeformed[i];
         }
     }
-    else // no root model!
+    else // no root model: identity
     {
-        msg_error()<<"NO ROOT MODEL";
-        out.resize(inDeformed.size());
-        for(unsigned int i=0; i<inDeformed.size(); i++)
+        for (std::size_t i = 0; i < inDeformed.size(); ++i)
         {
             out[i] = inDeformed[i];
         }
@@ -270,7 +286,7 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ(
         }
     }
 
-    if (inroot)
+    if (inroot || !m_fromRootModel)
     {
         applyJ(out, in, inroot);
     }
@@ -286,55 +302,33 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJ(
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJT( typename In::VecDeriv& out, const typename Out::VecDeriv& in, typename InRoot::VecDeriv* outRoot)
 {
-
     if (m_fromRootModel)
     {
-        Deriv v,omega;
         if (in.size() > rotatedPoints.size())
         {
-            bool log = this->notMuted();
+            msg_warning() << "applyJT was called before any apply (" << in.size() << "!=" << rotatedPoints.size() << ")";
 
-            msg_warning()<<" applyJT was called before any apply ("<<in.size() << "!="<<rotatedPoints.size()<<")";
-
-            const InDataVecCoord* xfromData = m_toModel->read(core::vec_id::read_access::position);
-            const InVecCoord xfrom = xfromData->getValue();
-            OutDataVecCoord* xtoData = m_toModel->write(core::vec_id::write_access::position);
-            OutVecCoord &xto = *xtoData->beginEdit();
-            apply(xto, xfrom, (m_fromRootModel==nullptr ? nullptr : &m_fromRootModel->read(core::vec_id::read_access::position)->getValue()));
-            this->f_printLog.setValue(log);
-            xtoData->endEdit();
+            updateRotations(m_fromModel->read(core::vec_id::read_access::position)->getValue(),
+                            m_fromRootModel->read(core::vec_id::read_access::position)->getValue());
         }
 
-        for(unsigned int i=0; i<in.size(); i++)
+        const std::size_t nbPoints = std::min(in.size(), m_rigidIndices.size());
+        for (std::size_t i = 0; i < nbPoints; ++i)
         {
-            Deriv f = in[i];
-            v += f;
-            omega += cross(rotatedPoints[i],f);
-        }
+            const auto rigidId = m_rigidIndices[i];
+            const Deriv& f = in[i];
 
-        if (d_indexFromEnd.getValue())
-        {
-
-            getVCenter((*outRoot)[(*outRoot).size() - 1 - d_index.getValue()]) += v;
-            getVOrientation((*outRoot)[(*outRoot).size() - 1 - d_index.getValue()]) += omega;
-            for(unsigned int i=0; i<in.size(); i++)
-                out[i]+=rootX.getOrientation().inverseRotate(in[i]);
-        }
-        else
-        {
-
-            getVCenter((*outRoot)[d_index.getValue()]) += v;
-            getVOrientation((*outRoot)[d_index.getValue()]) += omega;
-            for(unsigned int i=0; i<in.size(); i++)
-                out[i]+=rootX.getOrientation().inverseRotate(in[i]);
+            getVCenter((*outRoot)[rigidId]) += f;
+            getVOrientation((*outRoot)[rigidId]) += cross(rotatedPoints[i], f);
+            out[i] += m_rotations[rigidId].multTranspose(f);
         }
     }
-    else
+    else // no root model: identity
     {
         out.resize(in.size());
-        for(unsigned int i=0; i<in.size(); i++)
+        for (std::size_t i = 0; i < in.size(); ++i)
         {
-            out[i] = in[i];
+            out[i] += in[i];
         }
     }
 }
@@ -365,58 +359,322 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJT(
 }
 
 template <class TIn, class TInRoot, class TOut>
+bool DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::hasGeometricStiffness() const
+{
+    // without rigid frame, the mapping is the identity
+    return m_fromModel && m_toModel && m_fromRootModel && d_geometricStiffness.getValue().getSelectedId() != 0;
+}
+
+template <class TIn, class TInRoot, class TOut>
+auto DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::computeGeometricStiffness(
+    const std::size_t pointId, const OutDeriv& force) const -> GeometricStiffnessBlocks
+{
+    GeometricStiffnessBlocks K;
+
+    const Mat& R = m_rotations[m_rigidIndices[pointId]];
+    const OutCoord& r = rotatedPoints[pointId];
+
+    if (d_geometricStiffness.getValue().getSelectedId() == 1) // Exact
+    {
+        // torque       = r x f    =>  d(torque)       = f x (r x omega) - f x (R dq)
+        // local force  = R^T f    =>  d(local force)  = R^T (f x omega)
+        const Mat crossF = type::crossProductMatrix<Real>(force);
+        K.rigidRigid = crossF * type::crossProductMatrix<Real>(r);
+        K.localRigid = R.multTranspose(crossF);
+        K.rigidLocal = K.localRigid.transposed(); // because crossF is skew-symmetric
+        return K;
+    }
+
+    // Stabilized: projection of the symmetric part of the exact matrix on the negative semi-definite matrices.
+    //
+    // It is expressed as a function of (omega, y), with y = R dq. In the orthonormal basis (e1, e2, e3) such that
+    // f = |f| e3 and r = a e1 + c e3, the symmetric part of the matrix is the quadratic form
+    //     |f| ( -c (omega_1^2 + omega_2^2) + a omega_1 omega_3 + 2 (omega_1 y_2 - omega_2 y_1) )
+    // It decouples into two independent 2x2 matrices of the form [-c, s; s, 0]:
+    //   - s = 1 for the variables omega_2 and -y_1
+    //   - s = sqrt(1 + a^2/4) for the variables omega_1 and (a/2 omega_3 + y_2) / s
+    // Both have exactly one negative eigenvalue: lambda = (-c - sqrt(c^2 + 4 s^2)) / 2, of eigenvector (lambda, s).
+    const Real forceNorm = force.norm();
+    if (forceNorm <= std::numeric_limits<Real>::min())
+    {
+        return K;
+    }
+
+    const Vector e3 = force / forceNorm;
+    const Real c = dot(r, e3);
+    Vector e1 = r - e3 * c;
+    Real a = e1.norm();
+    if (a > 100 * std::numeric_limits<Real>::epsilon() * r.norm())
+    {
+        e1 /= a;
+        // orthogonalize again: rounding errors are amplified when r and f are almost collinear
+        e1 -= e3 * dot(e1, e3);
+        e1.normalize();
+    }
+    else // r and f are collinear: any direction orthogonal to f is valid
+    {
+        a = 0;
+        const Vector axis = std::abs(e3[0]) < static_cast<Real>(0.5) ? Vector(1, 0, 0) : Vector(0, 1, 0);
+        e1 = cross(axis, e3);
+        e1.normalize();
+    }
+    const Vector e2 = cross(e3, e1);
+
+    const auto addEigenPair = [&K, &R, forceNorm](const Real eigenvalue, const Vector& omega, const Vector& y)
+    {
+        const Vector q = R.multTranspose(y);
+        const Real factor = forceNorm * eigenvalue / (omega.norm2() + y.norm2());
+        K.rigidRigid += type::dyad(omega, omega) * factor;
+        K.rigidLocal += type::dyad(omega, q) * factor;
+        K.localRigid += type::dyad(q, omega) * factor;
+        K.localLocal += type::dyad(q, q) * factor;
+    };
+
+    const Real lambda1 = (-c - std::sqrt(c * c + 4)) / 2;
+    addEigenPair(lambda1, e2 * lambda1, -e1);
+
+    const Real lambda2 = (-c - std::sqrt(c * c + 4 + a * a)) / 2;
+    addEigenPair(lambda2, e1 * lambda2 + e3 * (a / 2), e2);
+
+    return K;
+}
+
+template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId inForce, core::ConstMultiVecDerivId outForce)
 {
-    SOFA_UNUSED(mparams);
-    SOFA_UNUSED(inForce);
+    // outForce is the change of force: the force itself is found in mparams
     SOFA_UNUSED(outForce);
+
+    if (!hasGeometricStiffness())
+    {
+        return;
+    }
+
+    const Real kFactor = static_cast<Real>(mparams->kFactor());
+
+    const auto childForce = sofa::helper::getReadAccessor(*mparams->readF(m_toModel));
+    const auto localDx = sofa::helper::getReadAccessor(*mparams->readDx(m_fromModel));
+    const auto rigidDx = sofa::helper::getReadAccessor(*mparams->readDx(m_fromRootModel));
+    auto localForce = sofa::helper::getWriteAccessor(*inForce[m_fromModel].write());
+    auto rigidForce = sofa::helper::getWriteAccessor(*inForce[m_fromRootModel].write());
+
+    const std::size_t nbPoints = std::min<std::size_t>(childForce.size(), m_rigidIndices.size());
+    for (std::size_t i = 0; i < nbPoints; ++i)
+    {
+        const auto rigidId = m_rigidIndices[i];
+        const GeometricStiffnessBlocks K = computeGeometricStiffness(i, childForce[i]);
+        const Vector omega = getVOrientation(rigidDx[rigidId]);
+        const Vector dq = localDx[i];
+
+        getVOrientation(rigidForce[rigidId]) += (K.rigidRigid * omega + K.rigidLocal * dq) * kFactor;
+        localForce[i] += (K.localRigid * omega + K.localLocal * dq) * kFactor;
+    }
+}
+
+template <class TIn, class TInRoot, class TOut>
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::updateK(const core::MechanicalParams* mparams, core::ConstMultiVecDerivId outForce)
+{
+    SOFA_UNUSED(mparams);
+
+    if (!hasGeometricStiffness())
+    {
+        m_geometricStiffnessMatrix.resize(0, 0);
+        return;
+    }
+
+    // the parent dofs are ordered as in getFrom(): the deformable dofs, then the rigid dofs
+    const auto rigidOffset = m_fromModel->getSize() * In::deriv_total_size;
+    const auto size = rigidOffset + m_fromRootModel->getSize() * InRoot::deriv_total_size;
+    m_geometricStiffnessMatrix.resize(size, size);
+
+    const auto addBlock = [this](const auto row, const auto col, const Mat& block)
+    {
+        for (sofa::Size i = 0; i < N; ++i)
+        {
+            for (sofa::Size j = 0; j < N; ++j)
+            {
+                m_geometricStiffnessMatrix.add(row + i, col + j, block(i, j));
+            }
+        }
+    };
+
+    const auto childForce = sofa::helper::getReadAccessor(*outForce[m_toModel].read());
+    const auto nbPoints = static_cast<sofa::Size>(std::min<std::size_t>(childForce.size(), m_rigidIndices.size()));
+    for (sofa::Size i = 0; i < nbPoints; ++i)
+    {
+        const GeometricStiffnessBlocks K = computeGeometricStiffness(i, childForce[i]);
+        const auto local = i * In::deriv_total_size;
+        const auto rotation = rigidOffset + m_rigidIndices[i] * InRoot::deriv_total_size + InRoot::spatial_dimensions;
+
+        addBlock(rotation, rotation, K.rigidRigid);
+        addBlock(rotation, local, K.rigidLocal);
+        addBlock(local, rotation, K.localRigid);
+        addBlock(local, local, K.localLocal);
+    }
+    m_geometricStiffnessMatrix.compress();
+}
+
+template <class TIn, class TInRoot, class TOut>
+const linearalgebra::BaseMatrix* DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::getK()
+{
+    return m_geometricStiffnessMatrix.rowSize() > 0 ? &m_geometricStiffnessMatrix : nullptr;
+}
+
+template <class TIn, class TInRoot, class TOut>
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::buildGeometricStiffnessMatrix(core::GeometricStiffnessMatrix* matrices)
+{
+    if (!hasGeometricStiffness())
+    {
+        return;
+    }
+
+    if (d_geometricStiffness.getValue().getSelectedId() == 1)
+    {
+        // the exact geometric stiffness is a non-symmetric matrix
+        checkLinearSolverSymmetry(matrices->getMechanicalParams());
+    }
+
+    const auto rigidRigid = matrices->getMappingDerivativeIn(m_fromRootModel).withRespectToPositionsIn(m_fromRootModel);
+    const auto rigidLocal = matrices->getMappingDerivativeIn(m_fromRootModel).withRespectToPositionsIn(m_fromModel);
+    const auto localRigid = matrices->getMappingDerivativeIn(m_fromModel).withRespectToPositionsIn(m_fromRootModel);
+    const auto localLocal = matrices->getMappingDerivativeIn(m_fromModel).withRespectToPositionsIn(m_fromModel);
+
+    const auto childForce = m_toModel->readTotalForces();
+    const auto nbPoints = static_cast<sofa::Size>(std::min<std::size_t>(m_toModel->getSize(), m_rigidIndices.size()));
+    for (sofa::Size i = 0; i < nbPoints; ++i)
+    {
+        const GeometricStiffnessBlocks K = computeGeometricStiffness(i, childForce[i]);
+        const auto local = i * In::deriv_total_size;
+        const auto rotation = m_rigidIndices[i] * InRoot::deriv_total_size + InRoot::spatial_dimensions;
+
+        rigidRigid(rotation, rotation) += K.rigidRigid;
+        rigidLocal(rotation, local) += K.rigidLocal;
+        localRigid(local, rotation) += K.localRigid;
+        localLocal(local, local) += K.localLocal;
+    }
+}
+
+template <class TIn, class TInRoot, class TOut>
+const type::vector<linearalgebra::BaseMatrix*>* DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::getJs()
+{
+    m_jacobians.clear();
+
+    const auto nbPoints = static_cast<sofa::Size>(rotatedPoints.size());
+
+    m_localJacobian.resizeBlocks(nbPoints, nbPoints);
+    for (sofa::Size i = 0; i < nbPoints; ++i)
+    {
+        m_localJacobian.addBlock(i, i, m_fromRootModel ? m_rotations[m_rigidIndices[i]] : Mat::Identity());
+    }
+    m_localJacobian.compress();
+    m_jacobians.push_back(&m_localJacobian);
+
+    if (m_fromRootModel)
+    {
+        m_rigidJacobian.resizeBlocks(nbPoints, static_cast<sofa::Size>(m_rotations.size()));
+        for (sofa::Size i = 0; i < nbPoints; ++i)
+        {
+            const Mat crossR = type::crossProductMatrix<Real>(rotatedPoints[i]);
+            typename RigidJacobian::Block block;
+            for (sofa::Size row = 0; row < N; ++row)
+            {
+                block(row, row) = 1;
+                for (sofa::Size col = 0; col < N; ++col)
+                {
+                    block(row, N + col) = -crossR(row, col); // omega x r = - r x omega
+                }
+            }
+            m_rigidJacobian.addBlock(i, m_rigidIndices[i], block);
+        }
+        m_rigidJacobian.compress();
+        m_jacobians.push_back(&m_rigidJacobian);
+    }
+
+    return &m_jacobians;
+}
+
+template <class TIn, class TInRoot, class TOut>
+void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::computeAccFromMapping(
+    const core::MechanicalParams* mparams, const type::vector<OutDataVecDeriv*>& dataVecOutAcc,
+    const type::vector<const InDataVecDeriv*>& dataVecInVel,
+    const type::vector<const InRootDataVecDeriv*>& dataVecInRootVel,
+    const type::vector<const InDataVecDeriv*>& dataVecInAcc,
+    const type::vector<const InRootDataVecDeriv*>& dataVecInRootAcc)
+{
+    // J a
+    applyJ(mparams, dataVecOutAcc, dataVecInAcc, dataVecInRootAcc);
+
+    if (!m_fromRootModel || dataVecOutAcc.empty() || dataVecInVel.empty() || dataVecInRootVel.empty())
+    {
+        return;
+    }
+
+    // dJ v: centrifugal and Coriolis accelerations
+    auto acceleration = sofa::helper::getWriteAccessor(*dataVecOutAcc[0]);
+    const auto localVelocity = sofa::helper::getReadAccessor(*dataVecInVel[0]);
+    const auto rigidVelocity = sofa::helper::getReadAccessor(*dataVecInRootVel[0]);
+
+    const std::size_t nbPoints = std::min<std::size_t>(localVelocity.size(), m_rigidIndices.size());
+    for (std::size_t i = 0; i < nbPoints; ++i)
+    {
+        const auto rigidId = m_rigidIndices[i];
+        const Vector omega = getVOrientation(rigidVelocity[rigidId]);
+        const Vector relativeVelocity = m_rotations[rigidId] * localVelocity[i];
+        acceleration[i] += cross(omega, cross(omega, rotatedPoints[i]) + relativeVelocity * static_cast<Real>(2));
+    }
 }
 
 template <class TIn, class TInRoot, class TOut>
 void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJT( typename In::MatrixDeriv&  out , const typename Out::MatrixDeriv&  in , typename InRoot::MatrixDeriv*  outroot)
 {
-    if (m_fromRootModel)
+    for (auto rowIt = in.begin(); rowIt != in.end(); ++rowIt)
     {
-        typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
+        auto colIt = rowIt.begin();
+        const auto colItEnd = rowIt.end();
 
-        for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+        // Creates a constraint only if the input constraint is not empty.
+        if (colIt == colItEnd)
         {
-            typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-            typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+            continue;
+        }
 
-            // Creates a constraint if the input constraint is not empty.
-            if (colIt != colItEnd)
+        typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+
+        if (!m_fromRootModel) // identity
+        {
+            for (; colIt != colItEnd; ++colIt)
             {
-                Vector v, omega;
+                o.addCol(colIt.index(), InDeriv(colIt.val()));
+            }
+            continue;
+        }
 
-                typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
-                typename InRoot::MatrixDeriv::RowIterator oRoot = outroot->writeLine(rowIt.index());
+        // contributions gathered by rigid frame
+        std::map<unsigned int, InRootDeriv> rigidContributions;
 
-                while (colIt != colItEnd)
-                {
-                    const unsigned int node_index = colIt.index();
+        for (; colIt != colItEnd; ++colIt)
+        {
+            const auto pointId = colIt.index();
+            if (static_cast<std::size_t>(pointId) >= m_rigidIndices.size())
+            {
+                continue;
+            }
+            const auto rigidId = m_rigidIndices[pointId];
+            const Deriv f = colIt.val();
 
-                    const Deriv f = colIt.val();
-                    v += f;
-                    omega += cross(rotatedPoints[node_index], f);
-                    InDeriv f_deform = rootX.getOrientation().inverseRotate(f);
+            o.addCol(pointId, InDeriv(m_rotations[rigidId].multTranspose(f)));
 
-                    o.addCol(node_index, f_deform);
+            InRootDeriv& rigidContribution = rigidContributions[rigidId];
+            getVCenter(rigidContribution) += f * d_rootLinearForceScaleFactor.getValue();
+            getVOrientation(rigidContribution) += cross(rotatedPoints[pointId], f) * d_rootAngularForceScaleFactor.getValue();
+        }
 
-                    ++colIt;
-                }
-
-                const InRootDeriv result(d_rootLinearForceScaleFactor.getValue() * v, d_rootAngularForceScaleFactor.getValue() * omega);
-
-                if (!d_indexFromEnd.getValue())
-                {
-                    oRoot.addCol(d_index.getValue(), result);
-                }
-                else
-                {
-                    const unsigned int numDofs = m_fromModel->getSize();
-                    oRoot.addCol(numDofs - 1 - d_index.getValue(), result);
-                }
+        if (!rigidContributions.empty())
+        {
+            typename InRoot::MatrixDeriv::RowIterator oRoot = outroot->writeLine(rowIt.index());
+            for (const auto& [rigidId, contribution] : rigidContributions)
+            {
+                oRoot.addCol(rigidId, contribution);
             }
         }
     }

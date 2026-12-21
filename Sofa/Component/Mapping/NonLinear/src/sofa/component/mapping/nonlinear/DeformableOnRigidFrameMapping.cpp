@@ -30,7 +30,8 @@ using namespace defaulttype;
 
 void registerDeformableOnRigidFrameMapping(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("Set the positions and velocities of points attached to a rigid parent.")
+    factory->registerObjects(core::ObjectRegistrationData(
+        "Maps deformable points expressed in the local frame of a rigid body to their world positions.")
         .add< DeformableOnRigidFrameMapping< Vec3Types, Rigid3Types, Vec3Types > >());
 }
 
