@@ -2529,6 +2529,12 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     for (auto triSub : m_subviders)
     {
         const type::vector<TriangleToAdd*>& TTAS = triSub->getTrianglesToAdd();
+
+        // Triangle only touched by a snapped vertex and kept on the original side: unchanged, not replaced
+        const Triangle& original = triangles[triSub->getTriangleIdToSplit()];
+        if (TTAS.size() == 1 && TTAS[0]->m_triangle[0] == original[0] && TTAS[0]->m_triangle[1] == original[1] && TTAS[0]->m_triangle[2] == original[2])
+            continue;
+
         for (auto TTA : TTAS)
         {
             trianglesToAdd.push_back(TTA->m_triangle);
