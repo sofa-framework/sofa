@@ -21,6 +21,7 @@
 ******************************************************************************/
 #pragma once
 #include <sofa/component/linearsystem/MatrixProjectionMethod.h>
+#include <sofa/component/linearsystem/DenseProjection.h>
 #include <sofa/core/BaseMapping.h>
 #include <sofa/core/behavior/BaseMechanicalState.h>
 #include <sofa/core/ConstraintParams.h>
@@ -185,6 +186,16 @@ void MatrixProjectionMethod<TMatrix>::computeMatrixProduct(
             continue;
         }
 #endif
+
+        // The Jacobians can be full, e.g. in model order reduction
+        if constexpr (requires { Traits::visitEntries(matrixToProject, [](auto, auto, auto){}); })
+        {
+            if (J0 && J1 && isMostlyDense(*J0) && isMostlyDense(*J1))
+            {
+                addDenseProjection<Traits>(matrixToProject, *J0, *J1, *globalMatrix, positionInGlobalMatrix);
+                continue;
+            }
+        }
 
         this->addProjection(matrixToProject, J0.get(), J1.get(), *globalMatrix, positionInGlobalMatrix);
     }

@@ -70,6 +70,18 @@ struct MappedMatrixTraits<linearalgebra::FullMatrix<TReal> >
         }
     }
 
+    template<class Visitor>
+    static void visitEntries(const Storage& matrix, const Visitor& visitor)
+    {
+        for (sofa::SignedIndex i = 0; i < matrix.rowSize(); ++i)
+        {
+            for (sofa::SignedIndex j = 0; j < matrix.colSize(); ++j)
+            {
+                visitor(i, j, matrix[i][j]);
+            }
+        }
+    }
+
     static void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
         linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix)
     {

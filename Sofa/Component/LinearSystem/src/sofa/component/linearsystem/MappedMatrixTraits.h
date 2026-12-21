@@ -47,6 +47,8 @@ namespace sofa::component::linearsystem
  * - resetValues, finalize, isStructurallyEmpty: see @MappedMatrix
  * - visitRows, visitColumns: call a function on the scalar index of (at least) the first row
  *   (resp. column) of each non-empty block of rows (resp. columns)
+ * - visitEntries (optional): call a function on the scalar row, the scalar column and the value of
+ *   all the entries. It is required to benefit from @addDenseProjection if the Jacobians are full.
  * - addProjection: compute globalMatrix += J0^T * K * J1, where a null Jacobian is the identity. The
  *   result is added at the provided position in the global matrix. The Jacobians have an entry for
  *   each row (see CompressedRowSparseMatrix::fullRows).
@@ -93,8 +95,6 @@ struct MappedMatrixTraits
 
         MappedMatrixTraits<JacobianMatrix>::addProjection(crs, J0, J1, globalMatrix, positionInGlobalMatrix);
     }
-
-private:
 
     /// Call a function on all the entries present in the structure of the matrix
     template<class Visitor>
@@ -192,6 +192,27 @@ struct CompressedMappedMatrixTraits
         for (const auto col : matrix.colsIndex)
         {
             visitor(col * static_cast<sofa::SignedIndex>(BlockSize));
+        }
+    }
+
+    template<class Visitor>
+    static void visitEntries(const Storage& matrix, const Visitor& visitor)
+    {
+        constexpr auto N = static_cast<sofa::SignedIndex>(BlockSize);
+        for (std::size_t rowId = 0; rowId < matrix.rowIndex.size(); ++rowId)
+        {
+            const sofa::SignedIndex row = matrix.rowIndex[rowId] * N;
+            for (auto id = matrix.rowBegin[rowId]; id < matrix.rowBegin[rowId + 1]; ++id)
+            {
+                const sofa::SignedIndex col = matrix.colsIndex[id] * N;
+                for (sofa::SignedIndex i = 0; i < N; ++i)
+                {
+                    for (sofa::SignedIndex j = 0; j < N; ++j)
+                    {
+                        visitor(row + i, col + j, Storage::traits::v(matrix.colsValue[id], i, j));
+                    }
+                }
+            }
         }
     }
 };
