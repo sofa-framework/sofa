@@ -622,13 +622,19 @@ void MatrixLinearSystem<TMatrix, TVector>::removeStaleLocalMatrices()
         bool isValid = validComponents.contains(component);
         if (isValid)
         {
-            const auto& slaves = component->getSlaves();
-            isValid = std::all_of(it->second.begin(), it->second.end(), [&slaves](const auto& pairMatrix)
+            // Collect the accumulators owned by the component once: looking up each cached matrix among all the
+            // slaves would cost the square of the number of accumulators.
+            std::unordered_set<BaseAssemblingMatrixAccumulator<c>*> ownedAccumulators;
+            for (const auto& slave : component->getSlaves())
             {
-                return std::any_of(slaves.begin(), slaves.end(), [&pairMatrix](const auto& slave)
+                if (auto* accumulator = dynamic_cast<BaseAssemblingMatrixAccumulator<c>*>(slave.get()))
                 {
-                    return dynamic_cast<BaseAssemblingMatrixAccumulator<c>*>(slave.get()) == pairMatrix.second;
-                });
+                    ownedAccumulators.insert(accumulator);
+                }
+            }
+            isValid = std::all_of(it->second.begin(), it->second.end(), [&ownedAccumulators](const auto& pairMatrix)
+            {
+                return ownedAccumulators.contains(pairMatrix.second);
             });
         }
 
