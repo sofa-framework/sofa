@@ -204,7 +204,11 @@ bool PrecomputedLinearSolver<TMatrix,TVector>::addJMInvJt(linearalgebra::BaseMat
     {
         computeActiveDofs(*j);
         ComputeResult(result, *j, (float) fact);
-    } return false;
+    }
+    else
+    {
+        return false;
+    }
 
     return true;
 }
