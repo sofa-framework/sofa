@@ -2449,7 +2449,50 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
         points[2] = { p2[0], p2[1], p2[2] };
 
         triSub->subdivide(points);
-        triSub->cutTriangles(ptA, ptB, triNorm);
+
+        // Side of the cut decided locally, along the triangle's own entry and exit points and with its own normal:
+        // the global segment AB and the first triangle normal are wrong on a deformed surface
+        sofa::type::Vec3 entryPoint, exitPoint;
+        std::size_t entryRank = 0; // position of entryPoint in the path, which goes from A to B
+        sofa::Size nbrPathPoints = 0;
+        for (const auto& PTA : triSub->getPointsToAdd())
+        {
+            const auto itP = std::find(_pointsToAdd.begin(), _pointsToAdd.end(), PTA);
+            if (itP == _pointsToAdd.end())
+                continue;
+            const std::size_t rank = std::size_t(itP - _pointsToAdd.begin());
+
+            sofa::type::Vec3 pos(0, 0, 0);
+            for (unsigned int k = 0; k < PTA->getAncestors().size(); ++k)
+                pos += type::toVec3(vect_c[PTA->getAncestors()[k]]) * PTA->getCoefs()[k];
+
+            if (nbrPathPoints == 0)
+            {
+                entryPoint = pos;
+                entryRank = rank;
+            }
+            else if (rank < entryRank)
+            {
+                exitPoint = entryPoint;
+                entryPoint = pos;
+                entryRank = rank;
+            }
+            else
+            {
+                exitPoint = pos;
+            }
+            nbrPathPoints++;
+        }
+
+        if (nbrPathPoints == 2)
+        {
+            const sofa::type::Vec3 localNorm = (points[1] - points[0]).cross(points[2] - points[0]);
+            triSub->cutTriangles(entryPoint, exitPoint, localNorm);
+        }
+        else
+        {
+            triSub->cutTriangles(ptA, ptB, triNorm);
+        }
     }
 
 
