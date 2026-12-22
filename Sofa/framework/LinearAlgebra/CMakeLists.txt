@@ -34,6 +34,7 @@ set(HEADER_FILES
     ${SOFALINEARALGEBRASRC_ROOT}/MatrixExpr.h
     ${SOFALINEARALGEBRASRC_ROOT}/RotationMatrix.h
     ${SOFALINEARALGEBRASRC_ROOT}/SparseMatrix.h
+    ${SOFALINEARALGEBRASRC_ROOT}/SparseMatrixIteration.h
     ${SOFALINEARALGEBRASRC_ROOT}/SparseMatrixProduct.h
     ${SOFALINEARALGEBRASRC_ROOT}/SparseMatrixProduct.inl
     ${SOFALINEARALGEBRASRC_ROOT}/SparseMatrixStorageOrder.h
