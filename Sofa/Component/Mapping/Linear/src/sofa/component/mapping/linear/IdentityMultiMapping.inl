@@ -23,6 +23,7 @@
 
 #include <sofa/component/mapping/linear/IdentityMultiMapping.h>
 #include <sofa/core/MappingHelper.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -189,18 +190,18 @@ void IdentityMultiMapping<TIn, TOut>::applyJT( const core::ConstraintParams* cpa
     };
 
     const typename Out::MatrixDeriv& in = dIn[0]->getValue();
-    for (auto rowIt = in.begin(); rowIt != in.end(); ++rowIt)
+    linearalgebra::forEachRow(in, [&](const auto blockRow, const auto& cols)
     {
         // Convert the row block index into scalar index
-        const auto rowId = rowIt.index() * OutMatrixDeriv::NL;
+        const auto rowId = blockRow * OutMatrixDeriv::NL;
 
         // find which mapping input is affected by this row
         const auto outId_row = findInputId(rowId);
 
-        for (auto colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+        linearalgebra::forEachEntryInRow(cols, [&](const auto blockCol, const auto& blockValue)
         {
             // Convert the column block index into scalar index
-            const auto colId = colIt.index() * OutMatrixDeriv::NC;
+            const auto colId = blockCol * OutMatrixDeriv::NC;
 
             // find which mapping input is affected by this column
             const auto outId_col = findInputId(colId);
@@ -208,7 +209,7 @@ void IdentityMultiMapping<TIn, TOut>::applyJT( const core::ConstraintParams* cpa
             // coupled terms are not supported
             if (outId_col != outId_row)
             {
-                continue;
+                return;
             }
 
             if (outId_col < outAccessors.size())
@@ -216,15 +217,15 @@ void IdentityMultiMapping<TIn, TOut>::applyJT( const core::ConstraintParams* cpa
                 auto lineIt = outAccessors[outId_col]->writeLine(rowId / InMatrixDeriv::NL);
 
                 Deriv_t<In> value;
-                core::eq( value, colIt.val() );
+                core::eq( value, blockValue );
 
                 const auto blockColIndex = colId - offsets[outId_col];
                 const auto localColIndex = In::deriv_total_size * (blockColIndex / Out::deriv_total_size) + blockColIndex % Out::deriv_total_size;
 
                 lineIt.addCol(localColIndex / InMatrixDeriv::NC, value);
             }
-        }
-    }
+        });
+    });
 }
 
 

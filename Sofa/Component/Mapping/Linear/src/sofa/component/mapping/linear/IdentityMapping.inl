@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/mapping/linear/IdentityMapping.h>
 #include <sofa/core/MappingHelper.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::component::mapping::linear
@@ -102,29 +103,15 @@ void IdentityMapping<TIn, TOut>::applyJT(const core::ConstraintParams * /*cparam
     InMatrixDeriv& out = *dOut.beginEdit();
     const MatrixDeriv& in = dIn.getValue();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const auto dof, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
-        {
-            auto o = out.writeLine(rowIt.index());
+        InDeriv data;
+        core::eq(data, value);
 
-            while (colIt != colItEnd)
-            {
-                InDeriv data;
-                core::eq(data, colIt.val());
-
-                o.addCol(colIt.index(), data);
-
-                ++colIt;
-            }
-        }
-    }
+        o.addCol(dof, data);
+    });
 
     dOut.endEdit();
 }

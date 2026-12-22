@@ -23,6 +23,7 @@
 #include <sofa/component/mapping/linear/BarycentricMappers/BarycentricMapperTopologyContainer.h>
 #include <sofa/core/State.h>
 #include <sofa/core/visual/VisualParams.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear::_barycentricmappertopologycontainer_
 {
@@ -238,31 +239,20 @@ template <class In, class Out, class MappingDataType, class Element>
 void BarycentricMapperTopologyContainer<In,Out,MappingDataType,Element>::applyJT ( typename In::MatrixDeriv& out, const typename Out::MatrixDeriv& in )
 {
     const auto& map = d_map.getValue();
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
     const type::vector< Element >& elements = getElements();
 
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        InDeriv data = InDeriv(Out::getDPos(value));
 
-            for ( ; colIt != colItEnd; ++colIt)
-            {
-                unsigned indexIn = colIt.index();
-                InDeriv data = InDeriv(Out::getDPos(colIt.val()));
-
-                const Element& element = elements[map[indexIn].in_index];
-                
-                const auto baryCoef = getBarycentricCoefficients(map[indexIn].baryCoords);
-                for (unsigned int j=0; j<Element::NumberOfNodes; j++)
-                    o.addCol(element[j], data*baryCoef[j]);
-            }
-        }
-    }
+        const Element& element = elements[map[indexIn].in_index];
+        
+        const auto baryCoef = getBarycentricCoefficients(map[indexIn].baryCoords);
+        for (unsigned int j=0; j<Element::NumberOfNodes; j++)
+            o.addCol(element[j], data*baryCoef[j]);
+    });
 }
 
 

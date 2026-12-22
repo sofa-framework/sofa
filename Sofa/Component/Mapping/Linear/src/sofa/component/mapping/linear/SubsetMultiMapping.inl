@@ -24,6 +24,7 @@
 #include <sofa/component/mapping/linear/SubsetMultiMapping.h>
 
 #include <sofa/linearalgebra/EigenSparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/core/MappingHelper.h>
 
 namespace sofa::component::mapping::linear
@@ -180,37 +181,25 @@ void SubsetMultiMapping<TIn, TOut>::applyJT( const core::ConstraintParams* /*cpa
         return;
     }
 
-    typename MatrixDeriv_t<Out>::RowConstIterator rowItEnd = in.end();
     // loop on the constraints defined on the child of the mapping
-    for (typename MatrixDeriv_t<Out>::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    // A constraint can be shared by several nodes,
+    // these nodes can be linked to 2 different parents. // TODO handle more parents
+    // we need to add a line to each parent that is concerned by the constraint
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const auto dof, const auto& value)
     {
+        const unsigned int index_parent = indexP[dof * 2]; // 0 or 1 (for now...)
+        // writeLine provide an iterator on the line... if this line does not exist, the line is created:
+        auto o = dOut[index_parent]->beginEdit()->writeLine(rowId);
+        dOut[index_parent]->endEdit();
 
-        typename MatrixDeriv_t<Out>::ColConstIterator colIt = rowIt.begin();
-        typename MatrixDeriv_t<Out>::ColConstIterator colItEnd = rowIt.end();
-
-
-        // A constraint can be shared by several nodes,
-        // these nodes can be linked to 2 different parents. // TODO handle more parents
-        // we need to add a line to each parent that is concerned by the constraint
-
-
-        while (colIt != colItEnd)
+        // for each col of the constraint direction, it adds a col in the corresponding parent's constraint direction
+        if(indexP[dof * 2 + 1] < (unsigned int)this->fromModels[index_parent]->getSize())
         {
-            unsigned int index_parent = indexP[colIt.index() * 2]; // 0 or 1 (for now...)
-            // writeLine provide an iterator on the line... if this line does not exist, the line is created:
-            typename MatrixDeriv_t<In>::RowIterator o = dOut[index_parent]->beginEdit()->writeLine(rowIt.index());
-            dOut[index_parent]->endEdit();
-
-            // for each col of the constraint direction, it adds a col in the corresponding parent's constraint direction
-            if(d_indexPairs.getValue()[colIt.index() * 2 + 1] < (unsigned int)this->fromModels[index_parent]->getSize())
-            {
-                Deriv_t<In> tmp;
-                core::eq( tmp, colIt.val() );
-                o.addCol(indexP[colIt.index() * 2 + 1], tmp);
-            }
-            ++colIt;
+            Deriv_t<In> tmp;
+            core::eq( tmp, value );
+            o.addCol(indexP[dof * 2 + 1], tmp);
         }
-    }
+    });
 }
 
 

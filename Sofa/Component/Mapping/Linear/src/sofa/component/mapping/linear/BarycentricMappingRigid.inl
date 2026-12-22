@@ -25,6 +25,7 @@
 #include <sofa/component/mapping/linear/BarycentricMapping.inl>
 
 #include <sofa/helper/decompose.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -381,40 +382,29 @@ const sofa::linearalgebra::BaseMatrix* BarycentricMapperTetrahedronSetTopologyRi
 template <class In, class Out>
 void BarycentricMapperTetrahedronSetTopologyRigid<In,Out>::applyJT ( typename In::MatrixDeriv& out, const typename Out::MatrixDeriv& in )
 {
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
     const sofa::type::vector<core::topology::BaseMeshTopology::Tetrahedron>& tetrahedra = this->m_fromTopology->getTetrahedra();
     const sofa::type::vector<MappingData >& map = this->d_map.getValue();
     // TODO(dmarchal 2017-05-03) who do it & when it will be done. Otherwise I will delete that one day.
     // TODO: use d_mapOrient
     //const sofa::type::vector<MappingOrientData >& d_mapOrient = this->d_mapOrient.getValue();
 
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        InDeriv data = (InDeriv) Out::getDPos(value);
 
-            for ( ; colIt != colItEnd; ++colIt)
-            {
-                unsigned indexIn = colIt.index();
-                InDeriv data = (InDeriv) Out::getDPos(colIt.val());
+        const OutReal fx = ( OutReal ) map[indexIn].baryCoords[0];
+        const OutReal fy = ( OutReal ) map[indexIn].baryCoords[1];
+        const OutReal fz = ( OutReal ) map[indexIn].baryCoords[2];
+        const int index = map[indexIn].in_index;
+        const core::topology::BaseMeshTopology::Tetrahedron& tetra = tetrahedra[index];
 
-                const OutReal fx = ( OutReal ) map[indexIn].baryCoords[0];
-                const OutReal fy = ( OutReal ) map[indexIn].baryCoords[1];
-                const OutReal fz = ( OutReal ) map[indexIn].baryCoords[2];
-                const int index = map[indexIn].in_index;
-                const core::topology::BaseMeshTopology::Tetrahedron& tetra = tetrahedra[index];
-
-                o.addCol (tetra[0], data * ( 1-fx-fy-fz ) );
-                o.addCol (tetra[1], data * fx );
-                o.addCol (tetra[2], data * fy );
-                o.addCol (tetra[3], data * fz );
-            }
-        }
-    }
+        o.addCol (tetra[0], data * ( 1-fx-fy-fz ) );
+        o.addCol (tetra[1], data * fx );
+        o.addCol (tetra[2], data * fy );
+        o.addCol (tetra[3], data * fz );
+    });
 }
 
 template <class In, class Out>

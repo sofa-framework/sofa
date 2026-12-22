@@ -24,6 +24,7 @@
 
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/State.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::component::mapping::linear
@@ -261,46 +262,35 @@ void BarycentricMapperRegularGridTopology<In,Out>::draw  (const core::visual::Vi
 template <class In, class Out>
 void BarycentricMapperRegularGridTopology<In,Out>::applyJT ( typename In::MatrixDeriv& out, const typename Out::MatrixDeriv& in )
 {
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
     const auto& n = this->m_fromTopology->d_n.getValue();
 
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        InDeriv data = (InDeriv) Out::getDPos(value);
 
-            for ( ; colIt != colItEnd; ++colIt)
-            {
-                unsigned int indexIn = colIt.index();
-                InDeriv data = (InDeriv) Out::getDPos(colIt.val());
+        const topology::container::grid::RegularGridTopology::Hexa cube = RegularGridTopology::getHexaCopy ( n, this->m_map[indexIn].in_index );
 
-                const topology::container::grid::RegularGridTopology::Hexa cube = RegularGridTopology::getHexaCopy ( n, this->m_map[indexIn].in_index );
+        const OutReal fx = (OutReal) m_map[indexIn].baryCoords[0];
+        const OutReal fy = (OutReal) m_map[indexIn].baryCoords[1];
+        const OutReal fz = (OutReal) m_map[indexIn].baryCoords[2];
+        const OutReal oneMinusFx = 1-fx;
+        const OutReal oneMinusFy = 1-fy;
+        const OutReal oneMinusFz = 1-fz;
 
-                const OutReal fx = (OutReal) m_map[indexIn].baryCoords[0];
-                const OutReal fy = (OutReal) m_map[indexIn].baryCoords[1];
-                const OutReal fz = (OutReal) m_map[indexIn].baryCoords[2];
-                const OutReal oneMinusFx = 1-fx;
-                const OutReal oneMinusFy = 1-fy;
-                const OutReal oneMinusFz = 1-fz;
+        o.addCol(cube[0], data * ((oneMinusFx) * (oneMinusFy) * (oneMinusFz)));
+        o.addCol(cube[1], data * ((fx) * (oneMinusFy) * (oneMinusFz)));
 
-                o.addCol(cube[0], data * ((oneMinusFx) * (oneMinusFy) * (oneMinusFz)));
-                o.addCol(cube[1], data * ((fx) * (oneMinusFy) * (oneMinusFz)));
+        o.addCol(cube[3], data * ((oneMinusFx) * (fy) * (oneMinusFz)));
+        o.addCol(cube[2], data * ((fx) * (fy) * (oneMinusFz)));
 
-                o.addCol(cube[3], data * ((oneMinusFx) * (fy) * (oneMinusFz)));
-                o.addCol(cube[2], data * ((fx) * (fy) * (oneMinusFz)));
+        o.addCol(cube[4], data * ((oneMinusFx) * (oneMinusFy) * (fz)));
+        o.addCol(cube[5], data * ((fx) * (oneMinusFy) * (fz)));
 
-                o.addCol(cube[4], data * ((oneMinusFx) * (oneMinusFy) * (fz)));
-                o.addCol(cube[5], data * ((fx) * (oneMinusFy) * (fz)));
-
-                o.addCol(cube[7], data * ((oneMinusFx) * (fy) * (fz)));
-                o.addCol(cube[6], data * ((fx) * (fy) * (fz)));
-            }
-        }
-    }
+        o.addCol(cube[7], data * ((oneMinusFx) * (fy) * (fz)));
+        o.addCol(cube[6], data * ((fx) * (fy) * (fz)));
+    });
 }
 
 template<class In, class Out>
