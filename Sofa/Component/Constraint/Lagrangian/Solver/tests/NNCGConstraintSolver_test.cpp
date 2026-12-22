@@ -50,10 +50,9 @@ struct NNCGConstraintSolver_test : public sofa::testing::BaseTest
     NNCGConstraintSolver::SPtr solver = sofa::core::objectmodel::New<NNCGConstraintSolver>();
     GenericConstraintProblem problem { solver.get() };
 
-    void solve(SReal mass, SReal tolerance, int maxIterations)
+    void solve(SReal mass, SReal tolerance, int maxIterations, const Vec3& freeMotion = { 0.3, -0.1, 0.1 })
     {
         const Vec3 halfSize { 0.2, 0.1, 0.1 };
-        const Vec3 freeMotion { 0.3, -0.1, 0.1 };
         const std::array<Vec3, 3> directions { Vec3{0, 1, 0}, Vec3{1, 0, 0}, Vec3{0, 0, 1} }; // normal, tangents
         const std::array<Vec3, nbContacts> corners {
             Vec3{-halfSize[0], -halfSize[1], -halfSize[2]}, Vec3{-halfSize[0], -halfSize[1], halfSize[2]},
@@ -102,6 +101,20 @@ struct NNCGConstraintSolver_test : public sofa::testing::BaseTest
             EXPECT_LE(friction, mu * normalForce * (1 + 10 * std::numeric_limits<SReal>::epsilon())) << "contact " << i / 3;
         }
     }
+
+    /// The box ends up lying on the floor
+    void checkGaps()
+    {
+        for (int i = 0; i < nbLines; i += 3)
+        {
+            SReal gap = problem.dFree[i];
+            for (int j = 0; j < nbLines; ++j)
+            {
+                gap += problem.W[i][j] * problem.f[j];
+            }
+            EXPECT_NEAR(gap, 0, 1e-3) << "contact " << i / 3;
+        }
+    }
 };
 
 TEST_F(NNCGConstraintSolver_test, convergence)
@@ -109,16 +122,22 @@ TEST_F(NNCGConstraintSolver_test, convergence)
     solve(100_sreal, 1e-5_sreal, 1000);
     EXPECT_TRUE(hasConverged());
     checkCoulombLaw();
+    checkGaps();
+}
 
-    for (int i = 0; i < nbLines; i += 3)
-    {
-        SReal gap = problem.dFree[i];
-        for (int j = 0; j < nbLines; ++j)
-        {
-            gap += problem.W[i][j] * problem.f[j];
-        }
-        EXPECT_NEAR(gap, 0, 1e-3) << "contact " << i / 3; // the box ends up lying on the floor
-    }
+/// The mass of the box changes the scale of the forces, but not the displacements that they cause. A light box
+/// must be solved like a heavy one, although a tiny force is enough to move it.
+TEST_F(NNCGConstraintSolver_test, convergenceDoesNotDependOnMass)
+{
+    solve(1024_sreal, 1e-6_sreal, 1000);
+    EXPECT_TRUE(hasConverged());
+    const int iterations = problem.currentIterations;
+
+    solve(1_sreal / 1024, 1e-6_sreal, 1000); // powers of two, so that the rounding errors are the same
+    EXPECT_TRUE(hasConverged());
+    EXPECT_EQ(problem.currentIterations, iterations);
+    checkCoulombLaw();
+    checkGaps();
 }
 
 /// Forces returned because the maximum number of iterations is reached
@@ -133,14 +152,24 @@ TEST_F(NNCGConstraintSolver_test, coulombLawAtMaxIterations)
     }
 }
 
-/// Forces returned because the last iteration hardly changed them. The contacts of a light box are far from
-/// solved then: a tiny force is enough to move it.
-TEST_F(NNCGConstraintSolver_test, coulombLawWhenForcesStagnate)
+/// Forces returned because an iteration no longer changes them, although the tolerance, zero, is never reached
+TEST_F(NNCGConstraintSolver_test, stagnation)
 {
-    solve(1e-3_sreal, 1e-6_sreal, 1000);
-    EXPECT_FALSE(hasConverged());
+    solve(1_sreal, 0_sreal, 1000);
     EXPECT_LT(problem.currentIterations, 1000);
     checkCoulombLaw();
+    checkGaps();
+}
+
+/// Same as above when the box leaves the floor: the forces are zero from the start
+TEST_F(NNCGConstraintSolver_test, stagnationOfNullForces)
+{
+    solve(1_sreal, 0_sreal, 1000, { 0, 0.1, 0 });
+    EXPECT_LT(problem.currentIterations, 1000);
+    for (int i = 0; i < nbLines; ++i)
+    {
+        EXPECT_EQ(problem.f[i], 0) << "line " << i;
+    }
 }
 
 } // namespace
