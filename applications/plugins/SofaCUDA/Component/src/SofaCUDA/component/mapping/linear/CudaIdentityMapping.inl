@@ -23,6 +23,7 @@
 
 #include <SofaCUDA/component/mapping/linear/CudaIdentityMapping.h>
 #include <sofa/component/mapping/linear/IdentityMapping.inl>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::gpu::cuda
@@ -80,26 +81,12 @@ void IdentityMapping<gpu::cuda::CudaVec3fTypes, gpu::cuda::CudaVec3fTypes>::appl
     InMatrixDeriv& out = *dOut.beginEdit();
     const MatrixDeriv & in = dIn.getValue();
 
-    const gpu::cuda::CudaVec3fTypes::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (gpu::cuda::CudaVec3fTypes::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const auto dof, const auto& value)
     {
-        gpu::cuda::CudaVec3fTypes::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        gpu::cuda::CudaVec3fTypes::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
-        {
-            gpu::cuda::CudaVec3fTypes::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
-
-            while (colIt != colItEnd)
-            {
-                o.addCol(colIt.index(), colIt.val());
-
-                ++colIt;
-            }
-        }
-    }
+        o.addCol(dof, value);
+    });
 
     dOut.endEdit();
 }
