@@ -71,6 +71,10 @@ BaseCamera::BaseCamera()
     this->d_minBBox.setReadOnly(true);
     this->d_maxBBox.setReadOnly(true);
 
+    // The viewers do not call init() on the camera they create
+    currentZNear = d_zNear.getValue();
+    currentZFar = d_zFar.getValue();
+
     sofa::helper::OptionsGroup type{"Perspective", "Orthographic"};
     type.setSelectedItem(sofa::core::visual::VisualParams::PERSPECTIVE_TYPE);
     d_type.setValue(type);
@@ -661,28 +665,17 @@ void BaseCamera::computeZ()
 {
     if (d_computeZClip.getValue())
     {
-        const auto sceneCenter = getSceneCenter();
-        const auto sceneRadius = getSceneRadius();
+        const double distanceCamToCenter = (d_position.getValue() - getSceneCenter()).norm();
+        const double zFar = 1.1 * (distanceCamToCenter + getSceneRadius());
 
-        //modelview transform
-        sofa::type::Transform<SReal> world_H_cam(d_position.getValue(), this->getOrientation());
+        // An empty scene does not have a valid bounding box: keep the previous planes
+        if (!std::isfinite(zFar) || zFar <= 0.0)
+            return;
 
-        //double distanceCamToCenter = fabs((world_H_cam.inversed().projectPoint(sceneCenter))[2]);
-        const double distanceCamToCenter = (d_position.getValue() - sceneCenter).norm();
+        // 100 would clip close objects, 10000 is about the limit of a 24-bit depth buffer
+        constexpr double depthRatio = 1000.0;
 
-        const double zClippingCoeff = 5;
-        const double zNearCoeff = 0.01;
-
-        double zNear = distanceCamToCenter - sceneRadius;
-        const double zFar = (zNear + 2 * sceneRadius) * 1.1;
-        zNear = zNear * zNearCoeff;
-
-        const double zMin = zNearCoeff * zClippingCoeff * sceneRadius;
-
-        if (zNear < zMin)
-            zNear = zMin;
-
-        currentZNear = zNear;
+        currentZNear = zFar / depthRatio;
         currentZFar = zFar;
     }
     else
