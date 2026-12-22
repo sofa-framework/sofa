@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 project(Sofa.Component.Visual_test)
 
 set(SOURCE_FILES 
+    BaseCamera_test.cpp
     VisualModelImpl_test.cpp
 )
 
