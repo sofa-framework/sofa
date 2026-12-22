@@ -5,6 +5,7 @@ project(Sofa.Component.LinearSystem_test)
 set(SOURCE_FILES
     AssemblyOverSteps_test.cpp
     AssemblyWithSceneChanges_test.cpp
+    MappedTermsFiniteDifferences_test.cpp
     MatrixLinearSystem_test.cpp
     MatrixProjectionMethod_test.cpp
     MultipleLinearSystems_test.cpp

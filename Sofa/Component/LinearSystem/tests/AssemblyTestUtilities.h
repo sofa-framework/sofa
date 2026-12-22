@@ -42,9 +42,10 @@
 #include <sstream>
 
 /**
- * Checks of an assembled global matrix which do not depend on the assembly code: the matrix-free
- * product computed by the mechanical visitors (addMBKdx), which is the reference used by the
- * iterative solvers.
+ * Checks of an assembled global matrix which do not depend on the assembly code:
+ * - the matrix-free product computed by the mechanical visitors (addMBKdx), which is the
+ *   reference used by the iterative solvers,
+ * - the finite differences of the forces, which check the physics itself.
  */
 namespace sofa::component::linearsystem::testing
 {
@@ -299,6 +300,74 @@ template <class Matrix, class Reference>
                << " (largest entry of the reference: " << norm << ")";
     }
     return ::testing::AssertionSuccess();
+}
+
+/**
+ * Compare the stiffness matrix (df/dx, including the mapped terms J^T K J and the geometric
+ * stiffness of the mappings) assembled by the linear system to central finite differences of the
+ * forces on the DoFs of the system. The velocities must be zero.
+ *
+ * The projective constraints must not be applied by the linear system.
+ *
+ * Contrary to the matrix-free product, this check does not rely on the derivatives implemented
+ * in the components, so it also checks that they are consistent with the forces.
+ */
+inline ::testing::AssertionResult matchesFiniteDifferences(
+    simulation::Node* root, core::behavior::BaseMatrixLinearSystem* system,
+    SReal epsilon = 1e-6_sreal, SReal tolerance = 1e-6_sreal)
+{
+    const core::MechanicalParams mparams = makeMechanicalParams({0_sreal, 0_sreal, 1_sreal});
+    computeForces(root, mparams);
+    system->buildSystemMatrix(&mparams);
+
+    const linearalgebra::BaseMatrix* matrix = system->getSystemBaseMatrix();
+    linearalgebra::BaseVector* solution = system->getSystemSolutionBaseVector();
+    linearalgebra::BaseVector* rhs = system->getSystemRHSBaseVector();
+    if (!matrix || !solution || !rhs)
+    {
+        return ::testing::AssertionFailure() << "The linear system has no matrix or no vectors";
+    }
+    const auto stiffness = copyMatrix(*matrix);
+    const auto n = stiffness.rowSize();
+
+    simulation::common::VectorOperations vop(&mparams, root);
+    simulation::common::MechanicalOperations mop(&mparams, root);
+    core::behavior::MultiVecCoord x0(&vop);
+    core::behavior::MultiVecDeriv dx(&vop);
+    x0.realloc(&vop, true, true);
+    dx.realloc(&vop, true, true);
+    vop.v_eq(x0, core::vec_id::read_access::position);
+
+    const auto forceAt = [&](SReal step)
+    {
+        vop.v_eq(core::vec_id::write_access::position, x0);
+        vop.v_peq(core::vec_id::write_access::position, dx, step);
+        computeForces(root, mparams);
+        system->setRHS(core::vec_id::write_access::force);
+        return toVector(*rhs);
+    };
+
+    DenseMatrix finiteDifferences(n, n);
+    for (linearalgebra::BaseMatrix::Index j = 0; j < n; ++j)
+    {
+        for (linearalgebra::BaseMatrix::Index i = 0; i < n; ++i)
+        {
+            solution->set(i, i == j ? 1_sreal : 0_sreal);
+        }
+        system->dispatchSystemSolution(dx);
+
+        const auto forward = forceAt(epsilon);
+        const auto backward = forceAt(-epsilon);
+        for (linearalgebra::BaseMatrix::Index i = 0; i < n; ++i)
+        {
+            finiteDifferences.set(i, j, (forward[i] - backward[i]) / (2 * epsilon));
+        }
+    }
+
+    vop.v_eq(core::vec_id::write_access::position, x0);
+    computeForces(root, mparams);
+
+    return sameMatrices(stiffness, finiteDifferences, tolerance);
 }
 
 /// The linear system component and the template of its matrix
