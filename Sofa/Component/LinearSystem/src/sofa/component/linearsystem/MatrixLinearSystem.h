@@ -125,7 +125,14 @@ protected:
         int id {};
     };
 
+    /// Groups of components which can contribute in parallel: the components contributing only
+    /// to the global matrix, and the components contributing only to the mapped matrices
     sofa::type::vector<IndependentContributors> m_independentContributors;
+
+    /// Components contributing both to the global matrix and to the mapped matrices (e.g. an
+    /// interaction force field between a mapped and a non-mapped state). They write into the
+    /// matrices of both groups above, so they contribute after them.
+    IndependentContributors m_contributorsToMappedAndNonMappedStates;
 
 
     /// List of shared local matrices under mappings, in the order of the scene graph traversal
@@ -144,6 +151,9 @@ protected:
 
     template<Contribution c>
     void contribute(const core::MechanicalParams* mparams, IndependentContributors& contributors);
+
+    /// Contributions of a group of components to all the assembled matrices
+    void contributeAll(const core::MechanicalParams* mparams, IndependentContributors& contributors);
 
     void assembleSystem(const core::MechanicalParams* mparams) override;
 

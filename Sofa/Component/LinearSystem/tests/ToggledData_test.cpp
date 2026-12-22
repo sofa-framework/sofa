@@ -66,13 +66,7 @@ static std::vector<DataParameters> allDataParameters()
         {"checkIndices", false,
          "known failure: the index verification reports false errors for "
          "interaction force fields between states of different sizes"},
-        // A component contributing to both mapped and non-mapped pairs of states is assembled with
-        // the mapped components, and its non-mapped contributions are added to the global matrix
-        // concurrently with the non-mapped components. The result changes from one run to another,
-        // and it can crash with a CRS matrix.
-        {"parallelAssemblyIndependentMatrices", false,
-         "known failure: data race on the global matrix "
-         "when a component couples mapped and non-mapped states"},
+        {"parallelAssemblyIndependentMatrices", false, {}},
     };
     std::vector<DataParameters> parameters;
     for (const auto& system : allLinearSystems())
@@ -158,5 +152,50 @@ TEST_P(ToggledData, sameMatrixAsWithTheValueFromTheStart)
 
 INSTANTIATE_TEST_SUITE_P(LinearSystem, ToggledData, ::testing::ValuesIn(allDataParameters()),
                          dataTestName);
+
+class ParallelAssembly : public sofa::testing::BaseTest,
+                         public ::testing::WithParamInterface<SystemParameters>
+{
+};
+
+/// The parallel assembly gives exactly the same matrix as the sequential one, at each assembly.
+/// The scene has components contributing to both mapped and non-mapped states (interaction
+/// springs between a deformable object and points mapped on rigid frames), which write into the
+/// global matrix and into the mapped matrices. A data race would make some assemblies differ.
+TEST_P(ParallelAssembly, sameMatrixAsSequentialAtEachAssembly)
+{
+    const auto plugins = loadAssemblyTestPlugins();
+    const auto mparams = makeMechanicalParams(factors);
+
+    const auto createScene = [&](const std::string& name, bool parallel)
+    {
+        const simulation::Node::SPtr root = simulation::getSimulation()->createNewGraph(name);
+        const MechanicalScene scene(root.get(), GetParam());
+        scene.linearSystem->findData("parallelAssemblyIndependentMatrices")
+            ->read(parallel ? "true" : "false");
+        simulation::node::initRoot(root.get());
+        scene.move(1);
+        computeForces(root.get(), mparams);
+        return std::make_pair(root, asLinearSystem(scene.linearSystem));
+    };
+
+    // The two scenes are assembled the same number of times: the first assembly differs from the
+    // next ones in the order of the additions (e.g. the mapped masses are projected only once)
+    const auto [sequentialRoot, sequentialSystem] = createScene("sequential", false);
+    const auto [parallelRoot, parallelSystem] = createScene("parallel", true);
+    for (unsigned int i = 0; i < 50; ++i)
+    {
+        sequentialSystem->buildSystemMatrix(&mparams);
+        parallelSystem->buildSystemMatrix(&mparams);
+        ASSERT_TRUE(sameMatrices(*parallelSystem->getSystemBaseMatrix(),
+                                 *sequentialSystem->getSystemBaseMatrix(), 0_sreal))
+            << "assembly " << i;
+    }
+    simulation::node::unload(sequentialRoot);
+    simulation::node::unload(parallelRoot);
+}
+
+INSTANTIATE_TEST_SUITE_P(LinearSystem, ParallelAssembly, ::testing::ValuesIn(allLinearSystems()),
+                         systemName);
 
 }  // namespace sofa
