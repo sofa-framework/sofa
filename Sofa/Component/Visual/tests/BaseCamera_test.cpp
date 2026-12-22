@@ -247,14 +247,23 @@ TEST_F(BaseCameraInScene_test, farPlaneGivenByTheUser)
     EXPECT_MSG_NOEMIT(Warning, Error);
     camera->d_zFar.setValue(50.);
     init();
-    expectPlanes(0.05, 50.);
+    expectPlanes(0.0044, 50.);
     moveTo(9.);
-    expectPlanes(0.05, 50.);
+    expectPlanes(0.011, 50.);
 
     // Everything is still visible behind the camera
     camera->setCameraType(VisualParams::ORTHOGRAPHIC_TYPE);
     moveTo(9.);
     expectPlanes(-11., 50.);
+}
+
+TEST_F(BaseCameraInScene_test, largeFarPlaneDoesNotHideTheScene)
+{
+    // The scene is between 2 and 4: the near plane must not follow a far plane which is much further
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    camera->d_zFar.setValue(10000.);
+    init();
+    expectPlanes(0.0044, 10000.);
 }
 
 TEST_F(BaseCameraInScene_test, bothPlanesGivenByTheUser)
@@ -276,7 +285,7 @@ TEST_F(BaseCameraInScene_test, invalidPlanesAreReplaced)
 {
     using Planes = std::pair<double, double>;
     for (const auto& [given, used] : { std::pair{ Planes(0., 0.), Planes(0.0044, 4.4) },
-                                       std::pair{ Planes(-1., 50.), Planes(0.05, 50.) },
+                                       std::pair{ Planes(-1., 50.), Planes(0.0044, 50.) },
                                        std::pair{ Planes(5., 2.), Planes(5., 10.) } })
     {
         SCOPED_TRACE(given.first);

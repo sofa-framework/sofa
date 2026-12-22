@@ -666,11 +666,12 @@ void BaseCamera::computeZ()
 {
     double zNear = d_zNear.getValue();
     double zFar = d_zFar.getValue();
+    double sceneDepth = zFar;
 
     if (d_computeZClip.getValue())
     {
         const double distanceCamToCenter = (d_position.getValue() - getSceneCenter()).norm();
-        double sceneDepth = 1.1 * (distanceCamToCenter + getSceneRadius());
+        sceneDepth = 1.1 * (distanceCamToCenter + getSceneRadius());
 
         // An empty scene does not have a valid bounding box: keep the previous planes
         if (!std::isfinite(sceneDepth) || sceneDepth <= 0.0)
@@ -691,7 +692,7 @@ void BaseCamera::computeZ()
         // 100 would clip close objects, 10000 is about the limit of a 24-bit depth buffer
         constexpr double depthRatio = 1000.0;
 
-        zNear = zFar / depthRatio;
+        zNear = std::min(zFar, sceneDepth) / depthRatio;
     }
 
     // Keep the previous planes if these ones are not valid
