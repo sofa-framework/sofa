@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/linearsolver/direct/BTDLinearSolver.h>
 #include <sofa/linearalgebra/FullMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::linearsolver::direct
 {
@@ -761,25 +762,28 @@ bool BTDLinearSolver<Matrix,Vector>::addJMInvJt(RMatrix& result, JMatrix& J, dou
     }
 
     std::stringstream tmpStr2;
-    const typename JMatrix::LineConstIterator jitend = J.end();
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != jitend; ++jit1)
+
+    using RowView = linearalgebra::RowViewOf<JMatrix>;
+    sofa::type::vector<std::pair<Index, RowView>> rows;
+    linearalgebra::forEachRow(J, [&rows](const Index row, const RowView& cols)
     {
-        Index row1 = jit1->first;
-        for (typename JMatrix::LineConstIterator jit2 = jit1; jit2 != jitend; ++jit2)
+        rows.emplace_back(row, cols);
+    });
+
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const Index row1 = rows[i].first;
+        for (std::size_t j = i; j < rows.size(); ++j)
         {
-            Index row2 = jit2->first;
+            const Index row2 = rows[j].first;
             double acc = 0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(), i1end = jit1->second.end(); i1 != i1end; ++i1)
+            linearalgebra::forEachEntryInRow(rows[i].second, [&](const Index col1, const double val1)
             {
-                const Index col1 = i1->first;
-                const double val1 = i1->second;
-                for (typename JMatrix::LElementConstIterator i2 = jit2->second.begin(), i2end = jit2->second.end(); i2 != i2end; ++i2)
+                linearalgebra::forEachEntryInRow(rows[j].second, [&](const Index col2, const double val2)
                 {
-                    const Index col2 = i2->first;
-                    const double val2 = i2->second;
                     acc += val1 * getMinvElement(col1,col2) * val2;
-                }
-            }
+                });
+            });
 
             if (this->notMuted())
             {

@@ -103,41 +103,42 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::filterMatrix(Matrix& M, 
 
     M.compress();
 
-    const auto& rowIndex = M.getRowIndex();
-    const auto& rowBegin = M.getRowBegin();
-    const auto& colsIndex = M.getColsIndex();
-    const auto& colsValue = M.getColsValue();
+    const auto nbStoredBlocks = M.getColsIndex().size();
 
     m_filteredRowBegin.resize(nBlocks + 1);
-    m_filteredColsIndex.clear();
-    m_filteredValues.clear();
-    m_filteredColsIndex.reserve(colsIndex.size());
-    m_filteredValues.reserve(colsIndex.size());
+    m_filteredColsIndex.resize(nbStoredBlocks);
+    m_filteredValues.resize(nbStoredBlocks);
+    int* filteredColsIndex = m_filteredColsIndex.data();
+    Block* filteredValues = m_filteredValues.data();
+    int nbFilteredBlocks = 0;
 
     // copy the non-zero blocks, keeping the empty rows
     int row = 0;
     m_filteredRowBegin[0] = 0;
-    for (std::size_t xi = 0; xi < rowIndex.size(); ++xi)
+    linearalgebra::forEachRow(M, [&](const auto blockRow, const auto& cols)
     {
-        const int r = static_cast<int>(rowIndex[xi]);
+        const int r = static_cast<int>(blockRow);
         while (row < r)
         {
-            m_filteredRowBegin[++row] = static_cast<int>(m_filteredColsIndex.size());
+            m_filteredRowBegin[++row] = nbFilteredBlocks;
         }
-        for (auto j = rowBegin[xi]; j < rowBegin[xi + 1]; ++j)
+        linearalgebra::forEachEntryInRow(cols, [&](const auto blockCol, const auto& block)
         {
-            if (!traits::empty(colsValue[j]))
+            if (!traits::empty(block))
             {
-                m_filteredColsIndex.push_back(static_cast<int>(colsIndex[j]));
-                m_filteredValues.push_back(colsValue[j]);
+                filteredColsIndex[nbFilteredBlocks] = static_cast<int>(blockCol);
+                filteredValues[nbFilteredBlocks] = block;
+                ++nbFilteredBlocks;
             }
-        }
-        m_filteredRowBegin[++row] = static_cast<int>(m_filteredColsIndex.size());
-    }
+        });
+        m_filteredRowBegin[++row] = nbFilteredBlocks;
+    });
     while (row < nBlocks)
     {
-        m_filteredRowBegin[++row] = static_cast<int>(m_filteredColsIndex.size());
+        m_filteredRowBegin[++row] = nbFilteredBlocks;
     }
+    m_filteredColsIndex.resize(nbFilteredBlocks);
+    m_filteredValues.resize(nbFilteredBlocks);
 
     // If the system size is not a multiple of the block size, the last block is incomplete: the
     // unused rows and columns are zero. Identity is set on their diagonal so that the padded
