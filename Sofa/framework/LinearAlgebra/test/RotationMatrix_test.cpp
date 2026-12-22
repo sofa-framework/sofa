@@ -20,13 +20,22 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #include <sofa/linearalgebra/RotationMatrix.h>
-#include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 
 #include <gtest/gtest.h>
 
 namespace sofa
 {
-TEST(RotationMatrix, rotateMatrix)
+template<class TMatrix>
+class RotationMatrix_test : public ::testing::Test {};
+
+using RotatedMatrixTypes = ::testing::Types<
+    linearalgebra::SparseMatrix<double>,
+    linearalgebra::ConstraintJacobianMatrix<double>
+>;
+TYPED_TEST_SUITE(RotationMatrix_test, RotatedMatrixTypes);
+
+TYPED_TEST(RotationMatrix_test, rotateMatrix)
 {
     linearalgebra::RotationMatrix<double> rot;
     rot.resize(9, 9);
@@ -73,7 +82,7 @@ TEST(RotationMatrix, rotateMatrix)
         }
     }
 
-    linearalgebra::SparseMatrix<double> mat;
+    TypeParam mat;
     mat.resize(9, 9);
 
     for (sofa::SignedIndex i = 0; i < 9; ++i)
@@ -89,7 +98,7 @@ TEST(RotationMatrix, rotateMatrix)
     //       [ G | H | I ]
     // where each letter is a 3x3 matrix
 
-    linearalgebra::SparseMatrix<double> result;
+    TypeParam result;
 
     // result is = [ A * Rx | B * Ry | C * Rz ]
     //             [ D * Rx | E * Ry | F * Rz ]
