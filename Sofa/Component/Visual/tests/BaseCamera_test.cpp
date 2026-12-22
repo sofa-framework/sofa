@@ -20,8 +20,9 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 
-#include <gtest/gtest.h>
 #include <sofa/component/visual/InteractiveCamera.h>
+#include <sofa/core/visual/VisualParams.h>
+#include <sofa/testing/BaseTest.h>
 #include <sofa/type/BoundingBox.h>
 
 #include <algorithm>
@@ -32,6 +33,7 @@ namespace sofa
 {
 
 using component::visual::InteractiveCamera;
+using core::visual::VisualParams;
 using type::Vec3;
 
 namespace
@@ -118,6 +120,49 @@ TEST(BaseCamera_test, planesGivenByTheUser)
     camera->d_zFar.setValue(7.);
     camera->setBoundingBox(-corner, corner);
     EXPECT_EQ(0.5, camera->getZNear());
+    EXPECT_EQ(7., camera->getZFar());
+}
+
+TEST(BaseCamera_test, orthographicViewShowsTheWholeScene)
+{
+    // Far from the scene, on its border, and in it: a part of the scene is then behind the camera
+    for (const SReal distance : { 20., 3., 1., 0.5 })
+    {
+        SCOPED_TRACE(distance);
+        const auto camera = createCamera(distance, -corner, corner);
+        camera->setCameraType(VisualParams::ORTHOGRAPHIC_TYPE);
+
+        for (const Vec3& p : { -corner, corner })
+        {
+            // From 0 on the near plane, to 1 on the far plane
+            const SReal depth = camera->worldToScreenPoint(p).z();
+            EXPECT_GT(depth, 0.);
+            EXPECT_LT(depth, 1.);
+        }
+
+        camera->setCameraType(VisualParams::PERSPECTIVE_TYPE);
+        expectValidPlanes(*camera);
+    }
+}
+
+struct BaseCameraMessages_test : public testing::BaseTest {};
+
+TEST_F(BaseCameraMessages_test, nearPlaneBehindTheCamera)
+{
+    EXPECT_MSG_NOEMIT(Error);
+
+    const auto camera = createCamera(3., -corner, corner);
+    camera->d_computeZClip.setValue(false);
+    camera->d_zNear.setValue(-2.);
+    camera->d_zFar.setValue(7.);
+
+    camera->setCameraType(VisualParams::ORTHOGRAPHIC_TYPE);
+    EXPECT_EQ(-2., camera->getZNear());
+    EXPECT_EQ(7., camera->getZFar());
+
+    // It must be in front of the camera in perspective
+    camera->setCameraType(VisualParams::PERSPECTIVE_TYPE);
+    expectValidPlanes(*camera);
     EXPECT_EQ(7., camera->getZFar());
 }
 

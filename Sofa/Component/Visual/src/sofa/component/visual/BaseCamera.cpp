@@ -306,6 +306,8 @@ void BaseCamera::setCameraType(unsigned int type)
         optionsGroup->setSelectedItem(core::visual::VisualParams::PERSPECTIVE_TYPE);
 
     d_type.endEdit();
+
+    computeZ();
 }
 
 
@@ -663,40 +665,44 @@ type::Ray BaseCamera::toRay() const
 
 void BaseCamera::computeZ()
 {
+    double zNear = d_zNear.getValue();
+    double zFar = d_zFar.getValue();
+
     if (d_computeZClip.getValue())
     {
         const double distanceCamToCenter = (d_position.getValue() - getSceneCenter()).norm();
-        const double zFar = 1.1 * (distanceCamToCenter + getSceneRadius());
+        double sceneDepth = 1.1 * (distanceCamToCenter + getSceneRadius());
 
         // An empty scene does not have a valid bounding box: keep the previous planes
-        if (!std::isfinite(zFar) || zFar <= 0.0)
-            return;
+        if (!std::isfinite(sceneDepth) || sceneDepth <= 0.0)
+            sceneDepth = currentZFar;
 
+        // The scene can also be behind the camera
+        zNear = -sceneDepth;
+        zFar = sceneDepth;
+    }
+
+    // Only an orthographic projection can show what is behind the camera
+    if (getCameraType() == core::visual::VisualParams::PERSPECTIVE_TYPE && zNear <= 0.0)
+    {
         // 100 would clip close objects, 10000 is about the limit of a 24-bit depth buffer
         constexpr double depthRatio = 1000.0;
 
-        currentZNear = zFar / depthRatio;
-        currentZFar = zFar;
+        zNear = zFar / depthRatio;
+    }
+
+    if (zFar <= 0.0)
+    {
+        msg_error() << "ZFar is negative!";
+    }
+    else if (zNear >= zFar)
+    {
+        msg_error() << "ZNear > ZFar !";
     }
     else
     {
-        if (d_zNear.getValue() >= d_zFar.getValue())
-        {
-            msg_error() << "ZNear > ZFar !";
-        }
-        else if (d_zNear.getValue() <= 0.0)
-        {
-            msg_error() << "ZNear is negative!";
-        }
-        else if (d_zFar.getValue() <= 0.0)
-        {
-            msg_error() << "ZFar is negative!";
-        }
-        else
-        {
-            currentZNear = d_zNear.getValue();
-            currentZFar = d_zFar.getValue();
-        }
+        currentZNear = zNear;
+        currentZFar = zFar;
     }
 }
 
