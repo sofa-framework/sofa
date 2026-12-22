@@ -33,6 +33,7 @@
 
 #include <sofa/component/linearsolver/iterative/GraphScatteredTypes.h>
 #include <sofa/helper/ScopedAdvancedTimer.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::component::constraint::lagrangian::correction
@@ -148,25 +149,13 @@ void LinearSolverConstraintCorrection<TDataTypes>::convertConstraintMatrix(const
 
     m_constraintJacobian.resize(numberOfConstraints, numDOFReals);
 
-    MatrixDerivRowConstIterator rowItEnd = inputConstraintMatrix.end();
-
-    for (MatrixDerivRowConstIterator rowIt = inputConstraintMatrix.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(inputConstraintMatrix, [this](const auto cid, const auto dof, const Deriv& n)
     {
-        const int cid = rowIt.index();
-
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        for (unsigned int r = 0; r < N; ++r)
         {
-            const unsigned int dof = colIt.index();
-            const Deriv& n = colIt.val();
-
-            for (unsigned int r = 0; r < N; ++r)
-            {
-                m_constraintJacobian.add(cid, dof * N + r, n[r]);
-            }
+            m_constraintJacobian.add(cid, dof * N + r, n[r]);
         }
-    }
+    });
 }
 
 template<class DataTypes>
@@ -175,13 +164,13 @@ void LinearSolverConstraintCorrection<DataTypes>::addRegularization(linearalgebr
     SReal regularization = d_regularizationTerm.getValue();
     if (regularization > std::numeric_limits<SReal>::epsilon())
     {
-        for (auto rowIt = m_constraintJacobian.begin(); rowIt != m_constraintJacobian.end(); ++rowIt)
+        linearalgebra::forEachRow(m_constraintJacobian, [W, regularization](const auto row, const auto& cols)
         {
-            if (rowIt->second.size() != 0)
+            if (!cols.empty())
             {
-                W->add(rowIt->first,rowIt->first,regularization);
+                W->add(row, row, regularization);
             }
-        }
+        });
     }
 
 }
@@ -350,22 +339,18 @@ void LinearSolverConstraintCorrection<DataTypes>::applyContactForce(const linear
 
     const MatrixDeriv& c = mstate->read(core::vec_id::read_access::constraintJacobian)->getValue();
 
-    MatrixDerivRowConstIterator rowItEnd = c.end();
-
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachRow(c, [&force, f](const auto row, const auto& cols)
     {
-        const SReal fC1 = f->element(rowIt.index());
+        const SReal fC1 = f->element(row);
 
         if (fC1 != 0.0)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&force, fC1](const auto dof, const Deriv& value)
             {
-                force[colIt.index()] += colIt.val() * fC1;
-            }
+                force[dof] += value * fC1;
+            });
         }
-    }
+    });
     l_linearSolver->getLinearSystem()->setRHS(forceID);
     l_linearSolver->getLinearSystem()->setSystemSolution(dxID);
     l_linearSolver->solveSystem();
@@ -425,7 +410,7 @@ bool LinearSolverConstraintCorrection<DataTypes>::hasConstraintNumber(int index)
 {
     const MatrixDeriv& c = mstate->read(core::vec_id::read_access::constraintJacobian)->getValue();
 
-    return c.readLine(index) != c.end();
+    return linearalgebra::findRow(c, index).has_value();
 }
 
 
@@ -453,47 +438,34 @@ void LinearSolverConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SRea
 
     unsigned int c = 0;
 
-    MatrixDerivRowConstIterator rowItEnd = constraints.end();
-
-    for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachRow(constraints, [&](const auto indexC, const auto& cols) // indexC: id constraint
     {
-
-        const int indexC = rowIt.index(); // id constraint
-
-
         // buf the value of force applied on concerned dof : constraint_force
         // buf a table of indice of involved dof : constraint_dofs
-        SReal fC = f[indexC];
+        const SReal fC = f[indexC];
 
         if (fC != 0.0)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&](const unsigned int dof, const Deriv& value)
             {
-                const unsigned int dof = colIt.index();
-                constraint_force[dof] += colIt.val() * fC;
-            }
+                constraint_force[dof] += value * fC;
+            });
         }
 
         //////////// for wire optimization ////////////
         // VecMinDof contains the smallest id of the dofs involved in each constraint [c]
 
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-
         VecMinDof[c] = mstate->getSize()+1;
 
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        linearalgebra::forEachEntryInRow(cols, [&](const unsigned int dof, const Deriv& /*value*/)
         {
-            const unsigned int dof = colIt.index();
             constraint_dofs.push_back(dof);
             if (dof < VecMinDof[c])
                 VecMinDof[c] = dof;
-        }
+        });
 
         c++;
-    }
+    });
     // constraint_dofs buff the DOF that are involved with the constraints
     constraint_dofs.unique();
 
@@ -506,18 +478,17 @@ void LinearSolverConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SRea
         std::vector< std::vector<unsigned int> > ordering_per_dof;
         ordering_per_dof.resize(mstate->getSize());   // for each dof, provide the list of constraint for which this dof is the smallest involved
 
-        rowItEnd = constraints.end();
         {
             unsigned int constraintId = 0;
 
             // we process each constraint of the Mechanical State to know the smallest dofs
             // the constraints that are concerns the object are removed
-            for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+            linearalgebra::forEachRow(constraints, [&](const unsigned int row, const auto& /*cols*/)
             {
-                ordering_per_dof[VecMinDof[constraintId]].push_back(rowIt.index());
+                ordering_per_dof[VecMinDof[constraintId]].push_back(row);
                 constraintId++;
-                renumbering.remove( rowIt.index() );
-            }
+                renumbering.remove(row);
+            });
         }
 
 
@@ -564,12 +535,11 @@ void LinearSolverConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SRea
 
     // Resize
     unsigned int maxIdConstraint = 0;
-    for (MatrixDerivRowConstIterator rowIt = constraints.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachRow(constraints, [&maxIdConstraint](const unsigned int indexC, const auto& /*cols*/) // indexC: id constraint
     {
-        const unsigned int indexC = rowIt.index(); // id constraint
         if (indexC > maxIdConstraint) // compute the max of the Id
             maxIdConstraint = indexC;
-    }
+    });
 
     Vec_I_list_dof.resize(maxIdConstraint + 1);
 
@@ -615,26 +585,19 @@ void LinearSolverConstraintCorrection<DataTypes>::addConstraintDisplacement(SRea
     // TODO => optimisation => for each block store J[block,dof]
     for (int i = begin; i <= end; i++)
     {
-        MatrixDerivRowConstIterator rowIt = constraints.readLine(i);
-
-        if (rowIt != constraints.end()) // useful ??
+        if (systemLHVector_buf_fullvector)
         {
-            MatrixDerivColConstIterator rowEnd = rowIt.end();
-
-            if (systemLHVector_buf_fullvector)
+            linearalgebra::forEachEntryInRow(constraints, i, [&](const unsigned int dof, const Deriv& value)
             {
-                for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != rowEnd; ++colIt)
-                {
-                    addConstraintDisplacement_impl(d, i, systemLHVector_buf_fullvector, positionIntegrationFactor, colIt.index(), colIt.val());
-                }
-            }
-            else
+                addConstraintDisplacement_impl(d, i, systemLHVector_buf_fullvector, positionIntegrationFactor, dof, value);
+            });
+        }
+        else
+        {
+            linearalgebra::forEachEntryInRow(constraints, i, [&](const unsigned int dof, const Deriv& value)
             {
-                for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != rowEnd; ++colIt)
-                {
-                    addConstraintDisplacement_impl(d, i, systemLHVector_buf, positionIntegrationFactor, colIt.index(), colIt.val());
-                }
-            }
+                addConstraintDisplacement_impl(d, i, systemLHVector_buf, positionIntegrationFactor, dof, value);
+            });
         }
     }
 }
@@ -655,21 +618,10 @@ void LinearSolverConstraintCorrection<DataTypes>::setConstraintDForce(SReal* df,
     // TODO => optimisation !!!
     for (int i = begin; i <= end; i++)
     {
-         MatrixDerivRowConstIterator rowIt = constraints.readLine(i);
-
-        if (rowIt != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, i, [this, df, i](const unsigned int dof, const Deriv& n)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                const Deriv n = colIt.val();
-                const unsigned int dof = colIt.index();
-
-                constraint_force[dof] += n * df[i]; // sum of the constraint force in the DOF space
-
-            }
-        }
+            constraint_force[dof] += n * df[i]; // sum of the constraint force in the DOF space
+        });
     }
 
     // course on indices of the dofs involved invoved in the block //
@@ -704,35 +656,11 @@ void LinearSolverConstraintCorrection<DataTypes>::getBlockDiagonalCompliance(lin
 
     for (int i = begin; i <= end; i++)
     {
-
-
-        MatrixDerivRowConstIterator rowIt = constraints.readLine(i);
-
-        if (rowIt != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, i, [this, i](const unsigned int dof, const Deriv& n)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            unsigned int dof_buf = 0;
-            const int debug = 0;
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                const unsigned int dof = colIt.index();
-                const Deriv n = colIt.val();
-
-                for (unsigned int r = 0; r < N; ++r)
-                    m_constraintJacobian.add(i, dof * N + r, n[r]);
-
-                if (debug!=0)
-                {
-                    const int test = dof_buf - dof;
-                    if (test>2 || test< -2)
-                        dmsg_info() << "For constraint id1 dof1 = " << dof_buf << " dof2 = " << dof;
-                }
-
-                dof_buf = dof;
-            }
-        }
+            for (unsigned int r = 0; r < N; ++r)
+                m_constraintJacobian.add(i, dof * N + r, n[r]);
+        });
     }
 
     // use the Linear solver to compute J*inv(M)*Jt, where M is the mechanical linear system matrix
@@ -744,19 +672,10 @@ void LinearSolverConstraintCorrection<DataTypes>::getBlockDiagonalCompliance(lin
 
     for (int i = begin; i <= end; i++)
     {
-
-
-        MatrixDerivRowConstIterator rowIt = constraints.readLine(i);
-
-        if (rowIt != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, i, [&list_dof](const unsigned int dof, const Deriv& /*value*/)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                list_dof.push_back(colIt.index());
-            }
-        }
+            list_dof.push_back(dof);
+        });
     }
 
     list_dof.sort();

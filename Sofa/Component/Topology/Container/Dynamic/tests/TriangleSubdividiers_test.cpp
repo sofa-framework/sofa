@@ -587,7 +587,6 @@ TEST_F(TriangleSubdividers_test, testSubdivider_invalidInputs)
     ASSERT_TRUE(testSubdivider_invalidInputs());
 }
 
-
 namespace
 {
 

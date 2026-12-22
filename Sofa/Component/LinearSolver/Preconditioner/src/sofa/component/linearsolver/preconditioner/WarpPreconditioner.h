@@ -70,6 +70,7 @@ public:
 
     bool addJMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact) override;
 
+    SOFA_PRECONDITIONER_ATTRIBUTE_DEPRECATED_ADDMINVJT()
     bool addMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact) override;
 
 protected:

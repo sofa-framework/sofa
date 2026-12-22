@@ -30,6 +30,7 @@
 #include <sofa/component/integrationscheme/backward/EulerImplicitIntegrationScheme.h>
 
 #include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/core/behavior/IterativeSolver.h>
 #include <sofa/core/behavior/LinearSolver.h>
 #include <sofa/core/objectmodel/BaseData.h>
@@ -507,17 +508,15 @@ void PrecomputedConstraintCorrection< DataTypes >::addComplianceInConstraintSpac
     }
 
     int nActiveDof = 0;
-    unsigned int nbConstraints = 0;
 
-    MatrixDerivRowConstIterator rowItEnd = c.end();
-
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    using RowView = linearalgebra::RowViewOf<MatrixDeriv>;
+    sofa::type::vector<std::pair<int, RowView>> rows;
+    linearalgebra::forEachRow(c, [&](const int row, const RowView& cols)
     {
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
+        rows.emplace_back(row, cols);
 
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        linearalgebra::forEachEntryInRow(cols, [&](const unsigned int dof, const Deriv& /*value*/)
         {
-            const unsigned int dof = colIt.index();
             m_activeDofs.push_back(dof);
 
             if (_indexNodeSparseCompliance[dof] != 0)
@@ -525,10 +524,9 @@ void PrecomputedConstraintCorrection< DataTypes >::addComplianceInConstraintSpac
                 ++nActiveDof;
                 _indexNodeSparseCompliance[dof] = 0;
             }
-        }
-
-        nbConstraints++;
-    }
+        });
+    });
+    const unsigned int nbConstraints = rows.size();
 
     m_activeDofs.sort();
     m_activeDofs.unique();
@@ -547,16 +545,13 @@ void PrecomputedConstraintCorrection< DataTypes >::addComplianceInConstraintSpac
 
         _indexNodeSparseCompliance[NodeIdx] = it;
 
-        for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+        for (const auto& [row, cols] : rows)
         {
             Vbuf.clear();
 
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&](const unsigned int dof, const Deriv& n2)
             {
-                const Deriv n2 = colIt.val();
-                offset = dof_on_node * (NodeIdx * nbCols +  colIt.index());
+                offset = dof_on_node * (NodeIdx * nbCols + dof);
 
                 for (ii = 0; ii < dof_on_node; ii++)
                 {
@@ -567,33 +562,28 @@ void PrecomputedConstraintCorrection< DataTypes >::addComplianceInConstraintSpac
                         Vbuf[ii] += appCompliance[offset2 + jj] * n2[jj];
                     }
                 }
-            }
+            });
 
             _sparseCompliance[it] = Vbuf;
             it++;
         }
     }
 
-    unsigned int curConstraint = 0;
     const SReal regularization = d_regularizationTerm.getValue();
 
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    for (unsigned int curConstraint = 0; curConstraint < nbConstraints; ++curConstraint)
     {
-        int indexCurRowConst = rowIt.index();
+        const int indexCurRowConst = rows[curConstraint].first;
 
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        linearalgebra::forEachEntryInRow(rows[curConstraint].second, [&](const unsigned int dof, const Deriv& n1)
         {
-            const Deriv n1 = colIt.val();
-
-            const unsigned int temp = (unsigned int) _indexNodeSparseCompliance[colIt.index()];
+            const unsigned int temp = (unsigned int) _indexNodeSparseCompliance[dof];
 
             unsigned int curColConst = curConstraint;
 
-            for (MatrixDerivRowConstIterator rowIt2 = rowIt; rowIt2 != rowItEnd; ++rowIt2)
+            for (unsigned int rowId2 = curConstraint; rowId2 < nbConstraints; ++rowId2)
             {
-                int indexCurColConst = rowIt2.index();
+                const int indexCurColConst = rows[rowId2].first;
                 Real w = _sparseCompliance[temp + curColConst] * n1 * factor;
 
                 W->add(indexCurRowConst, indexCurColConst, w);
@@ -606,8 +596,7 @@ void PrecomputedConstraintCorrection< DataTypes >::addComplianceInConstraintSpac
 
                 curColConst++;
             }
-        }
-        curConstraint++;
+        });
     }
 
 }
@@ -775,24 +764,19 @@ void PrecomputedConstraintCorrection<DataTypes>::applyContactForce(const lineara
 
     std::list<int> activeDofs;
 
-    MatrixDerivRowConstIterator rowItEnd = c.end();
-
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachRow(c, [&](const auto row, const auto& cols)
     {
-        Real fC1 = (Real)f->element(rowIt.index());
+        const Real fC1 = (Real)f->element(row);
 
         if (fC1 != 0.0)
         {
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&](const unsigned int dof, const Deriv& value)
             {
-                unsigned int dof = colIt.index();
-                force[dof] += colIt.val() * fC1;
+                force[dof] += value * fC1;
                 activeDofs.push_back(dof);
-            }
+            });
         }
-    }
+    });
 
     activeDofs.sort();
     activeDofs.unique();
@@ -1034,22 +1018,19 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
     if (d_rotations.getValue())
         rotateConstraints(false);
 
-    unsigned int nbConstraints = 0;
-
     /////////// Which node are involved with the contact ?/////
-    MatrixDerivRowConstIterator rowItEnd = c.end();
-
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    using RowView = linearalgebra::RowViewOf<MatrixDeriv>;
+    sofa::type::vector<std::pair<unsigned int, RowView>> rows;
+    linearalgebra::forEachRow(c, [&](const unsigned int row, const RowView& cols)
     {
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
+        rows.emplace_back(row, cols);
 
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        linearalgebra::forEachEntryInRow(cols, [this](const int dof, const Deriv& /*value*/)
         {
-            constraint_dofs.push_back(colIt.index());
-        }
-
-        nbConstraints++;
-    }
+            constraint_dofs.push_back(dof);
+        });
+    });
+    const unsigned int nbConstraints = rows.size();
 
     constraint_dofs.sort();
     constraint_dofs.unique();
@@ -1059,10 +1040,8 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
     active_local_force.clear();
     unsigned int cpt = 0;
 
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    for (const auto& [cId, cols] : rows)
     {
-        unsigned int cId = rowIt.index();
-
         if (cId >= id_to_localIndex.size())
             id_to_localIndex.resize(cId + 1, -1);
 
@@ -1075,7 +1054,7 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
             active_local_force.push_back(cpt);
 
 #ifdef NEW_METHOD_UNBUILT  // Fill constraint_F => provide the present constraint forces
-        SReal fC = f[rowIt.index()];
+        SReal fC = f[cId];
 
         if (fC != 0.0)
         {
@@ -1085,7 +1064,7 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
                 error_message_not_displayed = false;
             }
 
-            f[rowIt.index()] = 0.0;
+            f[cId] = 0.0;
 
             /*
             ConstraintIterator itConstraint;
@@ -1122,15 +1101,13 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
         const int NodeIdx = (*dofsIt);
         _indexNodeSparseCompliance[NodeIdx] = it;
 
-        for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+        for (const auto& [row, cols] : rows)
         {
             Vbuf.clear();
 
-            MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-            for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&](const unsigned int dof, const Deriv& n2)
             {
-                offset = dof_on_node * (NodeIdx * nbCols +  colIt.index());
+                offset = dof_on_node * (NodeIdx * nbCols + dof);
 
                 for (unsigned int ii = 0; ii < dof_on_node; ii++)
                 {
@@ -1138,10 +1115,10 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
 
                     for (unsigned int jj = 0; jj < dof_on_node; jj++)
                     {
-                        Vbuf[ii] += appCompliance[offset2 + jj] * colIt.val()[jj];
+                        Vbuf[ii] += appCompliance[offset2 + jj] * n2[jj];
                     }
                 }
-            }
+            });
 
             _sparseCompliance[it] = Vbuf;
             it++;
@@ -1152,21 +1129,13 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
 
     const SReal positionFactor = getPositionIntegrationFactor();
 
-    unsigned int curRowConst = 0;
-
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    for (unsigned int curRowConst = 0; curRowConst < nbConstraints; ++curRowConst)
     {
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        linearalgebra::forEachEntryInRow(rows[curRowConst].second, [&](const unsigned int dof, const Deriv& n1)
         {
-            const Deriv n1 = colIt.val();
+            const unsigned int temp = (unsigned int) _indexNodeSparseCompliance[dof];
 
-            const unsigned int temp = (unsigned int) _indexNodeSparseCompliance[colIt.index()];
-
-            unsigned int curColConst = curRowConst;
-
-            for (MatrixDerivRowConstIterator rowIt2 = rowIt; rowIt2 != rowItEnd; ++rowIt2)
+            for (unsigned int curColConst = curRowConst; curColConst < nbConstraints; ++curColConst)
             {
                 const Real w = Real(_sparseCompliance[temp + curColConst] * n1 * positionFactor);
 
@@ -1174,11 +1143,8 @@ void PrecomputedConstraintCorrection<DataTypes>::resetForUnbuiltResolution(SReal
 
                 if (curRowConst != curColConst)
                     localW.add(curColConst, curRowConst, w);
-
-                curColConst++;
             }
-        }
-        curRowConst++;
+        });
     }
 #endif
 }
