@@ -34,6 +34,7 @@
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <sofa/helper/map.h>
 #include <cmath>
+#include <sofa/component/linearsolver/direct/SparseLDLInverseProduct.h>
 #include <sofa/component/linearsolver/direct/SparseLDLSolverImpl.h>
 #include <sofa/linearalgebra/BaseMatrix.h>
 #include <sofa/core/objectmodel/DataFileName.h>
@@ -75,8 +76,8 @@ public :
 protected :
     SparseLDLSolver();
 
-    type::vector<sofa::SignedIndex> Jlocal2global;
-    sofa::linearalgebra::FullMatrix<Real> JLinvDinv, JLinv;
+    /// Computes J * A^-1 * J^T from the factorization
+    SparseLDLInverseProduct<Block> m_inverseProduct;
 
     /// Copy of the system matrix without its zero blocks (block CSR format), which is factorized
     type::vector<int> m_filteredRowBegin;
@@ -90,8 +91,6 @@ protected :
     bool factorize(Matrix& M, InvertData * invertData);
 
     void showInvalidSystemMessage(const std::string& reason) const;
-
-    using Triplet = std::tuple<sofa::SignedIndex, sofa::SignedIndex, Real>;
 };
 
 #if !defined(SOFA_COMPONENT_LINEARSOLVER_SPARSELDLSOLVER_CPP)
