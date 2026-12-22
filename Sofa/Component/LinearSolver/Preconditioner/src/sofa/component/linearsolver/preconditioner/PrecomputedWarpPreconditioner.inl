@@ -484,19 +484,16 @@ void PrecomputedWarpPreconditioner<TDataTypes>::rotateConstraints()
 }
 
 template<class TDataTypes> template<class JMatrix>
-void PrecomputedWarpPreconditioner<TDataTypes>::computeActiveDofs(JMatrix& J)
+void PrecomputedWarpPreconditioner<TDataTypes>::computeActiveDofs(const JMatrix& J)
 {
     isActiveDofs.clear();
     isActiveDofs.resize(systemSize);
 
     //compute JR = J * R
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachEntry(J, [this](const auto /*row*/, const auto col, const auto /*value*/)
     {
-        for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
-        {
-            isActiveDofs[i1->first] = true;
-        }
-    }
+        isActiveDofs[col] = true;
+    });
 
     internalData.invActiveDofs.clear();
     internalData.invActiveDofs.resize(systemSize);
@@ -519,24 +516,15 @@ bool PrecomputedWarpPreconditioner<TDataTypes>::addJMInvJt(linearalgebra::BaseMa
     _rotate = false;
     if (J->colSize() == 0) return true;
 
-    if (linearalgebra::SparseMatrix<double>* j = dynamic_cast<linearalgebra::SparseMatrix<double>*>(J))
+    return linearalgebra::visitConstraintJacobian(J, [this, result, fact](const auto& j)
     {
-        computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
-        return true;
-    }
-    else if (linearalgebra::SparseMatrix<float>* j = dynamic_cast<linearalgebra::SparseMatrix<float>*>(J))
-    {
-        computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
-        return true;
-    }
-
-    return false;
+        computeActiveDofs(j);
+        ComputeResult(result, j, (float) fact);
+    });
 }
 
 template<class TDataTypes> template<class JMatrix>
-void PrecomputedWarpPreconditioner<TDataTypes>::ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, float fact)
+void PrecomputedWarpPreconditioner<TDataTypes>::ComputeResult(linearalgebra::BaseMatrix * result,const JMatrix& J, float fact)
 {
     unsigned nl = 0;
     internalData.JRMinv.clear();
@@ -548,72 +536,73 @@ void PrecomputedWarpPreconditioner<TDataTypes>::ComputeResult(linearalgebra::Bas
         internalData.JR.resize(J.rowSize(),J.colSize());
 
         //compute JR = J * R
-        for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+        linearalgebra::forEachRow(J, [this](const auto l, const auto& cols)
         {
-            int l = jit1->first;
-            for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end();)
+            // the entries of a row are processed by groups of 3 consecutive elements
+            Real v[3];
+            unsigned int nbElements = 0;
+            linearalgebra::forEachEntryInRow(cols, [&](const auto col, const auto value)
             {
-                const int c = i1->first;
-                Real v0 = (Real)i1->second; i1++; Real v1 = (Real)i1->second; i1++; Real v2 = (Real)i1->second; i1++;
-                internalData.JR.set(l,c+0,v0 * R[(c+0)*3+0] + v1 * R[(c+1)*3+0] + v2 * R[(c+2)*3+0] );
-                internalData.JR.set(l,c+1,v0 * R[(c+0)*3+1] + v1 * R[(c+1)*3+1] + v2 * R[(c+2)*3+1] );
-                internalData.JR.set(l,c+2,v0 * R[(c+0)*3+2] + v1 * R[(c+1)*3+2] + v2 * R[(c+2)*3+2] );
-            }
-        }
+                v[nbElements++] = (Real)value;
+                if (nbElements < 3) return;
+                nbElements = 0;
+
+                const auto c = col - 2;
+                internalData.JR.set(l,c+0,v[0] * R[(c+0)*3+0] + v[1] * R[(c+1)*3+0] + v[2] * R[(c+2)*3+0] );
+                internalData.JR.set(l,c+1,v[0] * R[(c+0)*3+1] + v[1] * R[(c+1)*3+1] + v[2] * R[(c+2)*3+1] );
+                internalData.JR.set(l,c+2,v[0] * R[(c+0)*3+2] + v[1] * R[(c+1)*3+2] + v[2] * R[(c+2)*3+2] );
+            });
+        });
 
         nl=0;
-        for (typename linearalgebra::SparseMatrix<Real>::LineConstIterator jit1 = internalData.JR.begin(); jit1 != internalData.JR.end(); jit1++)
+        linearalgebra::forEachRow(internalData.JR, [&](const auto /*row*/, const auto& cols)
         {
             for (unsigned c = 0; c<internalData.idActiveDofs.size(); c++)
             {
                 int col = internalData.idActiveDofs[c];
-                Real v = (Real)0.0;
-                for (typename linearalgebra::SparseMatrix<Real>::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
+                Real v = 0.0;
+                linearalgebra::forEachEntryInRow(cols, [&](const auto i, const auto value)
                 {
-                    v += (Real)(internalData.MinvPtr->element(i1->first,col) * i1->second);
-                }
+                    v += (Real)(internalData.MinvPtr->element(i,col) * value);
+                });
                 internalData.JRMinv.set(nl,c,v);
             }
             nl++;
-        }
+        });
     }
     else
     {
         nl=0;
-        for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+        linearalgebra::forEachRow(J, [&](const auto /*row*/, const auto& cols)
         {
             for (unsigned c = 0; c<internalData.idActiveDofs.size(); c++)
             {
                 int col = internalData.idActiveDofs[c];
-                Real v = (Real)0.0;
-                for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
+                Real v = 0.0;
+                linearalgebra::forEachEntryInRow(cols, [&](const auto i, const auto value)
                 {
-                    v += (Real)(internalData.MinvPtr->element(i1->first,col) * i1->second);
-                }
+                    v += (Real)(internalData.MinvPtr->element(i,col) * value);
+                });
                 internalData.JRMinv.set(nl,c,v);
             }
             nl++;
-        }
+        });
     }
     //compute Result = JRMinv * (JR)t
     nl = 0;
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachRow(J, [&](const auto row, const auto& /*cols1*/)
     {
-        int row = jit1->first;
-        for (typename JMatrix::LineConstIterator jit2 = J.begin(); jit2 != J.end(); jit2++)
+        linearalgebra::forEachRow(J, [&](const auto col, const auto& cols2)
         {
-            int col = jit2->first;
-            Real res = (Real)0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit2->second.begin(); i1 != jit2->second.end(); i1++)
+            Real res = 0.0;
+            linearalgebra::forEachEntryInRow(cols2, [&](const auto c, const auto value)
             {
-                res += (Real)(internalData.JRMinv.element(nl,internalData.invActiveDofs[i1->first]) * i1->second);
-            }
+                res += (Real)(internalData.JRMinv.element(nl,internalData.invActiveDofs[c]) * value);
+            });
             result->add(row,col,res*fact);
-        }
+        });
         nl++;
-    }
-
-
+    });
 }
 
 template<class TDataTypes>

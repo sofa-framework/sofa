@@ -26,7 +26,7 @@
 #include <sofa/component/linearsolver/iterative/MatrixLinearSolver.h>
 #include <sofa/component/linearsystem/TypedMatrixLinearSystem.h>
 #include <sofa/component/linearsystem/MatrixLinearSystem.h>
-#include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 #include <sofa/linearalgebra/BTDMatrix.h>
 #include <sofa/linearalgebra/BlockVector.h>
 #include <cmath>
@@ -131,7 +131,7 @@ public:
     void init_partial_inverse(const Index &nb, const Index &bsize);
 
     template<class RMatrix, class JMatrix>
-    bool addJMInvJt(RMatrix& result, JMatrix& J, double fact);
+    bool addJMInvJt(RMatrix& result, const JMatrix& J, double fact);
 
 
     void parse(sofa::core::objectmodel::BaseObjectDescription* arg) override

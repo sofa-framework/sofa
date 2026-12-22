@@ -27,6 +27,7 @@
 #include <sofa/component/linearsolver/iterative/MatrixLinearSolver.h>
 #include <sofa/simulation/MechanicalVisitor.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/helper/map.h>
 #include <cmath>
@@ -44,7 +45,7 @@ public :
     typedef linearalgebra::FullMatrix<Real> TBaseMatrix;
     typedef linearalgebra::FullVector<Real> TBaseVector;
 
-    linearalgebra::SparseMatrix<Real> JR;
+    linearalgebra::ConstraintJacobianMatrix<Real> JR;
     linearalgebra::FullMatrix<Real> JRMinv;
     linearalgebra::FullMatrix<Real>* MinvPtr;
     std::vector<int> idActiveDofs;
@@ -156,11 +157,11 @@ protected :
     void loadMatrixWithSolver();
 
     template<class JMatrix>
-    void ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, float fact);
+    void ComputeResult(linearalgebra::BaseMatrix * result,const JMatrix& J, float fact);
 
 
     template<class JMatrix>
-    void computeActiveDofs(JMatrix& J);
+    void computeActiveDofs(const JMatrix& J);
 
     bool first;
     bool _rotate;

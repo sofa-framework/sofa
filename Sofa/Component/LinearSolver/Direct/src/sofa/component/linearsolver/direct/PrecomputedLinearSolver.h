@@ -25,7 +25,7 @@
 #include <sofa/core/behavior/LinearSolver.h>
 #include <sofa/component/linearsolver/iterative/MatrixLinearSolver.h>
 #include <sofa/simulation/MechanicalVisitor.h>
-#include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/helper/map.h>
 #include <cmath>
@@ -108,12 +108,12 @@ public:
 
 protected :
     template<class JMatrix>
-    void ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, SReal fact);
+    void ComputeResult(linearalgebra::BaseMatrix * result,const JMatrix& J, SReal fact);
 
     PrecomputedLinearSolverInternalData<TMatrix,TVector> internalData;
 
     template<class JMatrix>
-    void computeActiveDofs(JMatrix& J);
+    void computeActiveDofs(const JMatrix& J);
 
 
 private :
