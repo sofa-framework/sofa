@@ -21,13 +21,20 @@
 ******************************************************************************/
 
 #include <sofa/component/visual/InteractiveCamera.h>
+#include <sofa/core/objectmodel/Snapshot.h>
 #include <sofa/core/visual/VisualParams.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/simulation/Simulation.h>
+#include <sofa/simulation/events/AnimateBeginEvent.h>
 #include <sofa/testing/BaseTest.h>
 #include <sofa/type/BoundingBox.h>
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <iterator>
+#include <memory>
+#include <utility>
 
 namespace sofa
 {
@@ -164,6 +171,152 @@ TEST_F(BaseCameraMessages_test, nearPlaneBehindTheCamera)
     camera->setCameraType(VisualParams::PERSPECTIVE_TYPE);
     expectValidPlanes(*camera);
     EXPECT_EQ(7., camera->getZFar());
+}
+
+/// A camera of a scene file, at a distance of 3 of the center of a scene whose radius is 1
+struct BaseCameraInScene_test : public testing::BaseTest
+{
+    simulation::Node::SPtr root = simulation::MainSimulation::getSimulation()->createNewNode("root");
+    InteractiveCamera::SPtr camera = core::objectmodel::New<InteractiveCamera>();
+
+    void init()
+    {
+        root->f_bbox.setValue(type::BoundingBox(-corner, corner));
+        root->addObject(camera);
+        camera->d_position.setValue(Vec3(0, 0, 3));
+        camera->init();
+        camera->bwdInit();
+    }
+
+    /// Move the camera at this distance, and start a time step
+    void moveTo(const SReal distance)
+    {
+        camera->translate(Vec3(0, 0, distance) - camera->getPosition());
+        simulation::AnimateBeginEvent event(0.01);
+        camera->handleEvent(&event);
+    }
+
+    void expectPlanes(const double zNear, const double zFar)
+    {
+        EXPECT_NEAR(zNear, camera->getZNear(), 1e-5 * std::abs(zNear));
+        EXPECT_NEAR(zFar, camera->getZFar(), 1e-5 * std::abs(zFar));
+
+        // The Data give the planes in use
+        EXPECT_EQ(camera->getZNear(), camera->d_zNear.getValue());
+        EXPECT_EQ(camera->getZFar(), camera->d_zFar.getValue());
+    }
+};
+
+TEST_F(BaseCameraInScene_test, computedPlanesFollowTheCamera)
+{
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    init();
+    expectPlanes(0.0044, 4.4);
+    moveTo(9.);
+    expectPlanes(0.011, 11.);
+
+    EXPECT_FALSE(camera->d_zNear.isSet());
+    EXPECT_FALSE(camera->d_zFar.isSet());
+
+    // They do not change anymore if they are not computed
+    camera->d_computeZClip.setValue(false);
+    moveTo(3.);
+    expectPlanes(0.011, 11.);
+    camera->d_computeZClip.setValue(true);
+    moveTo(3.);
+    expectPlanes(0.0044, 4.4);
+}
+
+TEST_F(BaseCameraInScene_test, nearPlaneGivenByTheUser)
+{
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    camera->d_zNear.setValue(0.5);
+    init();
+    expectPlanes(0.5, 4.4);
+    moveTo(9.);
+    expectPlanes(0.5, 11.);
+
+    // During the simulation, and further than the whole scene
+    camera->d_zNear.setValue(20.);
+    moveTo(9.);
+    expectPlanes(20., 40.);
+}
+
+TEST_F(BaseCameraInScene_test, farPlaneGivenByTheUser)
+{
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    camera->d_zFar.setValue(50.);
+    init();
+    expectPlanes(0.05, 50.);
+    moveTo(9.);
+    expectPlanes(0.05, 50.);
+
+    // Everything is still visible behind the camera
+    camera->setCameraType(VisualParams::ORTHOGRAPHIC_TYPE);
+    moveTo(9.);
+    expectPlanes(-11., 50.);
+}
+
+TEST_F(BaseCameraInScene_test, bothPlanesGivenByTheUser)
+{
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    camera->d_zNear.setValue(0.5);
+    camera->d_zFar.setValue(50.);
+    init();
+    moveTo(9.);
+    expectPlanes(0.5, 50.);
+
+    // The user asks to compute them
+    camera->d_computeZClip.setValue(true);
+    moveTo(9.);
+    expectPlanes(0.011, 11.);
+}
+
+TEST_F(BaseCameraInScene_test, invalidPlanesAreReplaced)
+{
+    using Planes = std::pair<double, double>;
+    for (const auto& [given, used] : { std::pair{ Planes(0., 0.), Planes(0.0044, 4.4) },
+                                       std::pair{ Planes(-1., 50.), Planes(0.05, 50.) },
+                                       std::pair{ Planes(5., 2.), Planes(5., 10.) } })
+    {
+        SCOPED_TRACE(given.first);
+        camera = core::objectmodel::New<InteractiveCamera>();
+        camera->d_zNear.setValue(given.first);
+        camera->d_zFar.setValue(given.second);
+        {
+            EXPECT_MSG_NOEMIT(Error);
+            EXPECT_MSG_EMIT(Warning);
+            init();
+        }
+        expectPlanes(used.first, used.second);
+
+        // The user is warned only once
+        EXPECT_MSG_NOEMIT(Warning, Error);
+        moveTo(3.);
+    }
+}
+
+TEST_F(BaseCameraInScene_test, viewFileDoesNotChangeThePlanes)
+{
+    const std::string filename = ::testing::TempDir() + "BaseCamera_test.view";
+    init();
+    ASSERT_TRUE(camera->exportParametersInFile(filename));
+
+    camera->d_zNear.setValue(0.5);
+    EXPECT_TRUE(camera->importParametersFromFile(filename));
+    std::filesystem::remove(filename);
+    moveTo(9.);
+    expectPlanes(0.5, 11.);
+}
+
+TEST_F(BaseCameraInScene_test, planesAreComputedAfterASnapshot)
+{
+    EXPECT_MSG_NOEMIT(Warning, Error);
+    init();
+    const auto parent = std::make_shared<core::objectmodel::Snapshot::SnapshotNode>();
+    camera->loadSnapshot(camera->saveSnapshot(parent));
+    moveTo(9.);
+    expectPlanes(0.011, 11.);
 }
 
 }
