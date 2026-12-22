@@ -371,12 +371,10 @@ void LCPForceFeedback<DataTypes>::handleEvent(sofa::core::objectmodel::Event *ev
 
     const MatrixDeriv& c = mState->read(core::vec_id::read_access::constraintJacobian)->getValue()   ;
 
-    MatrixDerivRowConstIterator rowItEnd = c.end();
-
-    for (MatrixDerivRowConstIterator rowIt = c.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(c, [&constraints](const auto row, const auto dof, const Deriv& value)
     {
-        constraints.addLine(rowIt.index(), rowIt.row());
-    }
+        constraints.writeLine(row).addCol(dof, value);
+    });
 
     // make sure the MatrixDeriv has been compressed
     constraints.compress();
