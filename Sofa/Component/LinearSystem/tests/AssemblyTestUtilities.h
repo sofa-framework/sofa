@@ -226,6 +226,81 @@ inline auto loadAssemblyTestPlugins()
          Sofa.Component.Collision.Response.Contact});
 }
 
+/// Dense matrix, copyable (the copy of a FullMatrix shares its data)
+struct DenseMatrix
+{
+    using Index = linearalgebra::BaseMatrix::Index;
+
+    DenseMatrix(Index nbRows, Index nbCols)
+        : m_nbRows(nbRows), m_nbCols(nbCols), m_values(nbRows * nbCols, 0_sreal)
+    {
+    }
+
+    Index rowSize() const { return m_nbRows; }
+    Index colSize() const { return m_nbCols; }
+    SReal element(Index i, Index j) const { return m_values[i * m_nbCols + j]; }
+    void set(Index i, Index j, SReal value) { m_values[i * m_nbCols + j] = value; }
+
+   private:
+    Index m_nbRows{};
+    Index m_nbCols{};
+    sofa::type::vector<SReal> m_values;
+};
+
+/// Copy of an assembled matrix
+inline DenseMatrix copyMatrix(const linearalgebra::BaseMatrix& matrix)
+{
+    DenseMatrix copy(matrix.rowSize(), matrix.colSize());
+    for (linearalgebra::BaseMatrix::Index i = 0; i < matrix.rowSize(); ++i)
+    {
+        for (linearalgebra::BaseMatrix::Index j = 0; j < matrix.colSize(); ++j)
+        {
+            copy.set(i, j, matrix.element(i, j));
+        }
+    }
+    return copy;
+}
+
+/// Compare two assembled matrices: largest absolute difference relative to the largest absolute
+/// entry of the reference
+template <class Matrix, class Reference>
+::testing::AssertionResult sameMatrices(const Matrix& matrix, const Reference& reference,
+                                        SReal tolerance = 1e-12_sreal)
+{
+    if (matrix.rowSize() != reference.rowSize() || matrix.colSize() != reference.colSize())
+    {
+        return ::testing::AssertionFailure()
+               << "The matrix is " << matrix.rowSize() << "x" << matrix.colSize() << " instead of "
+               << reference.rowSize() << "x" << reference.colSize();
+    }
+    SReal difference{};
+    SReal norm{};
+    typename Reference::Index worstRow{}, worstCol{};
+    for (typename Reference::Index i = 0; i < reference.rowSize(); ++i)
+    {
+        for (typename Reference::Index j = 0; j < reference.colSize(); ++j)
+        {
+            norm = std::max(norm, std::abs(reference.element(i, j)));
+            const SReal d = std::abs(matrix.element(i, j) - reference.element(i, j));
+            if (d > difference)
+            {
+                difference = d;
+                worstRow = i;
+                worstCol = j;
+            }
+        }
+    }
+    if (difference > tolerance * std::max(norm, 1_sreal))
+    {
+        return ::testing::AssertionFailure()
+               << "Largest difference " << difference << " at (" << worstRow << ", " << worstCol
+               << "): " << matrix.element(worstRow, worstCol) << " instead of "
+               << reference.element(worstRow, worstCol)
+               << " (largest entry of the reference: " << norm << ")";
+    }
+    return ::testing::AssertionSuccess();
+}
+
 /// The linear system component and the template of its matrix
 struct SystemParameters
 {

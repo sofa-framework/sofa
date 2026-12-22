@@ -7,6 +7,7 @@ set(SOURCE_FILES
     AssemblyWithSceneChanges_test.cpp
     MatrixLinearSystem_test.cpp
     MatrixProjectionMethod_test.cpp
+    MultipleLinearSystems_test.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
