@@ -132,6 +132,37 @@ void MatrixLinearSystem<TMatrix, TVector>::contribute(
     }
 }
 
+template <class TMatrix, class TVector>
+void MatrixLinearSystem<TMatrix, TVector>::contributeAll(
+    const core::MechanicalParams* mparams, IndependentContributors& contributors)
+{
+    helper::ScopedAdvancedTimer timerContributors("buildContributors" + std::to_string(contributors.id));
+
+    if (d_assembleStiffness.getValue())
+    {
+        helper::ScopedAdvancedTimer timerStiffness("buildStiffness" + std::to_string(contributors.id));
+        contribute<Contribution::STIFFNESS>(mparams, contributors);
+    }
+
+    if (d_assembleMass.getValue())
+    {
+        helper::ScopedAdvancedTimer timerMass("buildMass" + std::to_string(contributors.id));
+        contribute<Contribution::MASS>(mparams, contributors);
+    }
+
+    if (d_assembleDamping.getValue())
+    {
+        helper::ScopedAdvancedTimer timerDamping("buildDamping" + std::to_string(contributors.id));
+        contribute<Contribution::DAMPING>(mparams, contributors);
+    }
+
+    if (d_assembleGeometricStiffness.getValue())
+    {
+        helper::ScopedAdvancedTimer timerGeometricStiffness("buildGeometricStiffness" + std::to_string(contributors.id));
+        contribute<Contribution::GEOMETRIC_STIFFNESS>(mparams, contributors);
+    }
+}
+
 template<class TMatrix, class TVector>
 void MatrixLinearSystem<TMatrix, TVector>::assembleSystem(const core::MechanicalParams* mparams)
 {
@@ -158,47 +189,22 @@ void MatrixLinearSystem<TMatrix, TVector>::assembleSystem(const core::Mechanical
             simulation::ForEachExecutionPolicy::PARALLEL :
             simulation::ForEachExecutionPolicy::SEQUENTIAL;
 
-        const bool assembleStiffness = d_assembleStiffness.getValue();
-        const bool assembleMass = d_assembleMass.getValue();
-        const bool assembleDamping = d_assembleDamping.getValue();
-        const bool assembleGeometricStiffness = d_assembleGeometricStiffness.getValue();
-
         int counter{};
         for (auto& c : m_independentContributors)
         {
             c.id = counter++;
         }
+        m_contributorsToMappedAndNonMappedStates.id = counter;
 
         simulation::forEach(execution, *taskScheduler,
             m_independentContributors.begin(), m_independentContributors.end(),
-            [this, mparams, assembleStiffness, assembleMass, assembleDamping, assembleGeometricStiffness](IndependentContributors& contributors)
+            [this, mparams](IndependentContributors& contributors)
             {
-                helper::ScopedAdvancedTimer timerContributors("buildContributors" + std::to_string(contributors.id));
-
-                if (assembleStiffness)
-                {
-                    helper::ScopedAdvancedTimer timerStiffness("buildStiffness" + std::to_string(contributors.id));
-                    contribute<Contribution::STIFFNESS>(mparams, contributors);
-                }
-
-                if (assembleMass)
-                {
-                    helper::ScopedAdvancedTimer timerMass("buildMass" + std::to_string(contributors.id));
-                    contribute<Contribution::MASS>(mparams, contributors);
-                }
-
-                if (assembleDamping)
-                {
-                    helper::ScopedAdvancedTimer timerDamping("buildDamping" + std::to_string(contributors.id));
-                    contribute<Contribution::DAMPING>(mparams, contributors);
-                }
-
-                if (assembleGeometricStiffness)
-                {
-                    helper::ScopedAdvancedTimer timerGeometricStiffness("buildGeometricStiffness" + std::to_string(contributors.id));
-                    contribute<Contribution::GEOMETRIC_STIFFNESS>(mparams, contributors);
-                }
+                contributeAll(mparams, contributors);
             });
+
+        // after the parallel groups, because these components write into the matrices of both groups
+        contributeAll(mparams, m_contributorsToMappedAndNonMappedStates);
     }
 
     if (d_applyMappedComponents.getValue() && m_mappingGraph.hasAnyMapping())
@@ -557,6 +563,8 @@ void MatrixLinearSystem<TMatrix, TVector>::makeIndependentLocalMatrixGroups()
 {
     m_independentContributors.clear();
 
+    m_contributorsToMappedAndNonMappedStates = {};
+
     IndependentContributors nonMappedContributors;
     IndependentContributors mappedContributors;
 
@@ -566,6 +574,7 @@ void MatrixLinearSystem<TMatrix, TVector>::makeIndependentLocalMatrixGroups()
         const auto& components, const auto& localMatrices, auto member)
     {
         const auto& mappedMatrices = this->template getLocalMatrixMap<c>().mappedLocalMatrix;
+        const auto& componentLocalMatrices = this->template getLocalMatrixMap<c>().componentLocalMatrix;
         for (auto* component : components)
         {
             const auto it = localMatrices.find(component);
@@ -590,7 +599,20 @@ void MatrixLinearSystem<TMatrix, TVector>::makeIndependentLocalMatrixGroups()
             }
             else
             {
-                (mappedContributors.*member).emplace_back(component, it->second);
+                // A component having local matrices on non-mapped pairs of states, in addition to
+                // its mapped local matrices, also writes into the global matrix
+                const auto allLocalMatrices = componentLocalMatrices.find(component);
+                const bool contributesToNonMappedStates = allLocalMatrices != componentLocalMatrices.end()
+                    && allLocalMatrices->second.size() > mappedMatrices.at(component).size();
+
+                if (contributesToNonMappedStates)
+                {
+                    (m_contributorsToMappedAndNonMappedStates.*member).emplace_back(component, it->second);
+                }
+                else
+                {
+                    (mappedContributors.*member).emplace_back(component, it->second);
+                }
             }
         }
     };
@@ -706,6 +728,7 @@ void MatrixLinearSystem<TMatrix, TVector>::cleanLocalMatrices()
     m_geometricStiffness.clear();
     m_mass.clear();
     m_independentContributors.clear();
+    m_contributorsToMappedAndNonMappedStates = {};
 }
 
 template <class TMatrix, class TVector>
