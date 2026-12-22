@@ -8,6 +8,7 @@ set(SOURCE_FILES
     MatrixLinearSystem_test.cpp
     MatrixProjectionMethod_test.cpp
     MultipleLinearSystems_test.cpp
+    ToggledData_test.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
