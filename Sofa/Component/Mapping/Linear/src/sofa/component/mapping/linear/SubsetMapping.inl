@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/mapping/linear/SubsetMapping.h>
 #include <sofa/core/Mapping.inl>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -262,26 +263,13 @@ void SubsetMapping<TIn, TOut>::applyJT ( const core::ConstraintParams * /*cparam
     const OutMatrixDeriv& in = dIn.getValue();
     const unsigned int fromSize = this->fromModel->getSize();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const auto dof, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
-
-            while (colIt != colItEnd)
-            {
-                if(indices[colIt.index()] < fromSize)
-                    o.addCol(indices[colIt.index()], colIt.val());
-                ++colIt;
-            }
-        }
-    }
+        if(indices[dof] < fromSize)
+            o.addCol(indices[dof], value);
+    });
     dOut.endEdit();
 }
 

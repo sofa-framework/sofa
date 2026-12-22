@@ -23,6 +23,7 @@
 
 #include <sofa/component/mapping/linear/TubularMapping.h>
 #include <sofa/core/visual/VisualParams.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -206,33 +207,18 @@ void TubularMapping<TIn, TOut>::applyJT( const core::ConstraintParams * /*cparam
 
     const unsigned int N = d_nbPointsOnEachCircle.getValue();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int iIn, const OutDeriv& f) // iIn: index of the node
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        OutDeriv v, omega;
+        v+=f;
+        omega += cross(rotatedPoints[iIn],f);
+        unsigned int Iout = iIn/N;
+        InDeriv result(v, omega);
 
-            for (typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                // index of the node
-                const unsigned int iIn = colIt.index();
-                const OutDeriv f = (OutDeriv) colIt.val();
-                OutDeriv v, omega;
-                v+=f;
-                omega += cross(rotatedPoints[iIn],f);
-                unsigned int Iout = iIn/N;
-                InDeriv result(v, omega);
-
-                o.addCol(Iout, result);
-            }
-        }
-    }
+        o.addCol(Iout, result);
+    });
 
     dOut.endEdit();
 }

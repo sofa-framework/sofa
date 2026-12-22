@@ -25,6 +25,7 @@
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/State.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -474,92 +475,78 @@ void BarycentricMapperMeshTopology<In,Out>::applyJT ( typename In::MatrixDeriv& 
     const size_t i2d = m_map2d.size();
     const size_t i3d = m_map3d.size();
 
-    size_t indexIn;
-
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const std::size_t indexIn, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
+        InDeriv data = (InDeriv) Out::getDPos(value);
+
+        // 1D elements
+        if ( indexIn < i1d )
         {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
-
-            for ( ; colIt != colItEnd; ++colIt)
+            const OutReal fx = ( OutReal ) m_map1d[indexIn].baryCoords[0];
+            const Index index = m_map1d[indexIn].in_index;
             {
-                indexIn = colIt.index();
-                InDeriv data = (InDeriv) Out::getDPos(colIt.val());
-
-                // 1D elements
-                if ( indexIn < i1d )
-                {
-                    const OutReal fx = ( OutReal ) m_map1d[indexIn].baryCoords[0];
-                    const Index index = m_map1d[indexIn].in_index;
-                    {
-                        const Edge& line = lines[index];
-                        o.addCol( line[0], data * ( 1-fx ) );
-                        o.addCol( line[1], data * fx );
-                    }
-                }
-                // 2D elements : triangle or quad
-                else if ( indexIn < i2d )
-                {
-                    const OutReal fx = ( OutReal ) m_map2d[indexIn].baryCoords[0];
-                    const OutReal fy = ( OutReal ) m_map2d[indexIn].baryCoords[1];
-                    const Index index = m_map2d[indexIn].in_index;
-                    if ( index < iTri ) // triangle
-                    {
-                        const Triangle& triangle = triangles[index];
-                        o.addCol( triangle[0], data * ( 1-fx-fy ) );
-                        o.addCol( triangle[1], data * fx );
-                        o.addCol( triangle[2], data * fy );
-                    }
-                    else // quad
-                    {
-                        const Quad& quad = quads[index - iTri];
-                        o.addCol( quad[0], data * ( ( 1-fx ) * ( 1-fy ) ) );
-                        o.addCol( quad[1], data * ( ( fx ) * ( 1-fy ) ) );
-                        o.addCol( quad[3], data * ( ( 1-fx ) * ( fy ) ) );
-                        o.addCol( quad[2], data * ( ( fx ) * ( fy ) ) );
-                    }
-                }
-                // 3D elements : tetra or hexa
-                else if ( indexIn < i3d )
-                {
-                    const OutReal fx = ( OutReal ) m_map3d[indexIn].baryCoords[0];
-                    const OutReal fy = ( OutReal ) m_map3d[indexIn].baryCoords[1];
-                    const OutReal fz = ( OutReal ) m_map3d[indexIn].baryCoords[2];
-                    const size_t index = m_map3d[indexIn].in_index;
-                    if ( index < iTetra ) // tetra
-                    {
-                        const Tetra& tetra = tetrahedra[index];
-                        o.addCol ( tetra[0], data * ( 1-fx-fy-fz ) );
-                        o.addCol ( tetra[1], data * fx );
-                        o.addCol ( tetra[2], data * fy );
-                        o.addCol ( tetra[3], data * fz );
-                    }
-                    else // hexa
-                    {
-                        const Hexa& hexa = hexas[index-iTetra];
-
-                        o.addCol ( hexa[0],data * ( ( 1-fx ) * ( 1-fy ) * ( 1-fz ) ) ) ;
-                        o.addCol ( hexa[1],data * ( ( fx ) * ( 1-fy ) * ( 1-fz ) ) ) ;
-
-                        o.addCol ( hexa[3],data * ( ( 1-fx ) * ( fy ) * ( 1-fz ) ) ) ;
-                        o.addCol ( hexa[2],data * ( ( fx ) * ( fy ) * ( 1-fz ) ) ) ;
-
-                        o.addCol ( hexa[4],data * ( ( 1-fx ) * ( 1-fy ) * ( fz ) ) ) ;
-                        o.addCol ( hexa[5],data * ( ( fx ) * ( 1-fy ) * ( fz ) ) ) ;
-
-                        o.addCol ( hexa[7],data * ( ( 1-fx ) * ( fy ) * ( fz ) ) ) ;
-                        o.addCol ( hexa[6],data * ( ( fx ) * ( fy ) * ( fz ) ) ) ;
-                    }
-                }
+                const Edge& line = lines[index];
+                o.addCol( line[0], data * ( 1-fx ) );
+                o.addCol( line[1], data * fx );
             }
         }
-    }
+        // 2D elements : triangle or quad
+        else if ( indexIn < i2d )
+        {
+            const OutReal fx = ( OutReal ) m_map2d[indexIn].baryCoords[0];
+            const OutReal fy = ( OutReal ) m_map2d[indexIn].baryCoords[1];
+            const Index index = m_map2d[indexIn].in_index;
+            if ( index < iTri ) // triangle
+            {
+                const Triangle& triangle = triangles[index];
+                o.addCol( triangle[0], data * ( 1-fx-fy ) );
+                o.addCol( triangle[1], data * fx );
+                o.addCol( triangle[2], data * fy );
+            }
+            else // quad
+            {
+                const Quad& quad = quads[index - iTri];
+                o.addCol( quad[0], data * ( ( 1-fx ) * ( 1-fy ) ) );
+                o.addCol( quad[1], data * ( ( fx ) * ( 1-fy ) ) );
+                o.addCol( quad[3], data * ( ( 1-fx ) * ( fy ) ) );
+                o.addCol( quad[2], data * ( ( fx ) * ( fy ) ) );
+            }
+        }
+        // 3D elements : tetra or hexa
+        else if ( indexIn < i3d )
+        {
+            const OutReal fx = ( OutReal ) m_map3d[indexIn].baryCoords[0];
+            const OutReal fy = ( OutReal ) m_map3d[indexIn].baryCoords[1];
+            const OutReal fz = ( OutReal ) m_map3d[indexIn].baryCoords[2];
+            const size_t index = m_map3d[indexIn].in_index;
+            if ( index < iTetra ) // tetra
+            {
+                const Tetra& tetra = tetrahedra[index];
+                o.addCol ( tetra[0], data * ( 1-fx-fy-fz ) );
+                o.addCol ( tetra[1], data * fx );
+                o.addCol ( tetra[2], data * fy );
+                o.addCol ( tetra[3], data * fz );
+            }
+            else // hexa
+            {
+                const Hexa& hexa = hexas[index-iTetra];
+
+                o.addCol ( hexa[0],data * ( ( 1-fx ) * ( 1-fy ) * ( 1-fz ) ) ) ;
+                o.addCol ( hexa[1],data * ( ( fx ) * ( 1-fy ) * ( 1-fz ) ) ) ;
+
+                o.addCol ( hexa[3],data * ( ( 1-fx ) * ( fy ) * ( 1-fz ) ) ) ;
+                o.addCol ( hexa[2],data * ( ( fx ) * ( fy ) * ( 1-fz ) ) ) ;
+
+                o.addCol ( hexa[4],data * ( ( 1-fx ) * ( 1-fy ) * ( fz ) ) ) ;
+                o.addCol ( hexa[5],data * ( ( fx ) * ( 1-fy ) * ( fz ) ) ) ;
+
+                o.addCol ( hexa[7],data * ( ( 1-fx ) * ( fy ) * ( fz ) ) ) ;
+                o.addCol ( hexa[6],data * ( ( fx ) * ( fy ) * ( fz ) ) ) ;
+            }
+        }
+    });
 }
 
 
