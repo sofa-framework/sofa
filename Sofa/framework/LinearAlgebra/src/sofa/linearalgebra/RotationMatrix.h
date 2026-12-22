@@ -28,9 +28,6 @@ namespace sofa::linearalgebra
 {
 
 template<typename TReal>
-class SparseMatrix;
-
-template<typename TReal>
 class RotationMatrix;
 
 template<class Real>
@@ -90,10 +87,10 @@ public:
 protected :
     type::vector<Real> data;
 
-    template<typename real2>
+    template<class JMatrix>
     void rotateSparseMatrix(
         linearalgebra::BaseMatrix * result,
-        const SparseMatrix<real2>* Jmat);
+        const JMatrix& Jmat);
 };
 
 template<> SOFA_LINEARALGEBRA_API const char* RotationMatrix<float>::Name();

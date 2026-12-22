@@ -341,40 +341,23 @@ bool BTDLinearSolver<Matrix,Vector>::addJMInvJt(linearalgebra::BaseMatrix* resul
 {
     using namespace sofa::linearalgebra;
 
-    if (FullMatrix<double>* r = dynamic_cast<FullMatrix<double>*>(result))
+    bool success = false;
+    visitConstraintJacobian(J, [&](const auto& j)
     {
-        if (SparseMatrix<double>* j = dynamic_cast<SparseMatrix<double>*>(J))
+        if (FullMatrix<double>* rd = dynamic_cast<FullMatrix<double>*>(result))
         {
-            return addJMInvJt(*r,*j,fact);
+            success = addJMInvJt(*rd, j, fact);
         }
-        else if (SparseMatrix<float>* j = dynamic_cast<SparseMatrix<float>*>(J))
+        else if (FullMatrix<float>* rf = dynamic_cast<FullMatrix<float>*>(result))
         {
-            return addJMInvJt(*r,*j,fact);
+            success = addJMInvJt(*rf, j, fact);
         }
-    }
-    else if (FullMatrix<float>* r = dynamic_cast<FullMatrix<float>*>(result))
-    {
-        if (SparseMatrix<double>* j = dynamic_cast<SparseMatrix<double>*>(J))
+        else if (result)
         {
-            return addJMInvJt(*r,*j,fact);
+            success = addJMInvJt(*result, j, fact);
         }
-        else if (SparseMatrix<float>* j = dynamic_cast<SparseMatrix<float>*>(J))
-        {
-            return addJMInvJt(*r,*j,fact);
-        }
-    }
-    else if (linearalgebra::BaseMatrix* r = result)
-    {
-        if (SparseMatrix<double>* j = dynamic_cast<SparseMatrix<double>*>(J))
-        {
-            return addJMInvJt(*r,*j,fact);
-        }
-        else if (SparseMatrix<float>* j = dynamic_cast<SparseMatrix<float>*>(J))
-        {
-            return addJMInvJt(*r,*j,fact);
-        }
-    }
-    return false;
+    });
+    return success;
 }
 
 
@@ -724,7 +707,7 @@ void BTDLinearSolver<Matrix,Vector>::partial_solve(ListIndex&  Iout, ListIndex& 
 
 template<class Matrix, class Vector>
 template<class RMatrix, class JMatrix>
-bool BTDLinearSolver<Matrix,Vector>::addJMInvJt(RMatrix& result, JMatrix& J, double fact)
+bool BTDLinearSolver<Matrix,Vector>::addJMInvJt(RMatrix& result, const JMatrix& J, double fact)
 {
     const Index Jcols = J.colSize();
     if (Jcols != Minv.rowSize())
@@ -761,25 +744,27 @@ bool BTDLinearSolver<Matrix,Vector>::addJMInvJt(RMatrix& result, JMatrix& J, dou
     }
 
     std::stringstream tmpStr2;
-    const typename JMatrix::LineConstIterator jitend = J.end();
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != jitend; ++jit1)
+
+    std::vector<std::pair<Index, linearalgebra::RowViewOf<JMatrix>>> rows;
+    linearalgebra::forEachRow(J, [&rows](const auto row, const auto& cols)
     {
-        Index row1 = jit1->first;
-        for (typename JMatrix::LineConstIterator jit2 = jit1; jit2 != jitend; ++jit2)
+        rows.emplace_back(row, cols);
+    });
+
+    for (std::size_t r1 = 0; r1 < rows.size(); ++r1)
+    {
+        const auto& [row1, cols1] = rows[r1];
+        for (std::size_t r2 = r1; r2 < rows.size(); ++r2)
         {
-            Index row2 = jit2->first;
+            const auto& [row2, cols2] = rows[r2];
             double acc = 0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(), i1end = jit1->second.end(); i1 != i1end; ++i1)
+            linearalgebra::forEachEntryInRow(cols1, [&, &cols2 = cols2](const Index col1, const double val1)
             {
-                const Index col1 = i1->first;
-                const double val1 = i1->second;
-                for (typename JMatrix::LElementConstIterator i2 = jit2->second.begin(), i2end = jit2->second.end(); i2 != i2end; ++i2)
+                linearalgebra::forEachEntryInRow(cols2, [&](const Index col2, const double val2)
                 {
-                    const Index col2 = i2->first;
-                    const double val2 = i2->second;
                     acc += val1 * getMinvElement(col1,col2) * val2;
-                }
-            }
+                });
+            });
 
             if (this->notMuted())
             {

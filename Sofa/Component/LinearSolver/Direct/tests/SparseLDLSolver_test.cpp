@@ -31,7 +31,7 @@
 #include <sofa/type/Mat.h>
 #include <sofa/type/Vec.h>
 #include <sofa/linearalgebra/FullMatrix.h>
-#include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 
 #include <map>
 #include <random>
@@ -625,7 +625,7 @@ TEST_P(SparseLDLSolverBlockVsScalar, AddJMInvJt)
 
     const auto system = generateSPDSystem(nbNodes, systemSize, 42 + nbNodes, scale);
 
-    using JMatrix = sofa::linearalgebra::SparseMatrix<SReal>;
+    using JMatrix = sofa::linearalgebra::ConstraintJacobianMatrix<SReal>;
     constexpr int nbConstraints = 7;
     JMatrix J;
     J.resize(nbConstraints, systemSize);
@@ -758,7 +758,7 @@ void testSingularMatrix()
         x[i] = 42;
     }
 
-    using JMatrix = sofa::linearalgebra::SparseMatrix<SReal>;
+    using JMatrix = sofa::linearalgebra::ConstraintJacobianMatrix<SReal>;
     JMatrix J;
     J.resize(2, 6);
     J.add(0, 3, 1.);

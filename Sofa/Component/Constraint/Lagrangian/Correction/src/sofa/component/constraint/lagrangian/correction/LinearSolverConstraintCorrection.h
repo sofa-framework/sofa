@@ -30,7 +30,7 @@
 #include <sofa/type/Mat.h>
 #include <sofa/type/Vec.h>
 
-#include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 
 namespace sofa::component::constraint::lagrangian::correction
@@ -110,7 +110,7 @@ public:
     void getBlockDiagonalCompliance(linearalgebra::BaseMatrix* W, int begin, int end) override;
 
 protected:
-    linearalgebra::SparseMatrix<Real> m_constraintJacobian;
+    linearalgebra::ConstraintJacobianMatrix<Real> m_constraintJacobian;
 
     /**
     * @brief Convert the constraint matrix

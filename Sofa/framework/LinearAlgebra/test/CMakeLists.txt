@@ -10,6 +10,7 @@ set(SOURCE_FILES
     CompressedRowSparseMatrixGeneric_test.cpp
     CompressedRowSparseMatrixConstraint_test.cpp
     CompressedRowSparseMatrixMechanical_test.cpp
+    ConstraintJacobianMatrix_test.cpp
     Matrix_test.cpp
     RotationMatrix_test.cpp
     SparseMatrixIteration_test.cpp

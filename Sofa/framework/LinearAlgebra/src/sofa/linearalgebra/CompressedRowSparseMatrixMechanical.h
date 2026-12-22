@@ -208,6 +208,11 @@ public:
     /// This override classic resizeBlock to fill nRow and nCol values.
     void resizeBlock(Index nbBRow, Index nbBCol) override
     {
+        if constexpr (!Policy::ClearByZeros)
+        {
+            // CRSMatrix::resizeBlock keeps the entries (set to zero) if the size does not change
+            CRSMatrix::clear();
+        }
         CRSMatrix::resizeBlock(nbBRow, nbBCol);
         nRow = NL * nbBRow;
         nCol = NC * nbBCol;

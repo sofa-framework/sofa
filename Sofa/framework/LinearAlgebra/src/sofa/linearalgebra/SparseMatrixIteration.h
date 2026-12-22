@@ -80,20 +80,20 @@ private:
 };
 
 /// Read-only view on the stored blocks of one row of a compressed row sparse matrix
-template<class Index, class Block>
+template<class TIndex, class Block>
 class CRSRowView
 {
 public:
-    CRSRowView(const Index* cols, const Block* values, std::size_t size)
+    CRSRowView(const TIndex* cols, const Block* values, std::size_t size)
         : m_cols(cols), m_values(values), m_size(size) {}
 
     [[nodiscard]] std::size_t size() const { return m_size; }
     [[nodiscard]] bool empty() const { return m_size == 0; }
-    [[nodiscard]] const Index* cols() const { return m_cols; }
+    [[nodiscard]] const TIndex* cols() const { return m_cols; }
     [[nodiscard]] const Block* values() const { return m_values; }
 
 private:
-    const Index* m_cols;
+    const TIndex* m_cols;
     const Block* m_values;
     std::size_t m_size;
 };
@@ -115,11 +115,11 @@ const CompressedRowSparseMatrixGeneric<TBlock, TPolicy>& compressedForReading(
 template<class TBlock, class TPolicy>
 auto makeCRSRowView(const CompressedRowSparseMatrixGeneric<TBlock, TPolicy>& m, std::size_t rowId)
 {
-    using Index = typename CompressedRowSparseMatrixGeneric<TBlock, TPolicy>::Index;
+    using MatrixIndex = typename CompressedRowSparseMatrixGeneric<TBlock, TPolicy>::Index;
     const auto& rowBegin = m.getRowBegin();
     const auto begin = static_cast<std::size_t>(rowBegin[rowId]);
     const auto end = static_cast<std::size_t>(rowBegin[rowId + 1]);
-    return CRSRowView<Index, TBlock>(m.getColsIndex().data() + begin, m.getColsValue().data() + begin, end - begin);
+    return CRSRowView<MatrixIndex, TBlock>(m.getColsIndex().data() + begin, m.getColsValue().data() + begin, end - begin);
 }
 } // namespace detail
 
@@ -138,10 +138,10 @@ void forEachEntryInRow(const SparseMatrixRowView<Line>& row, F&& f)
 }
 
 /// Calls f(blockCol, block) for each stored block of the row
-template<class Index, class Block, class F>
-void forEachEntryInRow(const CRSRowView<Index, Block>& row, F&& f)
+template<class TIndex, class Block, class F>
+void forEachEntryInRow(const CRSRowView<TIndex, Block>& row, F&& f)
 {
-    const Index* cols = row.cols();
+    const TIndex* cols = row.cols();
     const Block* values = row.values();
     for (std::size_t i = 0, n = row.size(); i < n; ++i)
     {
@@ -179,15 +179,15 @@ void forEachCommonEntry(const SparseMatrixRowView<Line>& row1, const SparseMatri
 
 /// Calls f(blockCol, block1, block2) for each column of blocks stored in both rows, in increasing column order.
 /// Linear in the number of blocks of both rows.
-template<class Index, class Block, class F>
-void forEachCommonEntry(const CRSRowView<Index, Block>& row1, const CRSRowView<Index, Block>& row2, F&& f)
+template<class TIndex, class Block, class F>
+void forEachCommonEntry(const CRSRowView<TIndex, Block>& row1, const CRSRowView<TIndex, Block>& row2, F&& f)
 {
     std::size_t i1 = 0, i2 = 0;
     const std::size_t n1 = row1.size(), n2 = row2.size();
     while (i1 < n1 && i2 < n2)
     {
-        const Index c1 = row1.cols()[i1];
-        const Index c2 = row2.cols()[i2];
+        const TIndex c1 = row1.cols()[i1];
+        const TIndex c2 = row2.cols()[i2];
         if (c1 < c2)
         {
             ++i1;

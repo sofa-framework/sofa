@@ -21,7 +21,8 @@
 ******************************************************************************/
 #define SOFA_SOFABASELINEARSOLVER_ROTATIONMATRIX_DEFINITION 1
 #include <sofa/linearalgebra/RotationMatrix.h>
-#include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
+#include <array>
 #include <sofa/linearalgebra/BaseVector.h>
 
 namespace sofa::linearalgebra
@@ -204,29 +205,35 @@ void RotationMatrix<Real>::opMulTM(linearalgebra::BaseMatrix * bresult,linearalg
 }
 
 template<class Real>
-template<typename real2>
+template<class JMatrix>
 void RotationMatrix<Real>::rotateSparseMatrix(
     linearalgebra::BaseMatrix * result,
-    const SparseMatrix<real2>* Jmat)
+    const JMatrix& Jmat)
 {
-    for (const auto& [rowId, row] : *Jmat)
+    forEachRow(Jmat, [this, result](const auto rowId, const auto& row)
     {
-        const std::size_t nbIterationsOf3ConsecutiveElements = row.size() / 3;
-        typename std::map<sofa::SignedIndex,real2>::const_iterator it = row.cbegin();
+        // the entries of a row are processed by groups of 3 consecutive elements
+        std::array<typename JMatrix::Real, 3> scalar;
+        std::size_t nbElements = 0;
 
-        for (std::size_t c = 0; c < nbIterationsOf3ConsecutiveElements; ++c)
+        forEachEntryInRow(row, [&](const auto col, const auto value)
         {
-            const auto& [colId0, scalar0] = *it++;
-            const auto& [colId1, scalar1] = *it++;
-            const auto& [colId2, scalar2] = *it++;
-            assert(colId1 == colId0 + 1);
-            assert(colId2 == colId0 + 2);
+            scalar[nbElements++] = value;
+            if (nbElements < 3)
+            {
+                return;
+            }
+            nbElements = 0;
 
-            result->set(rowId,colId0,scalar0 * data[colId0*3+0] + scalar1 * data[colId1*3+0] + scalar2 * data[colId2*3+0] );
-            result->set(rowId,colId1,scalar0 * data[colId0*3+1] + scalar1 * data[colId1*3+1] + scalar2 * data[colId2*3+1] );
-            result->set(rowId,colId2,scalar0 * data[colId0*3+2] + scalar1 * data[colId1*3+2] + scalar2 * data[colId2*3+2] );
-        }
-    }
+            const Index colId0 = col - 2;
+            const Index colId1 = col - 1;
+            const Index colId2 = col;
+
+            result->set(rowId,colId0,scalar[0] * data[colId0*3+0] + scalar[1] * data[colId1*3+0] + scalar[2] * data[colId2*3+0] );
+            result->set(rowId,colId1,scalar[0] * data[colId0*3+1] + scalar[1] * data[colId1*3+1] + scalar[2] * data[colId2*3+1] );
+            result->set(rowId,colId2,scalar[0] * data[colId0*3+2] + scalar[1] * data[colId1*3+2] + scalar[2] * data[colId2*3+2] );
+        });
+    });
 }
 
 template<class Real>
@@ -238,15 +245,12 @@ void RotationMatrix<Real>::rotateMatrix(linearalgebra::BaseMatrix * mat,const li
         mat->resize(Jmat->rowSize(),Jmat->colSize());
     }
 
-    if (const auto* Jf = dynamic_cast<const SparseMatrix<float> * >(Jmat))
+    const bool isSupported = visitConstraintJacobian(Jmat, [this, mat](const auto& J)
     {
-        rotateSparseMatrix(mat, Jf);
-    }
-    else if (const auto* Jd = dynamic_cast<const SparseMatrix<double> * >(Jmat))
-    {
-        rotateSparseMatrix(mat, Jd);
-    }
-    else
+        rotateSparseMatrix(mat, J);
+    });
+
+    if (!isSupported)
     {
         dmsg_warning("RotationMatrix") << "rotateMatrix for this kind of matrix is not implemented" ;
     }

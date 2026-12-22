@@ -30,6 +30,7 @@
 #include <sofa/component/linearsolver/iterative/GraphScatteredTypes.h>
 #include <sofa/linearalgebra/FullVector.h>
 #include <sofa/linearalgebra/FullMatrix.h>
+#include <sofa/linearalgebra/ConstraintJacobianMatrix.h>
 #include <sofa/linearalgebra/SparseMatrix.h>
 #include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
@@ -81,12 +82,20 @@ class MatrixLinearSolverInternalData
 {
 public:
     typedef typename TVector::Real Real;
-    typedef sofa::linearalgebra::SparseMatrix<Real> JMatrixType;
+    typedef sofa::linearalgebra::ConstraintJacobianMatrix<Real> JMatrixType;
     typedef linearalgebra::BaseMatrix ResMatrixType;
 
     void projectForceInConstraintSpace(linearalgebra::BaseVector* r,const linearalgebra::BaseVector* f)
     {
-        J_local.addMulTranspose(r, f);
+        r->resize(J_local.colSize());
+        linearalgebra::forEachRow(J_local, [r, f](const auto row, const auto& cols)
+        {
+            const Real value = static_cast<Real>(f->element(row));
+            linearalgebra::forEachEntryInRow(cols, [r, value](const auto col, const Real j)
+            {
+                r->add(col, j * value);
+            });
+        });
     }
 
     JMatrixType * getLocalJ() {
@@ -102,33 +111,41 @@ public:
     {
         if (JMatrixType * j = dynamic_cast<JMatrixType *>(J))
         {
+            j->compress();
             return j;
         }
 
-        using OtherReal = std::conditional_t<std::is_same_v<Real, double>, float, double>;
-
         //in case the matrix J is not the same type as JMatrixType, it is
         //copied in the local variable. There are 2 cases:
-
-        //Case 1: J can be rebound: the copy is optimized
-        if (auto * j_d = dynamic_cast<sofa::type::rebind_to<JMatrixType, OtherReal> *>(J))
-        {
-            return convertMatrix(*j_d);
-        }
-
-        //Case 2: generic case: slow copy
         J_local.clear();
         J_local.resize(J->rowSize(),J->colSize());
 
-        using Index = typename JMatrixType::Index;
-        for (Index j = 0; j < J->rowSize(); ++j)
+        //Case 1: J is a known sparse matrix: only the stored entries are copied
+        const bool isSparse = linearalgebra::visitConstraintJacobian(J, [this](const auto& inputMatrix)
         {
-            for (Index i = 0; i < J->colSize(); ++i)
+            linearalgebra::forEachEntry(inputMatrix, [this](const auto row, const auto col, const auto value)
             {
-                J_local.set(j, i, J->element(j, i));
+                J_local.set(row, col, value);
+            });
+        });
+
+        //Case 2: generic case: slow copy
+        if (!isSparse)
+        {
+            using Index = typename JMatrixType::Index;
+            for (Index j = 0; j < J->rowSize(); ++j)
+            {
+                for (Index i = 0; i < J->colSize(); ++i)
+                {
+                    if (const SReal value = J->element(j, i); value != 0)
+                    {
+                        J_local.set(j, i, value);
+                    }
+                }
             }
         }
 
+        J_local.compress();
         return &J_local;
     }
 
@@ -140,21 +157,6 @@ public:
 
     void addLocalRes(linearalgebra::BaseMatrix * /*R*/)
     {}
-
-protected:
-
-    template<typename MReal>
-    JMatrixType * convertMatrix(const linearalgebra::SparseMatrix<MReal>& inputMatrix)
-    {
-        J_local.clear();
-        J_local.resize(inputMatrix.rowSize(), inputMatrix.colSize());
-
-        linearalgebra::forEachEntry(inputMatrix, [this](const auto row, const auto col, const MReal value)
-        {
-            J_local.set(row, col, value);
-        });
-        return &J_local;
-    }
 
 private :
     JMatrixType J_local;

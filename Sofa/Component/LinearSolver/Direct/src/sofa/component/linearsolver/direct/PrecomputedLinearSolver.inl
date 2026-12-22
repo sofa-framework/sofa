@@ -153,19 +153,16 @@ void PrecomputedLinearSolver<TMatrix,TVector>::invert(TMatrix& /*M*/)
 }
 
 template<class TMatrix,class TVector> template<class JMatrix>
-void PrecomputedLinearSolver<TMatrix,TVector>::computeActiveDofs(JMatrix& J)
+void PrecomputedLinearSolver<TMatrix,TVector>::computeActiveDofs(const JMatrix& J)
 {
     isActiveDofs.clear();
     isActiveDofs.resize(systemSize);
 
     //compute JR = J * R
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachEntry(J, [this](const auto /*row*/, const auto col, const auto /*value*/)
     {
-        for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
-        {
-            isActiveDofs[i1->first] = true;
-        }
-    }
+        isActiveDofs[col] = true;
+    });
 
     internalData.invActiveDofs.clear();
     internalData.invActiveDofs.resize(systemSize);
@@ -195,18 +192,11 @@ bool PrecomputedLinearSolver<TMatrix,TVector>::addJMInvJt(linearalgebra::BaseMat
                        "correction is not implemented. You first need to save the matrix into a file. " ;
     }
 
-    if (SparseMatrix<double>* j = dynamic_cast<SparseMatrix<double>*>(J))
+    return visitConstraintJacobian(J, [this, result, fact](const auto& j)
     {
-        computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
-    }
-    else if (SparseMatrix<float>* j = dynamic_cast<SparseMatrix<float>*>(J))
-    {
-        computeActiveDofs(*j);
-        ComputeResult(result, *j, (float) fact);
-    } return false;
-
-    return true;
+        computeActiveDofs(j);
+        ComputeResult(result, j, (float) fact);
+    });
 }
 
 template <class TMatrix, class TVector>
@@ -222,44 +212,42 @@ void PrecomputedLinearSolver<TMatrix, TVector>::parse(core::objectmodel::BaseObj
 }
 
 template<class TMatrix,class TVector> template<class JMatrix>
-void PrecomputedLinearSolver<TMatrix,TVector>::ComputeResult(linearalgebra::BaseMatrix * result,JMatrix& J, SReal fact)
+void PrecomputedLinearSolver<TMatrix,TVector>::ComputeResult(linearalgebra::BaseMatrix * result,const JMatrix& J, SReal fact)
 {
     unsigned nl = 0;
     internalData.JMinv.clear();
     internalData.JMinv.resize(J.rowSize(),internalData.idActiveDofs.size());
 
     nl=0;
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachRow(J, [&](const auto /*row*/, const auto& cols)
     {
         for (unsigned c = 0; c<internalData.idActiveDofs.size(); c++)
         {
             int col = internalData.idActiveDofs[c];
             Real v = 0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
+            linearalgebra::forEachEntryInRow(cols, [&](const auto i, const auto value)
             {
-                v += internalData.Minv.element(i1->first,col) * i1->second;
-            }
+                v += (Real)(internalData.Minv.element(i,col) * value);
+            });
             internalData.JMinv.set(nl,c,v);
         }
         nl++;
-    }
+    });
     //compute Result = JRMinv * (JR)t
     nl = 0;
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachRow(J, [&](const auto row, const auto& /*cols1*/)
     {
-        int row = jit1->first;
-        for (typename JMatrix::LineConstIterator jit2 = J.begin(); jit2 != J.end(); jit2++)
+        linearalgebra::forEachRow(J, [&](const auto col, const auto& cols2)
         {
-            int col = jit2->first;
             Real res = 0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit2->second.begin(); i1 != jit2->second.end(); i1++)
+            linearalgebra::forEachEntryInRow(cols2, [&](const auto c, const auto value)
             {
-                res += internalData.JMinv.element(nl,internalData.invActiveDofs[i1->first]) * i1->second;
-            }
+                res += (Real)(internalData.JMinv.element(nl,internalData.invActiveDofs[c]) * value);
+            });
             result->add(row,col,res*fact);
-        }
+        });
         nl++;
-    }
+    });
 }
 
 } // namespace sofa::component::linearsolver::direct
