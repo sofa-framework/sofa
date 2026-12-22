@@ -29,6 +29,7 @@
 #include <sofa/defaulttype/RigidTypes.h>
 #include <sofa/defaulttype/VecTypes.h>
 #include <sofa/type/vector_algorithm.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::constraint::projective
 {
@@ -215,21 +216,17 @@ void FixedPlaneProjectiveConstraint<DataTypes>::projectJacobianMatrix(const Mech
     const auto& dir = getVec(d_direction.getValue());
     auto& dx = c.wref();
 
-    auto itRow = dx.begin();
-    auto itRowEnd = dx.end();
-    while (itRow != itRowEnd)
+    // only the values of stored entries are modified: the traversal remains valid
+    linearalgebra::forEachEntry(dx, [&](const auto row, const auto dof, const Deriv& value)
     {
-        for (auto colIt = itRow.begin(); colIt != itRow.end(); colIt++)
+        if (std::find(indices.begin(), indices.end(), dof) != indices.end())
         {
-            if (std::find(indices.begin(), indices.end(), colIt.index()) != indices.end())
-            {
-                auto val = getVec(colIt.val());
-                Deriv r(type::NOINIT);
-                DataTypes::setDPos(r, -(dir * dot(val, dir)));
-                dx.writeLine(itRow.index()).addCol(colIt.index(), r);
-            }
+            auto val = getVec(value);
+            Deriv r; // must be zero-initialized: setDPos does not set the angular part of rigids
+            DataTypes::setDPos(r, -(dir * dot(val, dir)));
+            dx.writeLine(row).addCol(dof, r);
         }
-    }
+    });
 }
 
 template <class DataTypes>
