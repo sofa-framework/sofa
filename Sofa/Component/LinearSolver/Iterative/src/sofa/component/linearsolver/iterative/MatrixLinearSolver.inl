@@ -280,8 +280,6 @@ bool MatrixLinearSolver<Matrix, Vector>::addJMInvJtLocal(Matrix* M, ResMatrixTyp
         return singleThreadAddJMInvJtLocal(M, result, J, fact);
     }
 
-    static_assert(std::is_same_v<JMatrixType, linearalgebra::SparseMatrix<Real>>, "This function supposes a SparseMatrix");
-
     auto* systemMatrix = l_linearSystem->getSystemMatrix();
     if (!systemMatrix)
     {
@@ -297,6 +295,13 @@ bool MatrixLinearSolver<Matrix, Vector>::addJMInvJtLocal(Matrix* M, ResMatrixTyp
     sofa::type::vector<Vector> rhsVector(J->rowSize());
     sofa::type::vector<Vector> lhsVector(J->rowSize());
     sofa::type::vector<Vector> columnResult(J->rowSize());
+
+    // The row views are computed before the parallel loop, because it may compress J
+    std::vector<std::pair<typename JMatrixType::Index, linearalgebra::RowViewOf<JMatrixType>>> storedRows;
+    linearalgebra::forEachRow(*J, [&storedRows](const auto row, const auto& cols)
+    {
+        storedRows.emplace_back(row, cols);
+    });
 
     std::mutex mutex;
 
@@ -318,7 +323,7 @@ bool MatrixLinearSolver<Matrix, Vector>::addJMInvJtLocal(Matrix* M, ResMatrixTyp
             this->solve(*systemMatrix, lhsVector[row], rhsVector[row]);
 
             // STEP 3 : project the result using matrix J
-            linearalgebra::forEachRow(*J, [&](const auto row2, const auto& cols)
+            for (const auto& [row2, cols] : storedRows)
             {
                 Real acc = 0;
                 linearalgebra::forEachEntryInRow(cols, [&](const auto col2, const Real val2)
@@ -327,15 +332,16 @@ bool MatrixLinearSolver<Matrix, Vector>::addJMInvJtLocal(Matrix* M, ResMatrixTyp
                 });
                 acc *= fact;
                 columnResult[row][row2] += acc;
-            });
+            }
 
             // STEP 4 : assembly of the result
             std::lock_guard lock(mutex);
 
-            linearalgebra::forEachRow(*J, [&](const auto row2, const auto& /*cols*/)
+            for (const auto& storedRow : storedRows)
             {
+                const auto row2 = storedRow.first;
                 result->add(row2, row, columnResult[row][row2]);
-            });
+            }
         }
     );
 
@@ -346,8 +352,6 @@ template<class Matrix, class Vector>
 bool MatrixLinearSolver<Matrix, Vector>::singleThreadAddJMInvJtLocal(Matrix* M, ResMatrixType* result, const JMatrixType* J, const SReal fact)
 {
     SOFA_UNUSED(M);
-    static_assert(std::is_same_v<JMatrixType, linearalgebra::SparseMatrix<Real>>, "This function supposes a SparseMatrix");
-
     auto* systemMatrix = l_linearSystem->getSystemMatrix();
     if (!systemMatrix)
     {

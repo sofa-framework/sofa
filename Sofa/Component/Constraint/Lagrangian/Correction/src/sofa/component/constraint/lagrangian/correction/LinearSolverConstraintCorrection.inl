@@ -209,7 +209,7 @@ void LinearSolverConstraintCorrection<DataTypes>::getComplianceMatrix(linearalge
     const unsigned int numDOFs = mstate->getSize();
     const unsigned int N = Deriv::size();
     const unsigned int numDOFReals = numDOFs*N;
-    static linearalgebra::SparseMatrix<SReal> J; //local J
+    static linearalgebra::ConstraintJacobianMatrix<SReal> J; //local J
     if (J.rowSize() != (linearalgebra::BaseMatrix::Index)numDOFReals)
     {
         J.resize(numDOFReals,numDOFReals);

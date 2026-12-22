@@ -427,6 +427,20 @@ TYPED_TEST(ComplianceMatrix_test, addJMInvJtFromFullMatrix)
     this->expectNear(W, this->expectedCompliance(), "J*A^-1*J^T");
 }
 
+/// J in a map-based sparse matrix: the solver must convert it
+TYPED_TEST(ComplianceMatrix_test, addJMInvJtFromSparseMatrix)
+{
+    linearalgebra::SparseMatrix<SReal> J;
+    Problem::writeJ(J);
+
+    linearalgebra::FullMatrix<SReal> W(Problem::m, Problem::m);
+    W.clear();
+
+    ASSERT_TRUE(this->solver->addJMInvJt(&W, &J, fact));
+
+    this->expectNear(W, this->expectedCompliance(), "J*A^-1*J^T");
+}
+
 /// J is built from the constraint Jacobians stored in the mechanical states
 TYPED_TEST(ComplianceMatrix_test, buildComplianceMatrix)
 {
