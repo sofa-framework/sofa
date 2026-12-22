@@ -308,8 +308,10 @@ struct LocalMatrixMaps
 
     /// The local matrix (value) that has been created and associated to a mapped component (key)
     std::map< ComponentType*, std::map<PairMechanicalStates, AssemblingMappedMatrixAccumulator<c, Real>*> > mappedLocalMatrix;
-    /// A verification strategy allowing to verify that the matrix indices provided are valid
-    std::map< ComponentType*, std::shared_ptr<core::matrixaccumulator::IndexVerificationStrategy> > indexVerificationStrategy;
+    /// A verification strategy allowing to verify that the matrix indices provided are valid. There
+    /// is one strategy for each local matrix, i.e. for each pair of mechanical states of a component,
+    /// because the valid indices depend on the sizes of the mechanical states.
+    std::map< ComponentType*, std::map<PairMechanicalStates, std::shared_ptr<core::matrixaccumulator::IndexVerificationStrategy> > > indexVerificationStrategy;
 
 
     std::map< ComponentType*, std::map<PairMechanicalStates, BaseAssemblingMatrixAccumulator<c>* > > componentLocalMatrix;

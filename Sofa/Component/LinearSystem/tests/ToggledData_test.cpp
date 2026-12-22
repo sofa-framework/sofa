@@ -60,12 +60,7 @@ static std::vector<DataParameters> allDataParameters()
         {"assembleGeometricStiffness", true, {}},
         {"applyProjectiveConstraints", true, {}},
         {"applyMappedComponents", true, {}},
-        // The index verification of a component uses a single range for all its pairs of
-        // mechanical states: the range of the last pair. An interaction force field between two
-        // states of different sizes is reported out of range.
-        {"checkIndices", false,
-         "known failure: the index verification reports false errors for "
-         "interaction force fields between states of different sizes"},
+        {"checkIndices", false, {}},
         // A component contributing to both mapped and non-mapped pairs of states is assembled with
         // the mapped components, and its non-mapped contributions are added to the global matrix
         // concurrently with the non-mapped components. The result changes from one run to another,
