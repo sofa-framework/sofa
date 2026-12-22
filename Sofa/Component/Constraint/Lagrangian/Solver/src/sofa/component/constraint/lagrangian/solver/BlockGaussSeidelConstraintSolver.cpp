@@ -26,6 +26,8 @@
 #include <sofa/helper/ScopedAdvancedTimer.h>
 #include <sofa/core/ObjectFactory.h>
 
+#include <Eigen/Core>
+
 namespace sofa::component::constraint::lagrangian::solver
 {
 
@@ -202,6 +204,12 @@ void BlockGaussSeidelConstraintSolver::doSolve( GenericConstraintProblem * probl
 
 void BlockGaussSeidelConstraintSolver::gaussSeidel_increment(bool measureError, SReal *dfree, SReal *force, SReal **w, SReal tol, SReal *d, int dim, bool& constraintsAreVerified, SReal& error, std::vector<core::behavior::ConstraintResolution*>& constraintCorrections, sofa::type::vector<SReal>& tabErrors) const
 {
+    using ConstVectorMap = Eigen::Map<const Eigen::Matrix<SReal, Eigen::Dynamic, 1> >;
+    const ConstVectorMap allForces(force, dim);
+
+    // forces of the current block before its resolution. Declared here to be allocated only once
+    sofa::type::vector<SReal> errF;
+
     for(int j=0; j<dim; ) // increment of j realized at the end of the loop
     {
         assert(j < constraintCorrections.size());
@@ -213,16 +221,15 @@ void BlockGaussSeidelConstraintSolver::gaussSeidel_increment(bool measureError, 
         //2. for each line we compute the actual value of d
         //   (a)d is set to dfree
 
-        std::vector<SReal> errF(&force[j], &force[j+nb]);
+        errF.assign(&force[j], &force[j+nb]);
         std::copy_n(&dfree[j], nb, &d[j]);
 
         //   (b) contribution of forces are added to d     => TODO => optimization (no computation when force= 0 !!)
-        for(int k=0; k<dim; k++)
+        //   The dot products are explicitly vectorized by Eigen: compilers are not allowed to reorder
+        //   the floating-point operations of a reduction, unless in fast-math mode
+        for(unsigned int l=0; l<nb; l++)
         {
-            for(unsigned int l=0; l<nb; l++)
-            {
-                d[j+l] += w[j+l][k] * force[k];
-            }
+            d[j+l] += ConstVectorMap(w[j+l], dim).dot(allForces);
         }
 
         //3. the specific resolution of the constraint(s) is called
