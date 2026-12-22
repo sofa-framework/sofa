@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/mass/FEMMass.h>
 #include <sofa/component/mass/BaseFEMMassMatrix.inl>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mass
 {
@@ -86,17 +87,10 @@ void FEMMass<TDataTypes, TElementType>::addForce(const core::MechanicalParams* m
     Deriv_t<DataTypes> theGravity;
     DataTypes::set( theGravity, g[0], g[1], g[2] );
 
-    const auto& matrix = this->m_globalMatrix;
-    for (std::size_t xi = 0; xi < matrix.rowIndex.size(); ++xi)
+    linearalgebra::forEachEntry(this->m_globalMatrix, [&](const auto rowId, const auto /*columnId*/, const auto& value)
     {
-        const auto rowId = matrix.rowIndex[xi];
-        typename GlobalMatrixType::Range rowRange(matrix.rowBegin[xi], matrix.rowBegin[xi + 1]);
-        for (typename GlobalMatrixType::Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)
-        {
-            const auto& value = matrix.colsValue[xj];
-            forceAccessor[rowId] += value * theGravity;
-        }
-    }
+        forceAccessor[rowId] += value * theGravity;
+    });
 }
 
 template <class TDataTypes, class TElementType>
@@ -116,17 +110,10 @@ SReal FEMMass<TDataTypes, TElementType>::getPotentialEnergy(
     Deriv_t<DataTypes> theGravity;
     DataTypes::set( theGravity, g[0], g[1], g[2] );
 
-    const auto& matrix = this->m_globalMatrix;
-    for (std::size_t xi = 0; xi < matrix.rowIndex.size(); ++xi)
+    linearalgebra::forEachEntry(this->m_globalMatrix, [&](const auto rowId, const auto /*columnId*/, const auto& value)
     {
-        const auto rowId = matrix.rowIndex[xi];
-        typename GlobalMatrixType::Range rowRange(matrix.rowBegin[xi], matrix.rowBegin[xi + 1]);
-        for (typename GlobalMatrixType::Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)
-        {
-            const auto& value = matrix.colsValue[xj];
-            potentialEnergy -= sofa::type::dot(xAccessor[rowId], theGravity * value);
-        }
-    }
+        potentialEnergy -= sofa::type::dot(xAccessor[rowId], theGravity * value);
+    });
 
     return potentialEnergy;
 }
