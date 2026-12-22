@@ -302,14 +302,15 @@ void UncoupledConstraintCorrection<DataTypes>::getComplianceWithConstraintMerge(
 
     msg_info() << "******\n Constraint before Merge  \n *******" ;
 
-    auto rowIt = constraints.begin();
-    auto rowItEnd = constraints.end();
-
-    while (rowIt != rowItEnd)
+    const auto copyEntries = [](const MatrixDeriv& from, MatrixDeriv& to)
     {
-        constraintCopy.setLine(rowIt.index(), rowIt.row());
-        ++rowIt;
-    }
+        linearalgebra::forEachEntry(from, [&to](const auto row, const auto dof, const Deriv& value)
+        {
+            to.writeLine(row).addCol(dof, value);
+        });
+    };
+
+    copyEntries(constraints, constraintCopy);
 
     /////////// MERGE OF THE CONSTRAINTS //////////////
     constraints.clear();
@@ -329,18 +330,13 @@ void UncoupledConstraintCorrection<DataTypes>::getComplianceWithConstraintMerge(
     {
         msg_info() << "constraint[" << group << "] : " ;
 
-        auto rowCopyIt = constraintCopy.begin();
-        auto rowCopyItEnd = constraintCopy.end();
-
-        while (rowCopyIt != rowCopyItEnd)
+        linearalgebra::forEachEntry(constraintCopy, [&](const auto row, const auto dof, const Deriv& value)
         {
-            if (constraint_merge[rowCopyIt.index()] == (int)group)
+            if (constraint_merge[row] == (int)group)
             {
-                constraints.addLine(group, rowCopyIt.row());
+                constraints.writeLine(group).addCol(dof, value);
             }
-
-            ++rowCopyIt;
-        }
+        });
     }
 
     //////////// compliance computation call //////////
@@ -351,14 +347,7 @@ void UncoupledConstraintCorrection<DataTypes>::getComplianceWithConstraintMerge(
     constraints.clear();
     msg_info() << "******\n Constraint back to initial values  \n *******" ;
 
-    rowIt = constraintCopy.begin();
-    rowItEnd = constraintCopy.end();
-
-    while (rowIt != rowItEnd)
-    {
-        constraints.setLine(rowIt.index(), rowIt.row());
-        ++rowIt;
-    }
+    copyEntries(constraintCopy, constraints);
 }
 
 
