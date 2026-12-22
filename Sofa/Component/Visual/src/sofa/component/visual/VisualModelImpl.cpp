@@ -857,6 +857,14 @@ void VisualModelImpl::initFromTopology()
         if (m_topology->getTopologyType() == sofa::geometry::ElementType::QUAD || m_topology->getTopologyType() == sofa::geometry::ElementType::HEXAHEDRON)
         {
             d_quads.createTopologyHandler(m_topology);
+            d_quads.setDestructionCallback([this](sofa::Index elemID, VisualQuad&)
+            {
+                // The last quad takes the index of the removed one
+                if (m_dirtyQuads.contains(d_quads.getLastElementIndex()))
+                {
+                    m_dirtyQuads.insert(elemID);
+                }
+            });
             d_quads.setCreationCallback([](sofa::Index elemID, VisualQuad& visuQuad,
                                            const core::topology::BaseMeshTopology::Quad& topoQuad,
                                            const sofa::type::vector< sofa::Index >& ancestors,
@@ -873,6 +881,14 @@ void VisualModelImpl::initFromTopology()
         if (m_topology->getTopologyType() == sofa::geometry::ElementType::TRIANGLE || m_topology->getTopologyType() == sofa::geometry::ElementType::TETRAHEDRON)
         {
             d_triangles.createTopologyHandler(m_topology);
+            d_triangles.setDestructionCallback([this](sofa::Index elemID, VisualTriangle&)
+            {
+                // The last triangle takes the index of the removed one
+                if (m_dirtyTriangles.contains(d_triangles.getLastElementIndex()))
+                {
+                    m_dirtyTriangles.insert(elemID);
+                }
+            });
             d_triangles.setCreationCallback([](sofa::Index elemID, VisualTriangle& visuTri,
                                                const core::topology::BaseMeshTopology::Triangle& topoTri,
                                                const sofa::type::vector< sofa::Index >& ancestors,
@@ -1434,7 +1450,11 @@ void VisualModelImpl::doUpdateVisual(const core::visual::VisualParams* vparams)
 
                 for (const auto idTri : m_dirtyTriangles)
                 {
-                    triangles[idTri] = inputTriangles[idTri];
+                    // Some triangles may have been removed since they were inserted in the buffer
+                    if (idTri < triangles.size() && idTri < inputTriangles.size())
+                    {
+                        triangles[idTri] = inputTriangles[idTri];
+                    }
                 }
                 m_dirtyTriangles.clear();
             }
@@ -1446,7 +1466,11 @@ void VisualModelImpl::doUpdateVisual(const core::visual::VisualParams* vparams)
 
                 for (const auto idQuad : m_dirtyQuads)
                 {
-                    quads[idQuad] = inputQuads[idQuad];
+                    // Some quads may have been removed since they were inserted in the buffer
+                    if (idQuad < quads.size() && idQuad < inputQuads.size())
+                    {
+                        quads[idQuad] = inputQuads[idQuad];
+                    }
                 }
                 m_dirtyQuads.clear();
             }

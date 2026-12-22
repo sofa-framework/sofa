@@ -21,9 +21,15 @@
 ******************************************************************************/
 
 #include <gtest/gtest.h>
+#include <sofa/component/topology/container/dynamic/QuadSetTopologyContainer.h>
+#include <sofa/component/topology/container/dynamic/QuadSetTopologyModifier.h>
+#include <sofa/component/topology/container/dynamic/TriangleSetTopologyContainer.h>
+#include <sofa/component/topology/container/dynamic/TriangleSetTopologyModifier.h>
 #include <sofa/component/visual/VisualModelImpl.h>
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/defaulttype/VecTypes.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/simulation/Simulation.h>
 #include <sofa/testing/BaseTest.h>
 
 #include <sstream>
@@ -493,6 +499,86 @@ TEST_F(VisualModelImplGeometry_test, outOfRangeElementsAreReportedOnce)
             updateVisual(model);
         }
     }).join();
+}
+
+/// Visual model whose mesh comes from a topology. When an element is removed, the last one takes
+/// its index, and the last vertices take the indices of its vertices, as no other element uses them.
+struct VisualModelImplTopology_test : public testing::BaseTest
+{
+    using VisualModelImpl = component::visual::VisualModelImpl;
+
+    const simulation::Node::SPtr root =
+        simulation::MainSimulation::getSimulation()->createNewGraph("root");
+
+    void doTearDown() override { simulation::node::unload(root); }
+
+    template<class Component>
+    typename Component::SPtr addComponent()
+    {
+        const auto component = core::objectmodel::New<Component>();
+        root->addObject(component);
+        return component;
+    }
+
+    VisualModelImpl::SPtr addVisualModel(const sofa::Size nbVertices)
+    {
+        const VisualModelImpl::SPtr model = addComponent<StubVisualModelImpl>();
+        model->m_positions.setValue(VisualModelImpl::VecCoord(nbVertices));
+        simulation::node::initRoot(root.get());
+        updateVisual(*model);
+        return model;
+    }
+
+    /// First vertex of each element, divided by its number of vertices
+    const type::vector<sofa::Index> elements {0, 1, 2, 3, 6, 5, 4};
+
+    /// The first removal changes the vertices of the element 4. It is then the last element, which
+    /// takes the index 1. All this happens before the next visual update.
+    const type::vector<sofa::Index> removedElements {0, 5, 1};
+};
+
+TEST_F(VisualModelImplTopology_test, trianglesRemovedBetweenVisualUpdates)
+{
+    using namespace component::topology::container::dynamic;
+    const auto container = addComponent<TriangleSetTopologyContainer>();
+    const auto modifier = addComponent<TriangleSetTopologyModifier>();
+    container->setNbPoints(21);
+    for (const auto i : elements)
+    {
+        container->addTriangle(3 * i, 3 * i + 1, 3 * i + 2);
+    }
+    const auto model = addVisualModel(21);
+    EXPECT_EQ(toString(container->getTriangles()), toString(model->d_triangles.getValue()));
+
+    for (const auto i : removedElements)
+    {
+        modifier->removeTriangles({i}, true, true);
+    }
+    updateVisual(*model);
+    EXPECT_EQ(4, container->getNbTriangles());
+    EXPECT_EQ(toString(container->getTriangles()), toString(model->d_triangles.getValue()));
+}
+
+TEST_F(VisualModelImplTopology_test, quadsRemovedBetweenVisualUpdates)
+{
+    using namespace component::topology::container::dynamic;
+    const auto container = addComponent<QuadSetTopologyContainer>();
+    const auto modifier = addComponent<QuadSetTopologyModifier>();
+    container->setNbPoints(28);
+    for (const auto i : elements)
+    {
+        container->addQuad(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3);
+    }
+    const auto model = addVisualModel(28);
+    EXPECT_EQ(toString(container->getQuads()), toString(model->d_quads.getValue()));
+
+    for (const auto i : removedElements)
+    {
+        modifier->removeQuads({i}, true, true);
+    }
+    updateVisual(*model);
+    EXPECT_EQ(4, container->getNbQuads());
+    EXPECT_EQ(toString(container->getQuads()), toString(model->d_quads.getValue()));
 }
 
 } //sofa
