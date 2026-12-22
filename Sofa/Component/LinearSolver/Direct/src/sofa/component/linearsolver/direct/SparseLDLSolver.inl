@@ -236,30 +236,10 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::doAddJMInvJtLocal(ResMat
         return false;
     }
 
-    /*
-    J * M^-1 * J^T = J * (L*D*L^T)^-1 * J^t
-                   = (J * (L^T)^-1) * D^-1 * (L^-1 * J^T)
-                   = (L^-1 * J^T)^T * D^-1 * (L^-1 * J^T)
-    */
-
     if (J->rowSize() == 0)
     {
         return true;
     }
-
-    Jlocal2global.clear();
-    Jlocal2global.reserve(J->rowSize());
-    linearalgebra::forEachRow(*J, [this](const sofa::SignedIndex row, const auto& /*cols*/)
-    {
-        Jlocal2global.push_back(row);
-    });
-
-    if (Jlocal2global.empty())
-    {
-        return true;
-    }
-
-    const unsigned int JlocalRowSize = (unsigned int)Jlocal2global.size();
 
     const simulation::ForEachExecutionPolicy execution = this->d_parallelInverseProduct.getValue() ?
         simulation::ForEachExecutionPolicy::PARALLEL :
@@ -268,107 +248,7 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::doAddJMInvJtLocal(ResMat
     simulation::TaskScheduler* taskScheduler = simulation::MainTaskSchedulerFactory::createInRegistry();
     assert(taskScheduler);
 
-    using traits = typename BlockOperations::traits;
-    constexpr int N = Inherit::BlockSize;
-
-    // size of the factorized system (it includes the padding of the last block, if any)
-    const int n = data->n * N;
-
-    JLinv.clear();
-    JLinv.resize(J->rowSize(), n);
-    JLinvDinv.resize(J->rowSize(), n);
-
-    // copy J in to JLinv taking into account the (block) permutation
-    unsigned int localRow = 0;
-    linearalgebra::forEachRow(*J, [&](const auto /*row*/, const auto& cols)
-    {
-        Real* line = JLinv[localRow++];
-        linearalgebra::forEachEntryInRow(cols, [line, &data](const auto col, const Real value)
-        {
-            sofa::SignedIndex block = col;
-            sofa::SignedIndex component = 0;
-            traits::split_col_index(block, component);
-
-            line[data->invperm[block] * N + component] = value;
-        });
-    });
-
-    {
-        SCOPED_TIMER("LowerSystem");
-        simulation::forEachRange(execution, *taskScheduler, 0u, JlocalRowSize,
-            [&data, this](const auto& range)
-            {
-                SCOPED_TIMER("Lower");
-                for (auto i = range.start; i != range.end; ++i)
-                {
-                    Real* line = JLinv[i];
-                    sofa::linearalgebra::solveLowerUnitriangularSystemCSR(data->n, line, line, data->LT_colptr.data(), data->LT_rowind.data(), data->LT_values.data());
-                }
-            });
-    }
-
-    {
-        SCOPED_TIMER("Diagonal");
-        simulation::forEachRange(execution, *taskScheduler, 0u, JlocalRowSize,
-           [&data, this](const auto& range)
-           {
-               for (auto i = range.start; i != range.end; ++i)
-               {
-                   Real* lineD = JLinv[i];
-                   Real* lineM = JLinvDinv[i];
-                   sofa::linearalgebra::solveDiagonalSystemUsingInvertedValues(data->n, lineD, lineM, data->invD.data());
-               }
-           });
-    }
-
-    const auto nbTriplets = JlocalRowSize * (JlocalRowSize+1) / 2;
-    std::vector<Triplet> tripletsBuffer(nbTriplets);
-
-    SCOPED_TIMER("UpperSystem");
-    std::mutex mutex;
-
-    // Distribution of the tasks according to the number of triplets, i.e. the
-    // number of elements in a triangular matrix
-    simulation::forEachRange(execution, *taskScheduler, 0u, nbTriplets,
-        [n, this, fact, &mutex, result, &tripletsBuffer](const auto& range)
-        {
-            {
-                SCOPED_TIMER("UpperRange");
-                for (auto r = range.start; r != range.end; ++r)
-                {
-                    //convert a triangular matrix (flat) index to row and column coordinates
-                    sofa::Index i, j;
-                    linearalgebra::computeRowColumnCoordinateFromIndexInLowerTriangularMatrix(r, i, j);
-
-                    auto& [row, col, value] = tripletsBuffer[r];
-                    row = Jlocal2global[j];
-                    col = Jlocal2global[i];
-
-                    Real* lineI = JLinv[i];
-                    Real* lineJ = JLinvDinv[j];
-
-                    value = 0;
-                    for (int k = 0; k < n; ++k)
-                    {
-                        value += lineJ[k] * lineI[k];
-                    }
-                    value *= fact;
-                }
-            }
-
-            std::lock_guard guard(mutex);
-
-            SCOPED_TIMER("Assembling");
-            for (auto r = range.start; r != range.end; ++r)
-            {
-                const auto& [row, col, value] = tripletsBuffer[r];
-                result->add(row, col, value);
-                if (row != col)
-                {
-                    result->add(col, row, value);
-                }
-            }
-        });
+    m_inverseProduct.addJMInvJt(*data, *J, fact, *result, execution, *taskScheduler);
 
     return true;
 }
