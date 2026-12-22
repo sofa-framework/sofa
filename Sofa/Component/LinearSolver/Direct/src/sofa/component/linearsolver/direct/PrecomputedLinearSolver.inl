@@ -40,6 +40,7 @@
 #include <sofa/core/behavior/BaseIntegrationScheme.h>
 
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::linearsolver::direct
 {
@@ -159,13 +160,10 @@ void PrecomputedLinearSolver<TMatrix,TVector>::computeActiveDofs(JMatrix& J)
     isActiveDofs.resize(systemSize);
 
     //compute JR = J * R
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachEntry(J, [this](const auto /*row*/, const auto col, const auto /*value*/)
     {
-        for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
-        {
-            isActiveDofs[i1->first] = true;
-        }
-    }
+        isActiveDofs[col] = true;
+    });
 
     internalData.invActiveDofs.clear();
     internalData.invActiveDofs.resize(systemSize);
@@ -229,37 +227,35 @@ void PrecomputedLinearSolver<TMatrix,TVector>::ComputeResult(linearalgebra::Base
     internalData.JMinv.resize(J.rowSize(),internalData.idActiveDofs.size());
 
     nl=0;
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachRow(J, [&](const auto /*row*/, const auto& cols)
     {
         for (unsigned c = 0; c<internalData.idActiveDofs.size(); c++)
         {
             int col = internalData.idActiveDofs[c];
             Real v = 0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit1->second.begin(); i1 != jit1->second.end(); i1++)
+            linearalgebra::forEachEntryInRow(cols, [&](const auto dof, const auto value)
             {
-                v += internalData.Minv.element(i1->first,col) * i1->second;
-            }
+                v += internalData.Minv.element(dof,col) * value;
+            });
             internalData.JMinv.set(nl,c,v);
         }
         nl++;
-    }
+    });
     //compute Result = JRMinv * (JR)t
     nl = 0;
-    for (typename JMatrix::LineConstIterator jit1 = J.begin(); jit1 != J.end(); jit1++)
+    linearalgebra::forEachRow(J, [&](const int row, const auto& /*cols*/)
     {
-        int row = jit1->first;
-        for (typename JMatrix::LineConstIterator jit2 = J.begin(); jit2 != J.end(); jit2++)
+        linearalgebra::forEachRow(J, [&](const int col, const auto& cols2)
         {
-            int col = jit2->first;
             Real res = 0.0;
-            for (typename JMatrix::LElementConstIterator i1 = jit2->second.begin(); i1 != jit2->second.end(); i1++)
+            linearalgebra::forEachEntryInRow(cols2, [&](const auto dof, const auto value)
             {
-                res += internalData.JMinv.element(nl,internalData.invActiveDofs[i1->first]) * i1->second;
-            }
+                res += internalData.JMinv.element(nl,internalData.invActiveDofs[dof]) * value;
+            });
             result->add(row,col,res*fact);
-        }
+        });
         nl++;
-    }
+    });
 }
 
 } // namespace sofa::component::linearsolver::direct
