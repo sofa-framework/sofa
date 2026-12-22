@@ -68,7 +68,7 @@ void LCPForceFeedback< Rigid3Types >::computeWrench(const sofa::type::Transform<
 
 void registerLCPForceFeedback(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("LCP force feedback for the device.")
+    factory->registerObjects(core::ObjectRegistrationData("Compute the force feedback of a haptic device by solving the constraint problem (LCP) of the simulation at haptic rate.")
         .add< LCPForceFeedback<defaulttype::Vec1Types> >()
         .add< LCPForceFeedback<defaulttype::Rigid3Types> >());
 }
