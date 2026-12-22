@@ -49,9 +49,9 @@ BaseCamera::BaseCamera()
     , d_lookAt(initData(&d_lookAt, "lookAt", "Camera's look at"))
     , d_distance(initData(&d_distance, "distance", "Distance between camera and look at"))
     , d_fieldOfView(initData(&d_fieldOfView, (double) (45.0) , "fieldOfView", "Camera's FOV"))
-    , d_zNear(initData(&d_zNear, (double) 0.01 , "zNear", "Camera's zNear"))
-    , d_zFar(initData(&d_zFar, (double) 100.0 , "zFar", "Camera's zFar"))
-    , d_computeZClip(initData(&d_computeZClip, (bool)true, "computeZClip", "Compute Z clip planes (Near and Far) according to the bounding box"))
+    , d_zNear(initData(&d_zNear, (double) 0.01 , "zNear", "Camera's zNear. If it is not given, it is computed (see computeZClip)"))
+    , d_zFar(initData(&d_zFar, (double) 100.0 , "zFar", "Camera's zFar. If it is not given, it is computed (see computeZClip)"))
+    , d_computeZClip(initData(&d_computeZClip, (bool)true, "computeZClip", "Compute Z clip planes (Near and Far) according to the bounding box. By default, only the planes which are not given are computed"))
     , d_minBBox(initData(&d_minBBox, type::Vec3(0.0, 0.0, 0.0) , "minBBox", "minBBox"))
     , d_maxBBox(initData(&d_maxBBox, type::Vec3(1.0, 1.0, 1.0) , "maxBBox", "maxBBox"))
     , d_widthViewport(initData(&d_widthViewport, (unsigned int) 800 , "widthViewport", "widthViewport"))
@@ -152,8 +152,7 @@ void BaseCamera::init()
         }
     }
     currentDistance = d_distance.getValue();
-    currentZNear = d_zNear.getValue();
-    currentZFar = d_zFar.getValue();
+    computeZ();
 }
 
 void BaseCamera::reinit()
@@ -678,8 +677,12 @@ void BaseCamera::computeZ()
             sceneDepth = currentZFar;
 
         // The scene can also be behind the camera
-        zNear = -sceneDepth;
-        zFar = sceneDepth;
+        if (!isPlaneGiven(d_zNear))
+            zNear = -sceneDepth;
+
+        // The near plane given by the user can be further than the scene
+        if (!isPlaneGiven(d_zFar) || zFar <= std::max(zNear, 0.0))
+            zFar = std::max(sceneDepth, 2.0 * zNear);
     }
 
     // Only an orthographic projection can show what is behind the camera
@@ -691,19 +694,31 @@ void BaseCamera::computeZ()
         zNear = zFar / depthRatio;
     }
 
-    if (zFar <= 0.0)
-    {
-        msg_error() << "ZFar is negative!";
-    }
-    else if (zNear >= zFar)
-    {
-        msg_error() << "ZNear > ZFar !";
-    }
-    else
+    // Keep the previous planes if these ones are not valid
+    if (zFar > 0.0 && zNear < zFar)
     {
         currentZNear = zNear;
         currentZFar = zFar;
     }
+}
+
+bool BaseCamera::isPlaneGiven(const Data<double>& plane) const
+{
+    const bool areBothComputed = d_computeZClip.isSet() && d_computeZClip.getValue();
+    return plane.isSet() && !areBothComputed;
+}
+
+void BaseCamera::updatePlane(Data<double>& plane, const double usedValue)
+{
+    if (plane.getValue() == usedValue)
+        return;
+
+    msg_warning_when(isPlaneGiven(plane)) << "'" << plane.getName() << "' cannot be " << plane.getValue()
+                                          << ", using " << usedValue << " instead";
+
+    // Do not consider this value as given by the user
+    plane.setValue(usedValue);
+    plane.unset();
 }
 
 void BaseCamera::fitSphere(const type::Vec3 &center, SReal radius)
@@ -879,8 +894,11 @@ bool BaseCamera::importParametersFromFile(const std::string& viewFilename)
         BaseCameraXMLImportSingleParameter(root, d_orientation, this);
         BaseCameraXMLImportSingleParameter(root, d_fieldOfView, this);
         BaseCameraXMLImportSingleParameter(root, d_distance, this);
-        BaseCameraXMLImportSingleParameter(root, d_zNear, this);
-        BaseCameraXMLImportSingleParameter(root, d_zFar, this);
+        if (!d_computeZClip.getValue()) // otherwise, they were computed for the saved view
+        {
+            BaseCameraXMLImportSingleParameter(root, d_zNear, this);
+            BaseCameraXMLImportSingleParameter(root, d_zFar, this);
+        }
         BaseCameraXMLImportSingleParameter(root, d_type, this);
     }
     else
@@ -916,8 +934,8 @@ void BaseCamera::updateOutputData()
     d_minBBox.setValue(getContext()->f_bbox.getValue().minBBox());
     d_maxBBox.setValue(getContext()->f_bbox.getValue().maxBBox());
 
-    d_zNear.setValue(currentZNear);
-    d_zFar.setValue(currentZFar);
+    updatePlane(d_zNear, currentZNear);
+    updatePlane(d_zFar, currentZFar);
 }
 
 type::Vec3 BaseCamera::getSceneCenter() const
