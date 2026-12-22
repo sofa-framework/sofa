@@ -52,6 +52,9 @@ class SparsityPatternLocalMappedMatrix;
  * Second time step and after:
  * 1) The local matrices assume the order of insertion did not change. Therefore, they rely only on the ordered list of
  * ids to know where in the values array to insert the matrix contribution. The row and column ids are useless.
+ *
+ * If the structure of the system changes (components or mechanical states added or removed, or a change in the size of
+ * a mechanical state), the data structures are computed again, as in the first iteration.
  */
 template<class TMatrix, class TVector>
 class SOFA_COMPONENT_LINEARSYSTEM_API ConstantSparsityPatternSystem : public MatrixLinearSystem<TMatrix, TVector >
@@ -76,6 +79,28 @@ public:
 protected:
 
     void preAssembleSystem(const core::MechanicalParams* /*mparams*/) override;
+
+    void associateLocalMatrixToComponents(const core::MechanicalParams* mparams) override;
+
+    /// A local matrix of a component on a pair of mechanical states, and the sizes of the states
+    using LocalMatrixStructure = std::tuple<
+        core::matrixaccumulator::Contribution,
+        const void* /* component */,
+        const core::behavior::BaseMechanicalState*, const core::behavior::BaseMechanicalState*,
+        sofa::Size, sofa::Size>;
+
+    /// The structure of the system: the local matrices and the sizes of the mechanical states
+    sofa::type::vector<LocalMatrixStructure> computeStructure() const;
+
+    template<core::matrixaccumulator::Contribution c>
+    void appendStructure(sofa::type::vector<LocalMatrixStructure>& structure) const;
+
+    /// True if a local matrix has been created after the computation of the sparsity pattern
+    template<core::matrixaccumulator::Contribution c>
+    bool hasLocalMatrixCreatedAfterThePattern() const;
+
+    /// The structure of the system when the sparsity pattern was computed
+    sofa::type::vector<LocalMatrixStructure> m_structureOfThePattern;
 
     bool m_isConstantSparsityPatternUsedYet { false };
     std::unique_ptr<ConstantCRSMapping> m_constantCRSMapping;

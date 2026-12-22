@@ -48,28 +48,12 @@ static void assembleAndCheck(simulation::Node* root, core::behavior::BaseMatrixL
 class AssemblyWithSceneChanges : public sofa::testing::BaseTest,
                                  public ::testing::WithParamInterface<SystemParameters>
 {
-   public:
-    /// Known failure: ConstantSparsityPatternSystem records the sparsity pattern at the first
-    /// assembly, and does not take into account the components added afterwards. The matrix is then
-    /// wrong, without any message.
-    static bool isKnownFailure(const SystemParameters& parameters)
-    {
-        return parameters.linearSystem == "ConstantSparsityPatternSystem";
-    }
-    static constexpr const char* knownFailure =
-        "known failure: ConstantSparsityPatternSystem ignores the components added after the first "
-        "assembly";
 };
 
 /// Force fields acting on mapped states are added and removed between two assemblies: the
 /// projections they require appear and disappear
 TEST_P(AssemblyWithSceneChanges, mappedForceFieldsAddedAndRemoved)
 {
-    if (isKnownFailure(GetParam()))
-    {
-        GTEST_SKIP() << knownFailure;
-    }
-
     const auto plugins = loadAssemblyTestPlugins();
     const simulation::Node::SPtr root = simulation::getSimulation()->createNewGraph("root");
     const MechanicalScene scene(root.get(), GetParam());
@@ -116,11 +100,6 @@ TEST_P(AssemblyWithSceneChanges, mappedForceFieldsAddedAndRemoved)
 /// response does for the contacts: the mapping graph changes between two assemblies
 TEST_P(AssemblyWithSceneChanges, mappedStatesAddedAndRemoved)
 {
-    if (isKnownFailure(GetParam()))
-    {
-        GTEST_SKIP() << knownFailure;
-    }
-
     const auto plugins = loadAssemblyTestPlugins();
     const simulation::Node::SPtr root = simulation::getSimulation()->createNewGraph("root");
     const MechanicalScene scene(root.get(), GetParam());
@@ -175,11 +154,6 @@ static std::size_t countForceFields(simulation::Node* root)
 /// creates new mapped states (two levels of mappings) and interaction force fields.
 TEST_P(AssemblyWithSceneChanges, contactsAppearAndDisappear)
 {
-    if (isKnownFailure(GetParam()))
-    {
-        GTEST_SKIP() << knownFailure;
-    }
-
     const auto plugins = loadAssemblyTestPlugins();
     const simulation::Node::SPtr root = simulation::getSimulation()->createNewGraph("root");
 

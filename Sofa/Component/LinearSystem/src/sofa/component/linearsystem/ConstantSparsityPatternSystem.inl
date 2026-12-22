@@ -366,6 +366,7 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::applyProjectiveConstraints
         replaceLocalMatrices(mparams, this->template getLocalMatrixMap<Contribution::GEOMETRIC_STIFFNESS>());
 
         m_isConstantSparsityPatternUsedYet = true;
+        m_structureOfThePattern = computeStructure();
     }
     else
     {
@@ -466,6 +467,84 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::preAssembleSystem(const co
         reinitLocalMatrices(this->template getLocalMatrixMap<Contribution::DAMPING>());
         reinitLocalMatrices(this->template getLocalMatrixMap<Contribution::GEOMETRIC_STIFFNESS>());
     }
+}
+
+template<class TMatrix, class TVector>
+void ConstantSparsityPatternSystem<TMatrix, TVector>::associateLocalMatrixToComponents(const core::MechanicalParams* mparams)
+{
+    Inherit1::associateLocalMatrixToComponents(mparams);
+
+    if (isConstantSparsityPatternUsedYet())
+    {
+        const bool newLocalMatrices =
+            hasLocalMatrixCreatedAfterThePattern<Contribution::STIFFNESS>()
+            || hasLocalMatrixCreatedAfterThePattern<Contribution::MASS>()
+            || hasLocalMatrixCreatedAfterThePattern<Contribution::DAMPING>()
+            || hasLocalMatrixCreatedAfterThePattern<Contribution::GEOMETRIC_STIFFNESS>();
+
+        if (newLocalMatrices || computeStructure() != m_structureOfThePattern)
+        {
+            msg_info() << "The structure of the system changed since the computation of the "
+                          "sparsity pattern: it is computed again";
+
+            m_isConstantSparsityPatternUsedYet = false;
+            m_structureOfThePattern.clear();
+            this->cleanLocalMatrices();
+            Inherit1::associateLocalMatrixToComponents(mparams);
+        }
+    }
+}
+
+template<class TMatrix, class TVector>
+auto ConstantSparsityPatternSystem<TMatrix, TVector>::computeStructure() const
+    -> sofa::type::vector<LocalMatrixStructure>
+{
+    sofa::type::vector<LocalMatrixStructure> structure;
+    appendStructure<Contribution::STIFFNESS>(structure);
+    appendStructure<Contribution::MASS>(structure);
+    appendStructure<Contribution::DAMPING>(structure);
+    appendStructure<Contribution::GEOMETRIC_STIFFNESS>(structure);
+    return structure;
+}
+
+template<class TMatrix, class TVector>
+template<core::matrixaccumulator::Contribution c>
+void ConstantSparsityPatternSystem<TMatrix, TVector>::appendStructure(
+    sofa::type::vector<LocalMatrixStructure>& structure) const
+{
+    // The order of the map depends on the addresses, but the structure is only compared to another
+    // one computed the same way
+    for (const auto& [component, localMatrixMap] : this->template getLocalMatrixMap<c>().componentLocalMatrix)
+    {
+        for (const auto& [states, localMatrix] : localMatrixMap)
+        {
+            SOFA_UNUSED(localMatrix);
+            const auto& [mstate0, mstate1] = states;
+            structure.emplace_back(c, component, mstate0, mstate1,
+                mstate0->getMatrixSize(), mstate1->getMatrixSize());
+        }
+    }
+}
+
+template<class TMatrix, class TVector>
+template<core::matrixaccumulator::Contribution c>
+bool ConstantSparsityPatternSystem<TMatrix, TVector>::hasLocalMatrixCreatedAfterThePattern() const
+{
+    // The local matrices created before the computation of the pattern have been replaced by local
+    // matrices using the pattern. The new ones still record the pattern.
+    for (const auto& [component, localMatrixMap] : this->template getLocalMatrixMap<c>().componentLocalMatrix)
+    {
+        for (const auto& [states, localMatrix] : localMatrixMap)
+        {
+            if (dynamic_cast<SparsityPatternLocalMatrix<c>*>(localMatrix)
+                || dynamic_cast<SparsityPatternLocalMatrix<c, StrategyCheckerType>*>(localMatrix)
+                || dynamic_cast<SparsityPatternLocalMappedMatrix<c, Real>*>(localMatrix))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 template<class TMatrix, class TVector>
