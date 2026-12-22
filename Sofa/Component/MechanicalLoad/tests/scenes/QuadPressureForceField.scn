@@ -4,9 +4,11 @@
     <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
     <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [MeshTopology] -->
     <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [QuadSetGeometryAlgorithms QuadSetTopologyContainer QuadSetTopologyModifier] -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
     <DefaultAnimationLoop />
 
-    <MechanicalObject name="DOFs" showObject="1"  showObjectScale="5"  showIndices="1"  showIndicesScale="0.0003" position="0 0 0 1 0 0 0 1 0 1 1 0" />
+    <MechanicalObject name="DOFs" position="0 0 0 1 0 0 0 1 0 1 1 0" />
+    <VisualPointCloud name="DOFs_visual" position="@DOFs.position" drawMode="Point" pointSize="5" showIndices="true" indicesScale="0.0003"/>
     <MeshTopology name="quad" quads="0 1 3 2"  drawQuads="1" position="@DOFs.position"/>
 
     <QuadSetTopologyContainer name="QuadContainer" quads="@quad.quads"/>

@@ -12,6 +12,7 @@ set(SOURCE_FILES
     CompressedRowSparseMatrixMechanical_test.cpp
     Matrix_test.cpp
     RotationMatrix_test.cpp
+    SparseMatrixIteration_test.cpp
     SparseMatrixProduct_test.cpp
     SparseMatrixStorageOrder_test.cpp
     TriangularSystemSolver_test.cpp

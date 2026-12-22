@@ -25,7 +25,8 @@
         <EulerImplicitIntegrationScheme rayleighStiffness="0" printLog="false"  rayleighMass="0.1" />
         <BTDLinearSolver template="BTDMatrix6d" printLog="false" verbose="false" />
         <MeshGmshLoader name="loader" filename="mesh/edgeSet.msh" />
-        <MechanicalObject src="@loader" name="MechanicalDOFs" template="Rigid3" position="0 0 0 0 0 0 1  1 0 0 0 0 0 1  2 0 0 0 0 0 1" showObject="1"/>
+        <MechanicalObject src="@loader" name="MechanicalDOFs" template="Rigid3" position="0 0 0 0 0 0 1  1 0 0 0 0 0 1  2 0 0 0 0 0 1"/>
+        <VisualPointCloud template="Rigid3" name="MechanicalDOFs_visual" position="@MechanicalDOFs.position" drawMode="Frame" pointSize="0.1"/>
         <include href="Objects/EdgeSetTopology.xml" src="@loader" template="Rigid3" />
         <MechanicalStateController template="Rigid3" listening="true" mainDirection="-1.0 0.0 0.0" handleEventTriggersUpdate="true" />
         <FixedProjectiveConstraint name="FixedProjectiveConstraint" indices="0" />

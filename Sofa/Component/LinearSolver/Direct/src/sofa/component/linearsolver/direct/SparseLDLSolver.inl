@@ -27,6 +27,7 @@
 #include <sofa/helper/system/thread/CTime.h>
 #include <sofa/core/objectmodel/BaseContext.h>
 #include <sofa/core/behavior/LinearSolver.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <cmath>
 #include <fstream>
 #include <iomanip>      // std::setprecision
@@ -248,11 +249,10 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::doAddJMInvJtLocal(ResMat
 
     Jlocal2global.clear();
     Jlocal2global.reserve(J->rowSize());
-    for (auto jit = J->begin(), jitend = J->end(); jit != jitend; ++jit)
+    linearalgebra::forEachRow(*J, [this](const sofa::SignedIndex row, const auto& /*cols*/)
     {
-        sofa::SignedIndex l = jit->first;
-        Jlocal2global.push_back(l);
-    }
+        Jlocal2global.push_back(row);
+    });
 
     if (Jlocal2global.empty())
     {
@@ -280,21 +280,18 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::doAddJMInvJtLocal(ResMat
 
     // copy J in to JLinv taking into account the (block) permutation
     unsigned int localRow = 0;
-    for (auto jit = J->begin(), jitend = J->end(); jit != jitend; ++jit, ++localRow)
+    linearalgebra::forEachRow(*J, [&](const auto /*row*/, const auto& cols)
     {
-        Real* line = JLinv[localRow];
-        for (auto it = jit->second.begin(), i2end = jit->second.end(); it != i2end; ++it)
+        Real* line = JLinv[localRow++];
+        linearalgebra::forEachEntryInRow(cols, [line, &data](const auto col, const Real value)
         {
-            sofa::SignedIndex block = it->first;
+            sofa::SignedIndex block = col;
             sofa::SignedIndex component = 0;
             traits::split_col_index(block, component);
 
-            const int col = data->invperm[block] * N + component;
-            Real val = it->second;
-
-            line[col] = val;
-        }
-    }
+            line[data->invperm[block] * N + component] = value;
+        });
+    });
 
     {
         SCOPED_TIMER("LowerSystem");

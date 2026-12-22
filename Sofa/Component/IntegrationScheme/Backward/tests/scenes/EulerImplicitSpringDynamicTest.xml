@@ -7,18 +7,21 @@
     <RequiredPlugin pluginName="Sofa.Component.SceneUtility"/> <!-- Needed to use components [InfoComponent] -->
     <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [SpringForceField] -->
     <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
 
     <DefaultAnimationLoop/>
     <EulerImplicitIntegrationScheme name="eulerImplicitSolver1" rayleighStiffness="0" rayleighMass="0"/>
     <CGLinearSolver template="GraphScattered" name="cGLinearSolver1" iterations="3000"  tolerance="1e-09"  threshold="1e-9"/>
 
     <Node name="fixedPointNode"  >
-        <MechanicalObject template="Vec3d" name="fixedPoint"  position="0 2 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  restScale="1"  showObject="1"  showObjectScale="5"  showIndices="1"  showIndicesScale="0.0001" />
+        <MechanicalObject template="Vec3d" name="fixedPoint"  position="0 2 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  restScale="1" />
+        <VisualPointCloud template="Vec3d" name="fixedPoint_visual" position="@fixedPoint.position" drawMode="Point" pointSize="5" showIndices="true" indicesScale="0.0001"/>
         <FixedProjectiveConstraint template="Vec3d" name="FixedProjectiveConstraint"  indices="0" />
     </Node>
 
     <Node name="MassNode"  >
-        <MechanicalObject template="Vec3d" name="Mass"  position="0 1 0"  velocity="0 0 0" restScale="1"  showObject="1"  showObjectScale="5"  showIndices="1"  showIndicesScale="0.0001" />
+        <MechanicalObject template="Vec3d" name="Mass"  position="0 1 0"  velocity="0 0 0" restScale="1" />
+        <VisualPointCloud template="Vec3d" name="Mass_visual" position="@Mass.position" drawMode="Point" pointSize="5" showIndices="true" indicesScale="0.0001"/>
         <UniformMass template="Vec3d" name="uniformMass1"  totalMass="10" />
     </Node>
 

@@ -24,7 +24,8 @@
                      />
     	  
         <MeshTopology src="@basis" drawTriangles="1"/>
-        <MechanicalObject showObject="1"/>
+        <MechanicalObject name="dofs"/>
+        <VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1"/>
         <UniformMass totalMass="1.0"/>
     </Node>
 </Node>
