@@ -174,6 +174,7 @@ public:
         d_heightViewport.setValue(h);
     }
 
+    /// It is negative when the near plane is behind the camera, which is possible with an orthographic projection
     double getZNear() const
     {
         return currentZNear;
