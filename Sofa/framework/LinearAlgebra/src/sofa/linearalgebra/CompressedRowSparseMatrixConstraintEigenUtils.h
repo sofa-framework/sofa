@@ -23,6 +23,7 @@
 #include <sofa/linearalgebra/CompressedRowSparseMatrixConstraint.h>
 #include <Eigen/Sparse>
 #include <sofa/type/Vec.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 //#include <sofa/defaulttype/RigidTypes.h>
 #include <cassert>
 #include <type_traits>
@@ -56,35 +57,30 @@ struct CompressedRowSparseMatrixToEigenSparseVec
 
         sofa::type::vector<Eigen::Triplet<Real> > triplets;
 
-        for (auto row = mat.begin(); row != mat.end(); ++row)
+        forEachEntry(mat, [&](const auto row, const auto col, const TVec& vec)
         {
-            for (auto col = row.begin(), colend = row.end(); col !=colend; ++col)
-            {
-                const TVec& vec = col.val();
-                const int colIndex  = col.index() * NC;
+            const int colIndex = col * NC;
 
-                for (std::size_t i = 0; i < TVec::size(); ++i)
+            for (std::size_t i = 0; i < TVec::size(); ++i)
+            {
+                if (row < eigenMat.rows())
                 {
-                    if (row.index() < eigenMat.rows())
+                    const auto colInsertion = colIndex + i;
+                    if (colInsertion < (std::size_t)eigenMat.cols())
                     {
-                        const auto colInsertion = colIndex + i;
-                        if (colInsertion < (std::size_t)eigenMat.cols())
-                        {
-                            triplets.emplace_back(row.index(), colInsertion, vec[i]);
-                        }
-                        else
-                        {
-                            msg_error("CompressedRowSparseMatrixToEigenSparseVec") << "Trying to insert in col " << colInsertion << " whereas matrix size is " << eigenMat.rows() << "x" << eigenMat.cols();
-                        }
+                        triplets.emplace_back(row, colInsertion, vec[i]);
                     }
                     else
                     {
-                        msg_error("CompressedRowSparseMatrixToEigenSparseVec") << "Trying to insert in row " << row.index() << " whereas matrix size is " << eigenMat.rows() << "x" << eigenMat.cols();
+                        msg_error("CompressedRowSparseMatrixToEigenSparseVec") << "Trying to insert in col " << colInsertion << " whereas matrix size is " << eigenMat.rows() << "x" << eigenMat.cols();
                     }
                 }
-
+                else
+                {
+                    msg_error("CompressedRowSparseMatrixToEigenSparseVec") << "Trying to insert in row " << row << " whereas matrix size is " << eigenMat.rows() << "x" << eigenMat.cols();
+                }
             }
-        }
+        });
 
         eigenMat.setFromTriplets(triplets.begin(), triplets.end());
 
