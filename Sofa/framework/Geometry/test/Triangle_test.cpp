@@ -453,4 +453,50 @@ TEST(GeometryTriangle_test, rayIntersectionVec3)
     EXPECT_FALSE(sofa::geometry::Triangle::rayIntersection(a, b, c, origin, direction));
 }
 
+TEST(GeometryTriangle_test, segmentIntersectionInPlane)
+{
+    // Edge i is opposite to node i: edge 0 = (b, c), edge 1 = (c, a), edge 2 = (a, b). Same results expected at any scale.
+    for (const SReal scale : { 1e-9, 1e-4, 1., 1e4 })
+    {
+        const sofa::type::Vec3 a = sofa::type::Vec3(0., 0., 0.) * scale;
+        const sofa::type::Vec3 b = sofa::type::Vec3(1., 0., 0.) * scale;
+        const sofa::type::Vec3 c = sofa::type::Vec3(0., 1., 0.) * scale;
+        sofa::type::fixed_array<bool, 3> crossed;
+        sofa::type::Vec3 coefs;
+
+        // crossing edges 0 and 1, segment out of the triangle plane
+        EXPECT_TRUE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(-1., 0.25, 2.) * scale, sofa::type::Vec3(2., 0.25, -1.) * scale, crossed, coefs));
+        EXPECT_TRUE(crossed[0]);
+        EXPECT_TRUE(crossed[1]);
+        EXPECT_FALSE(crossed[2]);
+        EXPECT_NEAR(coefs[0], 0.75, 1e-9);
+        EXPECT_NEAR(coefs[1], 0.25, 1e-9);
+
+        // going through node c: edges 0 and 1 both give c
+        EXPECT_TRUE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(-1., 1., 0.) * scale, sofa::type::Vec3(2., 1., 0.) * scale, crossed, coefs));
+        EXPECT_TRUE(crossed[0]);
+        EXPECT_TRUE(crossed[1]);
+        EXPECT_FALSE(crossed[2]);
+        EXPECT_EQ(coefs[0], 0.);
+        EXPECT_EQ(coefs[1], 1.);
+
+        // starting inside the triangle: only edge 0
+        EXPECT_TRUE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(0.2, 0.2, 0.) * scale, sofa::type::Vec3(2., 0.2, 0.) * scale, crossed, coefs));
+        EXPECT_TRUE(crossed[0]);
+        EXPECT_FALSE(crossed[1]);
+        EXPECT_FALSE(crossed[2]);
+        EXPECT_NEAR(coefs[0], 0.8, 1e-9);
+
+        // along edge 2: not considered as crossing it, only its nodes on edges 0 and 1
+        EXPECT_TRUE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(-1., 0., 0.) * scale, sofa::type::Vec3(2., 0., 0.) * scale, crossed, coefs));
+        EXPECT_FALSE(crossed[2]);
+
+        // segment not reaching the triangle
+        EXPECT_FALSE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(2., 2., 0.) * scale, sofa::type::Vec3(3., 3., 0.) * scale, crossed, coefs));
+
+        // degenerated triangle
+        EXPECT_FALSE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, b * 2., sofa::type::Vec3(-1., 0.25, 0.) * scale, sofa::type::Vec3(2., 0.25, 0.) * scale, crossed, coefs));
+    }
+}
+
 }// namespace sofa
