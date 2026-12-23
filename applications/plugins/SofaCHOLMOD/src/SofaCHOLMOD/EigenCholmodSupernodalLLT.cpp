@@ -29,6 +29,7 @@
 #include <sofa/component/linearsolver/direct/EigenDirectSparseSolver.inl>
 
 #include <sofa/core/ObjectFactory.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -218,10 +219,10 @@ bool EigenCholmodSupernodalLLT<TBlockType>::addJMInvJtLocal(
     // Global row index of each (sparse) constraint row, used to scatter W back.
     std::vector<sofa::SignedIndex> jLocal2Global;
     jLocal2Global.reserve(J->rowSize());
-    for (auto jit = J->begin(), jitend = J->end(); jit != jitend; ++jit)
+    sofa::linearalgebra::forEachRow(*J, [&jLocal2Global](const sofa::SignedIndex row, const auto& /*cols*/)
     {
-        jLocal2Global.push_back(jit->first);
-    }
+        jLocal2Global.push_back(row);
+    });
 
     if (jLocal2Global.empty())
     {
@@ -236,13 +237,14 @@ bool EigenCholmodSupernodalLLT<TBlockType>::addJMInvJtLocal(
     m_Jt.setZero(n, m);
     {
         Eigen::Index col = 0;
-        for (auto jit = J->begin(), jitend = J->end(); jit != jitend; ++jit, ++col)
+        sofa::linearalgebra::forEachRow(*J, [this, &col](const auto /*row*/, const auto& cols)
         {
-            for (auto it = jit->second.begin(), itend = jit->second.end(); it != itend; ++it)
+            sofa::linearalgebra::forEachEntryInRow(cols, [this, col](const auto dof, const auto value)
             {
-                m_Jt(it->first, col) = it->second;
-            }
-        }
+                m_Jt(dof, col) = value;
+            });
+            ++col;
+        });
     }
 
     // 2. + 3. Z = L^{-1} * P * J^T, all m columns at once (permutation then supernodal

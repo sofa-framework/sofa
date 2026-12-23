@@ -37,6 +37,7 @@
 #include <sofa/core/MechanicalParams.h>
 
 #include <Eigen/Dense>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 #include <cstring>
 #include <istream>
@@ -374,9 +375,7 @@ void RigidMapping<TIn, TOut>::applyJT(const core::ConstraintParams * /*cparams*/
     const unsigned int numDofs = this->getFromModel()->getSize();
 
     // TODO the implementation on the new data structure could maybe be optimized
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachRow(in, [&](const auto rowId, const auto& cols)
     {
         for (unsigned int ito = 0; ito < numDofs; ito++)
         {
@@ -384,27 +383,26 @@ void RigidMapping<TIn, TOut>::applyJT(const core::ConstraintParams * /*cparams*/
             typename InDeriv::Rot omega = typename InDeriv::Rot();
             bool needToInsert = false;
 
-            for (typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+            linearalgebra::forEachEntryInRow(cols, [&](const auto dof, const OutDeriv& f)
             {
-                const unsigned int rigidIndex = getRigidIndex( colIt.index() );
+                const unsigned int rigidIndex = getRigidIndex( dof );
                 if(rigidIndex != ito)
-                    continue;
+                    return;
 
                 needToInsert = true;
-                const OutDeriv f = colIt.val();
                 v += Out::getDPos(f);
-                updateOmega(omega, f, m_rotatedPoints[colIt.index()]);
-            }
+                updateOmega(omega, f, m_rotatedPoints[dof]);
+            });
 
             if (needToInsert)
             {
                 const InDeriv result(v, omega);
 
-                typename InMatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+                auto o = out.writeLine(rowId);
                 o.addCol(ito, result);
             }
         }
-    }
+    });
 
     dmsg_info() << "new J on input  DOFs = " << out ;
 

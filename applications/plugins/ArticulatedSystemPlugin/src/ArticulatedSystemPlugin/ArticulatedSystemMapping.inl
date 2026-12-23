@@ -29,6 +29,7 @@
 #include <sofa/core/objectmodel/BaseContext.h>
 
 #include <sofa/simulation/Node.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace articulatedsystemplugin
 {
@@ -477,78 +478,61 @@ void ArticulatedSystemMapping<TIn, TInRoot, TOut>::applyJT( InMatrixDeriv& out, 
 
     const OutVecCoord& xto = m_toModel->read(core::vec_id::read_access::position)->getValue();
 
-    typename OutMatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename OutMatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    sofa::linearalgebra::forEachEntry(in, [&](const auto rowId, const int childIndex, const OutDeriv& valueConst)
     {
-        typename OutMatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename OutMatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
+        sofa::type::Vec<3,OutReal> C = xto[childIndex].getCenter();
+        type::vector< ArticulationCenter* > ACList = ahc->getAcendantList(childIndex);
+
+        type::vector< ArticulationCenter* >::const_iterator ac = ACList.begin();
+        type::vector< ArticulationCenter* >::const_iterator acEnd = ACList.end();
+
+        for (; ac != acEnd; ac++)
         {
-            typename InMatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+            type::vector< Articulation* > articulations = (*ac)->getArticulations();
 
-            while (colIt != colItEnd)
+            type::vector< Articulation* >::const_iterator a = articulations.begin();
+            type::vector< Articulation* >::const_iterator aEnd = articulations.end();
+
+            for (; a != aEnd; a++)
             {
-                int childIndex = colIt.index();
-                const OutDeriv valueConst = colIt.val();
+                int ind = (*a)->articulationIndex.getValue();
+                InDeriv data;
 
-                sofa::type::Vec<3,OutReal> C = xto[childIndex].getCenter();
-                type::vector< ArticulationCenter* > ACList = ahc->getAcendantList(childIndex);
+                sofa::type::Vec< 3, OutReal > axis = ArticulationAxis[ind]; // xto[parent].getOrientation().rotate((*a)->axis.getValue());
+                sofa::type::Vec< 3, Real > A = ArticulationPos[ind] ; // Vec<3,OutReal> posAc = (*ac)->globalPosition.getValue();
 
-                type::vector< ArticulationCenter* >::const_iterator ac = ACList.begin();
-                type::vector< ArticulationCenter* >::const_iterator acEnd = ACList.end();
+                OutDeriv T;
+                getVCenter(T) = getVCenter(valueConst);
+                getVOrientation(T) = getVOrientation(valueConst) + cross(C - A, getVCenter(valueConst));
 
-                for (; ac != acEnd; ac++)
+                if ((*a)->rotation.getValue())
                 {
-                    type::vector< Articulation* > articulations = (*ac)->getArticulations();
-
-                    type::vector< Articulation* >::const_iterator a = articulations.begin();
-                    type::vector< Articulation* >::const_iterator aEnd = articulations.end();
-
-                    for (; a != aEnd; a++)
-                    {
-                        int ind = (*a)->articulationIndex.getValue();
-                        InDeriv data;
-
-                        sofa::type::Vec< 3, OutReal > axis = ArticulationAxis[ind]; // xto[parent].getOrientation().rotate((*a)->axis.getValue());
-                        sofa::type::Vec< 3, Real > A = ArticulationPos[ind] ; // Vec<3,OutReal> posAc = (*ac)->globalPosition.getValue();
-
-                        OutDeriv T;
-                        getVCenter(T) = getVCenter(valueConst);
-                        getVOrientation(T) = getVOrientation(valueConst) + cross(C - A, getVCenter(valueConst));
-
-                        if ((*a)->rotation.getValue())
-                        {
-                            data = (InReal)dot(axis, getVOrientation(T));
-                        }
-
-                        if ((*a)->translation.getValue())
-                        {
-                            data = (InReal)dot(axis, getVCenter(T));
-                        }
-
-                        o.addCol(ind, data);
-                    }
+                    data = (InReal)dot(axis, getVOrientation(T));
                 }
 
-                if(m_fromRootModel && outRoot)
+                if ((*a)->translation.getValue())
                 {
-                    const OutVecCoord& xfromRoot = m_fromRootModel->read(core::vec_id::read_access::position)->getValue();
-                    sofa::type::Vec<3,OutReal> posRoot = xfromRoot[d_indexFromRoot.getValue()].getCenter();
-
-                    OutDeriv T;
-                    getVCenter(T) = getVCenter(valueConst);
-                    getVOrientation(T) = getVOrientation(valueConst) + cross(C - posRoot, getVCenter(valueConst));
-
-                    (*outRoot).writeLine(rowIt.index()).addCol(d_indexFromRoot.getValue(), T);
+                    data = (InReal)dot(axis, getVCenter(T));
                 }
 
-                ++colIt;
+                o.addCol(ind, data);
             }
         }
-    }
+
+        if(m_fromRootModel && outRoot)
+        {
+            const OutVecCoord& xfromRoot = m_fromRootModel->read(core::vec_id::read_access::position)->getValue();
+            sofa::type::Vec<3,OutReal> posRoot = xfromRoot[d_indexFromRoot.getValue()].getCenter();
+
+            OutDeriv T;
+            getVCenter(T) = getVCenter(valueConst);
+            getVOrientation(T) = getVOrientation(valueConst) + cross(C - posRoot, getVCenter(valueConst));
+
+            (*outRoot).writeLine(rowId).addCol(d_indexFromRoot.getValue(), T);
+        }
+    });
 }
 
 template <class TIn, class TInRoot, class TOut>

@@ -32,7 +32,7 @@ using namespace sofa::defaulttype;
 
 void registerFixedPlaneProjectiveConstraint(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("Project particles on a given plane.")
+    factory->registerObjects(core::ObjectRegistrationData("Prevent given particles from moving along the normal direction of a plane.")
         .add< FixedPlaneProjectiveConstraint<Rigid3Types> >()
         .add< FixedPlaneProjectiveConstraint<Vec3Types> >()
         .add< FixedPlaneProjectiveConstraint<Vec6Types> >());

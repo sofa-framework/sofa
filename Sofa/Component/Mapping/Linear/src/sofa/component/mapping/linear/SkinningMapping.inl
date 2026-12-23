@@ -27,6 +27,7 @@
 #include <sofa/helper/io/Mesh.h>
 #include <limits>
 #include <sofa/type/Vec.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 #include <string>
 #include <iostream>
@@ -305,27 +306,21 @@ void SkinningMapping<TIn, TOut>::applyJT ( const sofa::core::ConstraintParams* c
     sofa::helper::ReadAccessor<Data<type::vector<sofa::type::SVector<InReal> > > > m_weights  (d_weight );
     const sofa::helper::ReadAccessor<Data<type::vector<sofa::type::SVector<unsigned int> > > > index (d_index );
 
-    for (typename Out::MatrixDeriv::RowConstIterator childJacobian = childJacobians.begin(); childJacobian != childJacobians.end(); ++childJacobian)
+    linearalgebra::forEachEntry(childJacobians, [&](const auto rowId, const unsigned int childIndex, const OutDeriv& childJacobianVec)
     {
-        typename In::MatrixDeriv::RowIterator parentJacobian = parentJacobians.writeLine(childJacobian.index());
+        auto parentJacobian = parentJacobians.writeLine(rowId);
 
-        for (typename Out::MatrixDeriv::ColConstIterator childParticle = childJacobian.begin(); childParticle != childJacobian.end(); ++childParticle)
+        if(d_nbRef.getValue().size() == m_weights.size())
+            nbref = d_nbRef.getValue()[childIndex];
+
+        for ( unsigned int j=0; j<nbref && m_weights[childIndex][j]>0.; j++ )
         {
-            unsigned int childIndex = childParticle.index();
-            const OutDeriv& childJacobianVec = childParticle.val();
-
-            if(d_nbRef.getValue().size() == m_weights.size())
-                nbref = d_nbRef.getValue()[childIndex];
-
-            for ( unsigned int j=0; j<nbref && m_weights[childIndex][j]>0.; j++ )
-            {
-                InDeriv parentJacobianVec;
-                getLinear(parentJacobianVec)  += childJacobianVec * m_weights[childIndex][j];
-                getAngular(parentJacobianVec) += cross(f_rotatedPos[childIndex][j], childJacobianVec);
-                parentJacobian.addCol(index[childIndex][j],parentJacobianVec);
-            }
+            InDeriv parentJacobianVec;
+            getLinear(parentJacobianVec)  += childJacobianVec * m_weights[childIndex][j];
+            getAngular(parentJacobianVec) += cross(f_rotatedPos[childIndex][j], childJacobianVec);
+            parentJacobian.addCol(index[childIndex][j],parentJacobianVec);
         }
-    }
+    });
     outData.endEdit();
 }
 

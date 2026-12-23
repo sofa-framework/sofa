@@ -30,6 +30,7 @@
 #include <sofa/type/RGBAColor.h>
 #include <iostream>
 #include <sofa/type/vector_algorithm.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::component::constraint::projective
@@ -356,21 +357,17 @@ void PartialLinearMovementProjectiveConstraint<DataTypes>::projectJacobianMatrix
     projectResponseT<MatrixDeriv>(c.wref(),
         [](MatrixDeriv& res, const unsigned int index, const VecBool& btype)
         {
-            auto itRow = res.begin();
-            auto itRowEnd = res.end();
-
-            while (itRow != itRowEnd)
+            // only the values of stored entries are modified: the traversal remains valid
+            linearalgebra::forEachEntry(res, [&](const auto row, const auto dof, const Deriv& value)
             {
-                for (auto colIt = itRow.begin(); colIt != itRow.end(); colIt++)
+                if (index == (unsigned int)dof)
                 {
-                    if (index == (unsigned int)colIt.index())
-                    {
-                        Deriv b = colIt.val();
-                        for (unsigned int j = 0; j < btype.size(); j++) if (btype[j]) b[j] = 0.0;
-                        res.writeLine(itRow.index()).setCol(colIt.index(), b);
-                    }
+                    Deriv b = value;
+                    for (unsigned int j = 0; j < btype.size(); j++)
+                        if (btype[j]) b[j] = 0.0;
+                    res.writeLine(row).setCol(dof, b);
                 }
-            }
+            });
         });
 }
 

@@ -24,6 +24,7 @@
 #include <sofa/core/behavior/BaseLocalMassMatrix.h>
 #include <sofa/helper/IotaView.h>
 #include <sofa/helper/ScopedAdvancedTimer.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mass
 {
@@ -287,21 +288,13 @@ void BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::buildMassMatrix
     if (this->isComponentStateInvalid())
         return;
 
-    for (std::size_t xi = 0; xi < m_globalMatrix.rowIndex.size(); ++xi)
+    linearalgebra::forEachEntry(m_globalMatrix, [&](const auto rowId, const auto columnId, const auto& value)
     {
-        const auto rowId = m_globalMatrix.rowIndex[xi];
-        typename GlobalMatrixType::Range rowRange(m_globalMatrix.rowBegin[xi], m_globalMatrix.rowBegin[xi + 1]);
-        for (typename GlobalMatrixType::Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)
+        for (typename GlobalMatrixType::Index d = 0; d < static_cast<typename GlobalMatrixType::Index>(field_dimensions); ++d)
         {
-            const auto columnId = m_globalMatrix.colsIndex[xj];
-            const auto& value = m_globalMatrix.colsValue[xj];
-
-            for (typename GlobalMatrixType::Index d = 0; d < static_cast<typename GlobalMatrixType::Index>(field_dimensions); ++d)
-            {
-                matrices->add(rowId * field_dimensions + d, columnId * field_dimensions + d, value);
-            }
+            matrices->add(rowId * field_dimensions + d, columnId * field_dimensions + d, value);
         }
-    }
+    });
 }
 
 template <class TDataTypes, class TSpatialTypes, class TElementType>
@@ -318,18 +311,10 @@ void BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::addMDx(const co
     auto result = sofa::helper::getWriteAccessor(f);
     const auto dxAccessor = sofa::helper::getReadAccessor(dx);
 
-    for (std::size_t xi = 0; xi < m_globalMatrix.rowIndex.size(); ++xi)
+    linearalgebra::forEachEntry(m_globalMatrix, [&](const auto rowId, const auto columnId, const auto& value)
     {
-        const auto rowId = m_globalMatrix.rowIndex[xi];
-        typename GlobalMatrixType::Range rowRange(m_globalMatrix.rowBegin[xi], m_globalMatrix.rowBegin[xi + 1]);
-        for (typename GlobalMatrixType::Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)
-        {
-            const auto columnId = m_globalMatrix.colsIndex[xj];
-            const auto& value = m_globalMatrix.colsValue[xj];
-
-            result[rowId] += (factor * value) * dxAccessor[columnId];
-        }
-    }
+        result[rowId] += (factor * value) * dxAccessor[columnId];
+    });
 }
 
 template <class TDataTypes, class TSpatialTypes, class TElementType>
@@ -352,22 +337,13 @@ void BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::doSolveLinearSy
     auto accAccessor = sofa::helper::getWriteAccessor(a);
     const auto fAccessor = sofa::helper::getReadAccessor(f);
 
-    for (std::size_t xi = 0; xi < m_globalMatrix.rowIndex.size(); ++xi)
+    linearalgebra::forEachEntry(m_globalMatrix, [&](const auto rowId, const auto columnId, const auto& value)
     {
-        const auto rowId = m_globalMatrix.rowIndex[xi];
-        typename GlobalMatrixType::Range rowRange(
-            m_globalMatrix.rowBegin[xi], m_globalMatrix.rowBegin[xi + 1]);
-
-        for (typename GlobalMatrixType::Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)
+        if (columnId == rowId) // diagonal is guaranteed to exist when lumped
         {
-            const auto columnId = m_globalMatrix.colsIndex[xj];
-            if (columnId == rowId) // diagonal is guaranteed to exist when lumped
-            {
-                const auto& value = m_globalMatrix.colsValue[xj];
-                accAccessor[rowId] = fAccessor[rowId] / value;
-            }
+            accAccessor[rowId] = fAccessor[rowId] / value;
         }
-    }
+    });
 }
 
 template <class TDataTypes, class TSpatialTypes, class TElementType>
@@ -383,18 +359,10 @@ SReal BaseFEMMassMatrix<TDataTypes, TSpatialTypes, TElementType>::getKineticEner
     SReal kineticEnergy = 0.0;
     auto vAccessor = sofa::helper::getReadAccessor(v);
 
-    for (std::size_t xi = 0; xi < m_globalMatrix.rowIndex.size(); ++xi)
+    linearalgebra::forEachEntry(m_globalMatrix, [&](const auto rowId, const auto columnId, const auto& value)
     {
-        const auto rowId = m_globalMatrix.rowIndex[xi];
-        typename GlobalMatrixType::Range rowRange(m_globalMatrix.rowBegin[xi], m_globalMatrix.rowBegin[xi + 1]);
-        for (typename GlobalMatrixType::Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)
-        {
-            const auto columnId = m_globalMatrix.colsIndex[xj];
-            const auto& value = m_globalMatrix.colsValue[xj];
-
-            kineticEnergy += sofa::type::dot(vAccessor[rowId], vAccessor[columnId] * value);
-        }
-    }
+        kineticEnergy += sofa::type::dot(vAccessor[rowId], vAccessor[columnId] * value);
+    });
 
     return kineticEnergy / 2_sreal;
 }

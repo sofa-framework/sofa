@@ -26,6 +26,7 @@
 #include <sofa/helper/io/SphereLoader.h>
 #include <sofa/helper/io/Mesh.h>
 #include <string>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -209,50 +210,36 @@ void BeamLinearMapping<TIn, TOut>::applyJT(const core::ConstraintParams * /*cpar
 
     const typename In::VecCoord& x = this->fromModel->read(core::vec_id::read_access::position)->getValue();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const Deriv& data)
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out->writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out->writeLine(rowIt.index());
+        // computation of (Jt.n)
+        // interpolation
+        Coord inpos = points[indexIn];
+        int in0 = helper::rfloor(inpos[0]);
+        if (in0<0)
+            in0 = 0;
+        else if (in0 > (int)x.size()-2)
+            in0 = x.size()-2;
+        inpos[0] -= in0;
+        Real fact = (Real)inpos[0];
+        fact = (Real)3.0*(fact*fact) - (Real)2.0*(fact*fact*fact);
 
-            // computation of (Jt.n)
-            for (typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                unsigned int indexIn = colIt.index();
-                Deriv data = (Deriv) colIt.val();
+        // weighted value of the constraint direction
+        Deriv w_n = data;
 
-                // interpolation
-                Coord inpos = points[indexIn];
-                int in0 = helper::rfloor(inpos[0]);
-                if (in0<0)
-                    in0 = 0;
-                else if (in0 > (int)x.size()-2)
-                    in0 = x.size()-2;
-                inpos[0] -= in0;
-                Real fact = (Real)inpos[0];
-                fact = (Real)3.0*(fact*fact) - (Real)2.0*(fact*fact*fact);
+        // Compute the mapped Constraint on the beam nodes
+        InDeriv direction0;
+        getVCenter(direction0) = w_n * (1-fact);
+        getVOrientation(direction0) = cross(rotatedPoints0[indexIn], w_n) * (1-fact);
+        InDeriv direction1;
+        getVCenter(direction1) = w_n * (fact);
+        getVOrientation(direction1) = cross(rotatedPoints1[indexIn], w_n) * (fact);
 
-                // weighted value of the constraint direction
-                Deriv w_n = data;
-
-                // Compute the mapped Constraint on the beam nodes
-                InDeriv direction0;
-                getVCenter(direction0) = w_n * (1-fact);
-                getVOrientation(direction0) = cross(rotatedPoints0[indexIn], w_n) * (1-fact);
-                InDeriv direction1;
-                getVCenter(direction1) = w_n * (fact);
-                getVOrientation(direction1) = cross(rotatedPoints1[indexIn], w_n) * (fact);
-
-                o.addCol(in0, direction0);
-                o.addCol(in0+1, direction1);
-            }
-        }
-    }
+        o.addCol(in0, direction0);
+        o.addCol(in0+1, direction1);
+    });
 }
 
 

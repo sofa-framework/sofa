@@ -23,6 +23,7 @@
 #include <sofa/component/mapping/linear/Mesh2PointMechanicalMapping.h>
 
 #include <sofa/component/mapping/linear/Mesh2PointTopologicalMapping.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::component::mapping::linear
@@ -430,249 +431,232 @@ void Mesh2PointMechanicalMapping<TIn, TOut>::applyJT(const core::ConstraintParam
     const core::topology::BaseMeshTopology::SeqTetrahedra& tetrahedra = l_inputTopology->getTetrahedra();
     const core::topology::BaseMeshTopology::SeqHexahedra& hexahedra = l_inputTopology->getHexahedra();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const Index indexIn, const OutDeriv& data)
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
+        std::pair< Mesh2PointTopologicalMapping::Element, int> source = pointSource[indexIn];
+
+        switch (source.first)
         {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        case Mesh2PointTopologicalMapping::POINT:
+        {
+            o.addCol(source.second, data);
 
-            while (colIt != colItEnd)
-            {
-                const Index indexUIn = colIt.index();
-                const OutDeriv data = colIt.val();
-                std::pair< Mesh2PointTopologicalMapping::Element, int> source = pointSource[indexUIn];
-                const Index indexIn = indexUIn;
-
-                switch (source.first)
-                {
-                case Mesh2PointTopologicalMapping::POINT:
-                {
-                    o.addCol(source.second, data);
-
-                    break;
-                }
-                case Mesh2PointTopologicalMapping::EDGE:
-                {
-                    core::topology::BaseMeshTopology::Edge e = edges[source.second];
-                    typename In::Deriv f = data;
-
-                    double fx = 0;
-
-                    if (l_topologicalMapping->getEdgeBaryCoords().size() == 1)
-                    {
-                        fx = l_topologicalMapping->getEdgeBaryCoords()[0][0];
-                    }
-                    else
-                    {
-                        const auto& edgeMap = l_topologicalMapping->getPointsMappedFromEdge();
-                        bool err = true;
-                        for(Size i = 0; i < edgeMap[source.second].size(); ++i)
-                        {
-                            if (edgeMap[source.second][i] == indexIn)
-                            {
-                                fx = l_topologicalMapping->getEdgeBaryCoords()[i][0];
-                                err = false;
-                                break;
-                            }
-                        }
-                        if (err)
-                        {
-                            msg_error() <<" wrong source edge / destination point association" ;
-                        }
-                    }
-
-                    o.addCol(e[0], f * (1 - fx));
-                    o.addCol(e[1], f * fx);
-
-                    break;
-                }
-                case Mesh2PointTopologicalMapping::TRIANGLE:
-                {
-                    core::topology::BaseMeshTopology::Triangle t = triangles[source.second];
-                    typename In::Deriv f = data;
-
-                    double fx = 0;
-                    double fy = 0;
-
-                    if (l_topologicalMapping->getTriangleBaryCoords().size() == 1)
-                    {
-                        fx = l_topologicalMapping->getTriangleBaryCoords()[0][0];
-                        fy = l_topologicalMapping->getTriangleBaryCoords()[0][1];
-                    }
-                    else
-                    {
-                        const auto& triangleMap = l_topologicalMapping->getPointsMappedFromTriangle();
-                        bool err = true;
-                        for(Size i = 0; i < triangleMap[source.second].size(); ++i)
-                        {
-                            if (triangleMap[source.second][i] == indexIn)
-                            {
-                                fx = l_topologicalMapping->getTriangleBaryCoords()[i][0];
-                                fy = l_topologicalMapping->getTriangleBaryCoords()[i][1];
-                                err = false;
-                                break;
-                            }
-                        }
-                        if (err)
-                        {
-                            msg_error() << " wrong source triangle / destination point association" ;
-                        }
-                    }
-
-                    o.addCol(t[0], f * (1 - fx - fy));
-                    o.addCol(t[1], f * fx);
-                    o.addCol(t[2], f * fy);
-
-                    break;
-                }
-                case Mesh2PointTopologicalMapping::QUAD:
-                {
-                    core::topology::BaseMeshTopology::Quad q = quads[source.second];
-                    typename In::Deriv f = data;
-
-                    double fx = 0;
-                    double fy = 0;
-
-                    if (l_topologicalMapping->getQuadBaryCoords().size() == 1)
-                    {
-                        fx = l_topologicalMapping->getQuadBaryCoords()[0][0];
-                        fy = l_topologicalMapping->getQuadBaryCoords()[0][1];
-                    }
-                    else
-                    {
-                        const auto& quadMap = l_topologicalMapping->getPointsMappedFromQuad();
-                        bool err = true;
-                        for(Size i = 0; i < quadMap[source.second].size(); ++i)
-                        {
-                            if (quadMap[source.second][i] == indexIn)
-                            {
-                                fx = l_topologicalMapping->getQuadBaryCoords()[i][0];
-                                fy = l_topologicalMapping->getQuadBaryCoords()[i][1];
-                                err = false;
-                                break;
-                            }
-                        }
-                        if (err)
-                        {
-                            msg_error() << " wrong source quad / destination point association" ;
-                        }
-                    }
-
-                    o.addCol(q[0], f * ((1-fx) * (1-fy)));
-                    o.addCol(q[1], f * (fx * (1-fy)));
-					o.addCol(q[2], f * ((1-fx) * fy));
-					o.addCol(q[3], f * (fx * fy));
-
-                    break;
-                }
-                case Mesh2PointTopologicalMapping::TETRA:
-                {
-                    core::topology::BaseMeshTopology::Tetra t = tetrahedra[source.second];
-                    typename In::Deriv f = data;
-
-                    double fx = 0;
-                    double fy = 0;
-                    double fz = 0;
-
-                    if (l_topologicalMapping->getTetraBaryCoords().size() == 1)
-                    {
-                        fx = l_topologicalMapping->getTetraBaryCoords()[0][0];
-                        fy = l_topologicalMapping->getTetraBaryCoords()[0][1];
-                        fz = l_topologicalMapping->getTetraBaryCoords()[0][2];
-                    }
-                    else
-                    {
-                        const auto& tetraMap = l_topologicalMapping->getPointsMappedFromTetra();
-                        bool err = true;
-                        for(Size i = 0; i < tetraMap[source.second].size(); ++i)
-                        {
-                            if (tetraMap[source.second][i] == indexIn)
-                            {
-                                fx = l_topologicalMapping->getTetraBaryCoords()[i][0];
-                                fy = l_topologicalMapping->getTetraBaryCoords()[i][1];
-                                fz = l_topologicalMapping->getTetraBaryCoords()[i][2];
-                                err = false;
-                                break;
-                            }
-                        }
-                        if (err)
-                        {
-                            msg_error() << " wrong source tetra / destination point association" ;
-                        }
-                    }
-
-                    o.addCol(t[0], f * (1-fx-fy-fz));
-                    o.addCol(t[1], f * fx);
-					o.addCol(t[2], f * fy);
-					o.addCol(t[3], f * fz);
-
-                    break;
-                }
-                case Mesh2PointTopologicalMapping::HEXA:
-                {
-                    core::topology::BaseMeshTopology::Hexa h = hexahedra[source.second];
-                    typename In::Deriv f = data;
-
-                    double fx = 0;
-                    double fy = 0;
-                    double fz = 0;
-                    if (l_topologicalMapping->getHexaBaryCoords().size() == 1)
-                    {
-                        fx = l_topologicalMapping->getHexaBaryCoords()[0][0];
-                        fy = l_topologicalMapping->getHexaBaryCoords()[0][1];
-                        fz = l_topologicalMapping->getHexaBaryCoords()[0][2];
-                    }
-                    else
-                    {
-                        const auto& hexaMap = l_topologicalMapping->getPointsMappedFromHexa();
-                        bool err = true;
-                        for(Size i = 0; i < hexaMap[source.second].size(); ++i)
-                        {
-                            if (hexaMap[source.second][i] == indexIn)
-                            {
-                                fx = l_topologicalMapping->getHexaBaryCoords()[i][0];
-                                fy = l_topologicalMapping->getHexaBaryCoords()[i][1];
-                                fz = l_topologicalMapping->getHexaBaryCoords()[i][2];
-                                err = false;
-                                break;
-                            }
-                        }
-                        if (err)
-                        {
-                            msg_error() << " wrong source hexa / destination point association" ;
-                        }
-                    }
-
-                    const double oneMinFx = 1 - fx;
-                    const double oneMinFy = 1 - fy;
-                    const double oneMinFz = 1 - fz;
-
-                    o.addCol(h[0] , f * oneMinFx * oneMinFy * oneMinFz);
-                    o.addCol(h[1] , f * fx * oneMinFy * oneMinFz);
-					o.addCol(h[3] , f * oneMinFx * fy * oneMinFz);
-					o.addCol(h[2] , f * fx * fy * oneMinFz);
-					o.addCol(h[4] , f * oneMinFx * oneMinFy * fz);
-					o.addCol(h[5] , f * fx * oneMinFy * fz);
-					o.addCol(h[6] , f * fx * fy * fz);
-					o.addCol(h[7] , f * oneMinFx * fy * fz);
-
-                    break;
-                }
-                default:
-
-                    break;
-                }
-
-                ++colIt;
-            }
+            break;
         }
-    }
+        case Mesh2PointTopologicalMapping::EDGE:
+        {
+            core::topology::BaseMeshTopology::Edge e = edges[source.second];
+            typename In::Deriv f = data;
+
+            double fx = 0;
+
+            if (l_topologicalMapping->getEdgeBaryCoords().size() == 1)
+            {
+                fx = l_topologicalMapping->getEdgeBaryCoords()[0][0];
+            }
+            else
+            {
+                const auto& edgeMap = l_topologicalMapping->getPointsMappedFromEdge();
+                bool err = true;
+                for(Size i = 0; i < edgeMap[source.second].size(); ++i)
+                {
+                    if (edgeMap[source.second][i] == indexIn)
+                    {
+                        fx = l_topologicalMapping->getEdgeBaryCoords()[i][0];
+                        err = false;
+                        break;
+                    }
+                }
+                if (err)
+                {
+                    msg_error() <<" wrong source edge / destination point association" ;
+                }
+            }
+
+            o.addCol(e[0], f * (1 - fx));
+            o.addCol(e[1], f * fx);
+
+            break;
+        }
+        case Mesh2PointTopologicalMapping::TRIANGLE:
+        {
+            core::topology::BaseMeshTopology::Triangle t = triangles[source.second];
+            typename In::Deriv f = data;
+
+            double fx = 0;
+            double fy = 0;
+
+            if (l_topologicalMapping->getTriangleBaryCoords().size() == 1)
+            {
+                fx = l_topologicalMapping->getTriangleBaryCoords()[0][0];
+                fy = l_topologicalMapping->getTriangleBaryCoords()[0][1];
+            }
+            else
+            {
+                const auto& triangleMap = l_topologicalMapping->getPointsMappedFromTriangle();
+                bool err = true;
+                for(Size i = 0; i < triangleMap[source.second].size(); ++i)
+                {
+                    if (triangleMap[source.second][i] == indexIn)
+                    {
+                        fx = l_topologicalMapping->getTriangleBaryCoords()[i][0];
+                        fy = l_topologicalMapping->getTriangleBaryCoords()[i][1];
+                        err = false;
+                        break;
+                    }
+                }
+                if (err)
+                {
+                    msg_error() << " wrong source triangle / destination point association" ;
+                }
+            }
+
+            o.addCol(t[0], f * (1 - fx - fy));
+            o.addCol(t[1], f * fx);
+            o.addCol(t[2], f * fy);
+
+            break;
+        }
+        case Mesh2PointTopologicalMapping::QUAD:
+        {
+            core::topology::BaseMeshTopology::Quad q = quads[source.second];
+            typename In::Deriv f = data;
+
+            double fx = 0;
+            double fy = 0;
+
+            if (l_topologicalMapping->getQuadBaryCoords().size() == 1)
+            {
+                fx = l_topologicalMapping->getQuadBaryCoords()[0][0];
+                fy = l_topologicalMapping->getQuadBaryCoords()[0][1];
+            }
+            else
+            {
+                const auto& quadMap = l_topologicalMapping->getPointsMappedFromQuad();
+                bool err = true;
+                for(Size i = 0; i < quadMap[source.second].size(); ++i)
+                {
+                    if (quadMap[source.second][i] == indexIn)
+                    {
+                        fx = l_topologicalMapping->getQuadBaryCoords()[i][0];
+                        fy = l_topologicalMapping->getQuadBaryCoords()[i][1];
+                        err = false;
+                        break;
+                    }
+                }
+                if (err)
+                {
+                    msg_error() << " wrong source quad / destination point association" ;
+                }
+            }
+
+            o.addCol(q[0], f * ((1-fx) * (1-fy)));
+            o.addCol(q[1], f * (fx * (1-fy)));
+			o.addCol(q[2], f * ((1-fx) * fy));
+			o.addCol(q[3], f * (fx * fy));
+
+            break;
+        }
+        case Mesh2PointTopologicalMapping::TETRA:
+        {
+            core::topology::BaseMeshTopology::Tetra t = tetrahedra[source.second];
+            typename In::Deriv f = data;
+
+            double fx = 0;
+            double fy = 0;
+            double fz = 0;
+
+            if (l_topologicalMapping->getTetraBaryCoords().size() == 1)
+            {
+                fx = l_topologicalMapping->getTetraBaryCoords()[0][0];
+                fy = l_topologicalMapping->getTetraBaryCoords()[0][1];
+                fz = l_topologicalMapping->getTetraBaryCoords()[0][2];
+            }
+            else
+            {
+                const auto& tetraMap = l_topologicalMapping->getPointsMappedFromTetra();
+                bool err = true;
+                for(Size i = 0; i < tetraMap[source.second].size(); ++i)
+                {
+                    if (tetraMap[source.second][i] == indexIn)
+                    {
+                        fx = l_topologicalMapping->getTetraBaryCoords()[i][0];
+                        fy = l_topologicalMapping->getTetraBaryCoords()[i][1];
+                        fz = l_topologicalMapping->getTetraBaryCoords()[i][2];
+                        err = false;
+                        break;
+                    }
+                }
+                if (err)
+                {
+                    msg_error() << " wrong source tetra / destination point association" ;
+                }
+            }
+
+            o.addCol(t[0], f * (1-fx-fy-fz));
+            o.addCol(t[1], f * fx);
+			o.addCol(t[2], f * fy);
+			o.addCol(t[3], f * fz);
+
+            break;
+        }
+        case Mesh2PointTopologicalMapping::HEXA:
+        {
+            core::topology::BaseMeshTopology::Hexa h = hexahedra[source.second];
+            typename In::Deriv f = data;
+
+            double fx = 0;
+            double fy = 0;
+            double fz = 0;
+            if (l_topologicalMapping->getHexaBaryCoords().size() == 1)
+            {
+                fx = l_topologicalMapping->getHexaBaryCoords()[0][0];
+                fy = l_topologicalMapping->getHexaBaryCoords()[0][1];
+                fz = l_topologicalMapping->getHexaBaryCoords()[0][2];
+            }
+            else
+            {
+                const auto& hexaMap = l_topologicalMapping->getPointsMappedFromHexa();
+                bool err = true;
+                for(Size i = 0; i < hexaMap[source.second].size(); ++i)
+                {
+                    if (hexaMap[source.second][i] == indexIn)
+                    {
+                        fx = l_topologicalMapping->getHexaBaryCoords()[i][0];
+                        fy = l_topologicalMapping->getHexaBaryCoords()[i][1];
+                        fz = l_topologicalMapping->getHexaBaryCoords()[i][2];
+                        err = false;
+                        break;
+                    }
+                }
+                if (err)
+                {
+                    msg_error() << " wrong source hexa / destination point association" ;
+                }
+            }
+
+            const double oneMinFx = 1 - fx;
+            const double oneMinFy = 1 - fy;
+            const double oneMinFz = 1 - fz;
+
+            o.addCol(h[0] , f * oneMinFx * oneMinFy * oneMinFz);
+            o.addCol(h[1] , f * fx * oneMinFy * oneMinFz);
+			o.addCol(h[3] , f * oneMinFx * fy * oneMinFz);
+			o.addCol(h[2] , f * fx * fy * oneMinFz);
+			o.addCol(h[4] , f * oneMinFx * oneMinFy * fz);
+			o.addCol(h[5] , f * fx * oneMinFy * fz);
+			o.addCol(h[6] , f * fx * fy * fz);
+			o.addCol(h[7] , f * oneMinFx * fy * fz);
+
+            break;
+        }
+        default:
+
+            break;
+        }
+    });
 
     dOut.endEdit();
 }

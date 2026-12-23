@@ -24,6 +24,7 @@
 #include <sofa/component/mapping/linear/LineSetSkinningMapping.h>
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/type/RGBAColor.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -321,40 +322,23 @@ void LineSetSkinningMapping<TIn, TOut>::applyJT( const sofa::core::ConstraintPar
     const OutMatrixDeriv& in = inData.getValue();
     const InVecCoord& xfrom = this->fromModel->read(core::vec_id::read_access::position)->getValue();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int verticeIndex, const OutDeriv& data)
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
+        //printf(" normal : %f %f %f",d.x(), d.y(), d.z());
+        for (unsigned int lineInfluencedIndex = 0; lineInfluencedIndex < linesInfluencedByVertice[verticeIndex].size(); lineInfluencedIndex++)
         {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+            influencedLineType iline = linesInfluencedByVertice[verticeIndex][lineInfluencedIndex];
+            type::Vec<3,Real> IP = xfrom[m_topology->getLine(iline.lineIndex)[0]].getOrientation().rotate(iline.position);
+            InDeriv direction;
+            getVCenter(direction) = data * iline.weight;
+            //printf("\n Weighted normal : %f %f %f",direction.getVCenter().x(), direction.getVCenter().y(), direction.getVCenter().z());
+            getVOrientation(direction) = IP.cross(data) * iline.weight;
 
-            while (colIt != colItEnd)
-            {
-                const OutDeriv data = colIt.val();
-                const unsigned int verticeIndex = colIt.index();
-
-                //printf(" normal : %f %f %f",d.x(), d.y(), d.z());
-                for (unsigned int lineInfluencedIndex = 0; lineInfluencedIndex < linesInfluencedByVertice[verticeIndex].size(); lineInfluencedIndex++)
-                {
-                    influencedLineType iline = linesInfluencedByVertice[verticeIndex][lineInfluencedIndex];
-                    type::Vec<3,Real> IP = xfrom[m_topology->getLine(iline.lineIndex)[0]].getOrientation().rotate(iline.position);
-                    InDeriv direction;
-                    getVCenter(direction) = data * iline.weight;
-                    //printf("\n Weighted normal : %f %f %f",direction.getVCenter().x(), direction.getVCenter().y(), direction.getVCenter().z());
-                    getVOrientation(direction) = IP.cross(data) * iline.weight;
-
-                    o.addCol(m_topology->getLine(iline.lineIndex)[0], direction);
-                }
-
-                ++colIt;
-            }
+            o.addCol(m_topology->getLine(iline.lineIndex)[0], direction);
         }
-    }
+    });
 
     outData.endEdit();
 }
