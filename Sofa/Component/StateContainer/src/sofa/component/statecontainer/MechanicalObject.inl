@@ -25,6 +25,7 @@
 #include <sofa/core/ConstraintParams.h>
 #include <sofa/core/behavior/MechanicalState.inl>
 #include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/core/ConstraintParams.h>
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/topology/BaseTopology.h>
@@ -33,6 +34,12 @@
 #include <sofa/helper/accessor.h>
 #include <sofa/simulation/Node.h>
 #include <sofa/defaulttype/DataTypeOperations.h>
+#include <sofa/core/ObjectFactory.h>
+#include <sofa/core/objectmodel/BaseObjectDescription.h>
+#include <sofa/helper/StringUtils.h>
+
+#include <map>
+#include <sstream>
 
 #ifdef SOFA_DUMP_VISITOR_INFO
 #include <sofa/simulation/Visitor.h>
@@ -148,14 +155,14 @@ MechanicalObject<DataTypes>::MechanicalObject()
     , reset_velocity(initData(&reset_velocity, "reset_velocity", "reset velocity coordinates of the degrees of freedom"))
     , restScale(initData(&restScale, 1.0_sreal, "restScale", "optional scaling of rest position coordinates (to simulated pre-existing internal tension).(default = 1.0)"))
     , d_useTopology(initData(&d_useTopology, true, "useTopology", "Shall this object rely on any active topology to initialize its size and positions"))
-    , showObject(initData(&showObject, (bool) false, "showObject", "Show objects. (default=false)"))
-    , showObjectScale(initData(&showObjectScale, 0.1f, "showObjectScale", "Scale for object display. (default=0.1)"))
-    , showIndices(initData(&showIndices, (bool) false, "showIndices", "Show indices. (default=false)"))
-    , showIndicesScale(initData(&showIndicesScale, 1.0f, "showIndicesScale", "Scaling factor for indices display size. Indices are auto-scaled to maintain a constant screen size."))
-    , showVectors(initData(&showVectors, (bool) false, "showVectors", "Show velocity. (default=false)"))
-    , showVectorsScale(initData(&showVectorsScale, 0.0001f, "showVectorsScale", "Scale for vectors display. (default=0.0001)"))
-    , drawMode(initData(&drawMode,0,"drawMode","The way vectors will be drawn:\n- 0: Line\n- 1:Cylinder\n- 2: Arrow.\n\nThe DOFS will be drawn:\n- 0: point\n- >1: sphere. (default=0)"))
-    , d_color(initData(&d_color, type::RGBAColor::white(), "showColor", "Color for object display. (default=[1 1 1 1])"))
+    , showObject(initData(&showObject, (bool) false, "showObject", "DEPRECATED, use VisualPointCloud instead. Show objects. (default=false)"))
+    , showObjectScale(initData(&showObjectScale, 0.1f, "showObjectScale", "DEPRECATED, use VisualPointCloud instead. Scale for object display. (default=0.1)"))
+    , showIndices(initData(&showIndices, (bool) false, "showIndices", "DEPRECATED, use VisualPointCloud instead. Show indices. (default=false)"))
+    , showIndicesScale(initData(&showIndicesScale, 1.0f, "showIndicesScale", "DEPRECATED, use VisualPointCloud instead. Scaling factor for indices display size. Indices are auto-scaled to maintain a constant screen size."))
+    , showVectors(initData(&showVectors, (bool) false, "showVectors", "DEPRECATED, use VisualVectorField instead. Show velocity. (default=false)"))
+    , showVectorsScale(initData(&showVectorsScale, 0.0001f, "showVectorsScale", "DEPRECATED, use VisualVectorField instead. Scale for vectors display. (default=0.0001)"))
+    , drawMode(initData(&drawMode,0,"drawMode","DEPRECATED, use VisualPointCloud and VisualVectorField instead. The way vectors will be drawn:\n- 0: Line\n- 1:Cylinder\n- 2: Arrow.\n\nThe DOFS will be drawn:\n- 0: point\n- >1: sphere. (default=0)"))
+    , d_color(initData(&d_color, type::RGBAColor::white(), "showColor", "DEPRECATED, use VisualPointCloud and VisualVectorField instead. Color for object display. (default=[1 1 1 1])"))
     , translation(initData(&translation, type::Vec3(), "translation", "Translation of the DOFs"))
     , rotation(initData(&rotation, type::Vec3(), "rotation", "Rotation of the DOFs"))
     , scale(initData(&scale, type::Vec3(1_sreal, 1_sreal, 1_sreal), "scale3d", "Scale of the DOFs in 3 dimensions"))
@@ -338,6 +345,10 @@ void MechanicalObject<DataTypes>::parse ( sofa::core::objectmodel::BaseObjectDes
                                       (SReal)arg->getAttributeAsFloat("dy2",0.0),
                                       (SReal)arg->getAttributeAsFloat("dz2",0.0)));
     }
+
+    // Done at parse time (and not at init) so that the replacement components are added to
+    // the node during the scene creation, and not while a visitor iterates over its objects.
+    createVisualComponentsFromDeprecatedData();
 }
 
 
@@ -839,20 +850,13 @@ void MechanicalObject<DataTypes>::copyToBaseMatrix(linearalgebra::BaseMatrix* de
         else //generic case
         {
             //no modification of the size
-            for (MatrixDerivRowConstIterator rowIt = matrix.begin(); rowIt != matrix.end(); ++rowIt)
+            linearalgebra::forEachEntry(matrix, [dest, offset](const auto cid, const auto dof, const Deriv& n)
             {
-                const int cid = rowIt.index();
-                for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+                for (unsigned int r = 0; r < Deriv::size(); ++r)
                 {
-                    const unsigned int dof = colIt.index();
-                    const Deriv n = colIt.val();
-
-                    for (unsigned int r = 0; r < Deriv::size(); ++r)
-                    {
-                        dest->add(cid, offset + dof * Deriv::size() + r, n[r]);
-                    }
+                    dest->add(cid, offset + dof * Deriv::size() + r, n[r]);
                 }
-            }
+            });
         }
     }
     else
@@ -1244,7 +1248,7 @@ SReal MechanicalObject<DataTypes>::compareVec(core::ConstVecId vecId, std::istre
     unsigned int count=0;
     while (compare_ref >> value_ref && compare_cur >> value_cur )
     {
-        error += abs(static_cast<SReal>(value_ref)-static_cast<SReal>(value_cur));
+        error += std::abs(static_cast<SReal>(value_ref)-static_cast<SReal>(value_cur));
         count ++;
     }
     if( count == 0 ) return 0; //both vector are empty, so we return 0;
@@ -2243,28 +2247,16 @@ template <class DataTypes>
 void MechanicalObject<DataTypes>::getConstraintJacobian(const core::ConstraintParams* cParams, sofa::linearalgebra::BaseMatrix* J,unsigned int & off)
 {
     // Compute J
-    const auto N = Deriv::size();
+    static constexpr auto N = Deriv::size();
     const MatrixDeriv& matrix = cParams->readJ(this)->getValue();
 
-    MatrixDerivRowConstIterator rowItEnd = matrix.end();
-
-    for (MatrixDerivRowConstIterator rowIt = matrix.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(matrix, [J, off](const auto cid, const auto dof, const Deriv& n)
     {
-        const int cid = rowIt.index();
-
-        MatrixDerivColConstIterator colItEnd = rowIt.end();
-
-        for (MatrixDerivColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
+        for (unsigned int r = 0; r < N; ++r)
         {
-            const unsigned int dof = colIt.index();
-            const Deriv n = colIt.val();
-
-            for (unsigned int r = 0; r < N; ++r)
-            {
-                J->add(cid, off + dof * N + r, n[r]);
-            }
+            J->add(cid, off + dof * N + r, n[r]);
         }
-    }
+    });
 
     off += this->getSize() * N;
 }
@@ -2317,37 +2309,26 @@ std::list< core::behavior::BaseMechanicalState::ConstraintBlock > MechanicalObje
     unsigned int block_row = 0;
     for (indices_t::const_iterator rowIt = indices.begin(); rowIt != indices.end(); ++rowIt, ++block_row)
     {
-        MatrixDerivRowConstIterator rowIterator = constraints.readLine(*rowIt);
-
-        if (rowIterator != constraints.end())
+        linearalgebra::forEachEntryInRow(constraints, *rowIt, [&](const unsigned int column, const Deriv& curValue)
         {
-            MatrixDerivColConstIterator chunk = rowIterator.begin();
-            MatrixDerivColConstIterator chunkEnd = rowIterator.end();
-
-            for( ; chunk != chunkEnd ; chunk++)
+            if(!blocks.contains( column ))
             {
-                const unsigned int column = chunk.index();
-                if(!blocks.contains( column ))
-                {
-                    // nope: let's create it
-                    matrix_t* mat = new matrix_t(linearalgebra::BaseMatrix::Index(indices.size()), linearalgebra::BaseMatrix::Index(dimensionDeriv));
-                    blocks[column] = mat;
-                }
-
-                // now it's created no matter what \o/
-                matrix_t& block = *blocks[column];
-
-                // fill the right line of the block
-                const Deriv curValue = chunk.val();
-
-                for (unsigned int i = 0; i < dimensionDeriv; ++i)
-                {
-                    SReal value;
-                    defaulttype::DataTypeInfo< Deriv >::getValue(curValue, i, value);
-                    block.set(block_row, i, value);
-                }
+                // nope: let's create it
+                matrix_t* mat = new matrix_t(linearalgebra::BaseMatrix::Index(indices.size()), linearalgebra::BaseMatrix::Index(dimensionDeriv));
+                blocks[column] = mat;
             }
-        }
+
+            // now it's created no matter what \o/
+            matrix_t& block = *blocks[column];
+
+            // fill the right line of the block
+            for (unsigned int i = 0; i < dimensionDeriv; ++i)
+            {
+                SReal value;
+                defaulttype::DataTypeInfo< Deriv >::getValue(curValue, i, value);
+                block.set(block_row, i, value);
+            }
+        });
     }
 
     // put all blocks in a list and we're done
@@ -2367,11 +2348,6 @@ SReal MechanicalObject<DataTypes>::getConstraintJacobianTimesVecDeriv(unsigned i
 
     const MatrixDeriv& constraints = c.getValue();
 
-    MatrixDerivRowConstIterator rowIterator = constraints.readLine(line);
-
-    if (rowIterator == constraints.end())
-        return 0;
-
     const VecDeriv *data = nullptr;
 
     // Maybe we should extend this to restvelocity
@@ -2389,14 +2365,10 @@ SReal MechanicalObject<DataTypes>::getConstraintJacobianTimesVecDeriv(unsigned i
         return 0;
     }
 
-    MatrixDerivColConstIterator it = rowIterator.begin();
-    MatrixDerivColConstIterator itEnd = rowIterator.end();
-
-    while (it != itEnd)
+    linearalgebra::forEachEntryInRow(constraints, line, [&result, data](const auto dof, const Deriv& value)
     {
-        result += it.val() * (*data)[it.index()];
-        ++it;
-    }
+        result += value * (*data)[dof];
+    });
 
     return result;
 }
@@ -2409,119 +2381,176 @@ void MechanicalObject<DataTypes>::setTranslation(SReal translationVectorX, SReal
 }
 
 template <class DataTypes>
-inline void MechanicalObject<DataTypes>::drawIndices(const core::visual::VisualParams* vparams)
+sofa::core::objectmodel::BaseComponent::SPtr MechanicalObject<DataTypes>::createVisualComponent(
+    const std::string& className,
+    const std::map<std::string, std::string>& attributes)
 {
-    std::vector<type::Vec3> positions;
-    positions.reserve(d_size.getValue());
+    auto* context = this->getContext();
+    const std::string templateName = DataTypes::Name();
 
-    const auto positionData = this->readPositions();
-    std::transform(positionData.begin(), positionData.end(), std::back_inserter(positions), [](const auto& p)
+    // The template is checked explicitly: the ObjectFactory falls back on another template
+    // if the requested one does not exist, which would lead to incompatible links.
+    auto* factory = core::ObjectFactory::getInstance();
+    if (context == nullptr
+        || !factory->hasCreator(className)
+        || !factory->getEntry(className).creatorMap.contains(templateName))
     {
-        return sofa::type::toVec3(DataTypes::getCPos(p));
-    });
+        msg_warning() << "The component " << className << "<" << templateName
+                      << "> cannot be created automatically to replace the deprecated "
+                         "visualization of the MechanicalObject. Make sure the plugin "
+                         "Sofa.Component.Visual is loaded, or add the component manually.";
+        return nullptr;
+    }
 
-    vparams->drawTool()->draw3DText_Indices(positions, showIndicesScale.getValue(), d_color.getValue());
+    const std::string name = context->getNameHelper().resolveName(className, core::ComponentNameHelper::Convention::xml);
+    core::objectmodel::BaseObjectDescription description(name.c_str(), className.c_str());
+    description.setAttribute("template", templateName);
+    for (const auto& [attribute, value] : attributes)
+    {
+        description.setAttribute(attribute, value);
+    }
+
+    auto component = core::ObjectFactory::CreateObject(context, &description);
+    if (!component)
+    {
+        msg_warning() << "The component " << className << "<" << templateName
+                      << "> could not be created: " << sofa::helper::join(description.getErrors(), " ");
+    }
+    return component;
 }
 
 template <class DataTypes>
-inline void MechanicalObject<DataTypes>::drawVectors(const core::visual::VisualParams* vparams)
+void MechanicalObject<DataTypes>::createVisualComponentsFromDeprecatedData()
 {
-    float scaleValue = showVectorsScale.getValue();
+    const std::vector<const core::objectmodel::BaseData*> deprecatedData {
+        &showObject, &showObjectScale, &showIndices, &showIndicesScale,
+        &showVectors, &showVectorsScale, &drawMode, &d_color };
 
-    const auto v_rA = sofa::helper::getReadAccessor(*this->read(core::vec_id::read_access::velocity));
-    const auto x_rA = sofa::helper::getReadAccessor(*this->read(core::vec_id::read_access::position));
-    type::vector<type::Vec3> points;
-    points.resize(2);
-
-    const auto mode = drawMode.getValue();
-
-    for (Size i = 0; i < v_rA.size(); ++i)
+    std::vector<std::string> setDeprecatedData;
+    for (const auto* data : deprecatedData)
     {
-        sofa::type::Vec3 v3;
-        DataTypes::get(v3[0], v3[1], v3[2], v_rA[i]);
-
-        const type::Vec3 p1 = sofa::type::toVec3(DataTypes::getCPos(x_rA[i]));
-        type::Vec3 p2 = p1 + scaleValue * v3;
-
-        const float rad = (float)( (p1-p2).norm()/20.0 );
-        switch (mode)
+        if (data->isSet())
         {
-        case 0:
-            points[0] = p1;
-            points[1] = p2;
-            vparams->drawTool()->drawLines(points, 1, sofa::type::RGBAColor::white());
-            break;
-        case 1:
-            vparams->drawTool()->drawCylinder(p1, p2, rad, sofa::type::RGBAColor::white());
-            break;
-        case 2:
-            vparams->drawTool()->drawArrow(p1, p2, rad, sofa::type::RGBAColor::white());
-            break;
-        default:
-            msg_error() << "No proper drawing mode found!";
-            break;
+            setDeprecatedData.push_back(data->getName());
         }
     }
-}
 
-template <class DataTypes>
-inline void MechanicalObject<DataTypes>::draw(const core::visual::VisualParams* vparams)
-{
-    const auto stateLifeCycle = vparams->drawTool()->makeStateLifeCycle();
-    vparams->drawTool()->setLightingEnabled(false);
-
-    if (showIndices.getValue())
+    if (setDeprecatedData.empty())
     {
-        drawIndices(vparams);
+        return;
+    }
+
+    // Write the XML equivalent of a component, to help users update their scenes
+    const auto toXML = [this](const std::string& className, const std::map<std::string, std::string>& attributes,
+                              const std::map<std::string, std::string>& links)
+    {
+        std::ostringstream xml;
+        xml << "<" << className << " template=\"" << DataTypes::Name() << "\"";
+        for (const auto& [attribute, value] : links)
+        {
+            xml << " " << attribute << "=\"@" << this->getName() << "." << value << "\"";
+        }
+        for (const auto& [attribute, value] : attributes)
+        {
+            xml << " " << attribute << "=\"" << value << "\"";
+        }
+        xml << "/>";
+        return xml.str();
+    };
+
+    std::vector<std::string> replacements;
+
+    const int mode = drawMode.getValue();
+
+    if (showObject.getValue() || showIndices.getValue())
+    {
+        std::map<std::string, std::string> attributes;
+
+        if constexpr (requires(const Coord& coord, float* matrix) { coord.writeOpenGlMatrix(matrix); })
+        {
+            attributes["drawMode"] = "Frame";
+            attributes["pointSize"] = showObjectScale.getValueString();
+        }
+        else
+        {
+            if (mode == 0)
+            {
+                attributes["drawMode"] = "Point";
+                attributes["pointSize"] = showObjectScale.getValueString();
+            }
+            else
+            {
+                attributes["drawMode"] = "Sphere";
+                attributes["sphereRadius"] = showObjectScale.getValueString();
+            }
+
+            std::ostringstream color;
+            switch (mode)
+            {
+                case 2: color << type::RGBAColor::red(); break;
+                case 3: color << type::RGBAColor::green(); break;
+                case 4: color << type::RGBAColor::blue(); break;
+                default: color << d_color.getValueString(); break;
+            }
+            attributes["color"] = color.str();
+        }
+
+        if (showIndices.getValue())
+        {
+            attributes["showIndices"] = "1";
+            attributes["indicesScale"] = showIndicesScale.getValueString();
+            attributes["indicesColor"] = d_color.getValueString();
+        }
+
+        if (const auto pointCloud = createVisualComponent("VisualPointCloud", attributes))
+        {
+            if (auto* position = pointCloud->findData("position"))
+            {
+                position->setParent(&x);
+            }
+            replacements.push_back(toXML("VisualPointCloud", attributes, {{"position", "position"}}));
+        }
     }
 
     if (showVectors.getValue())
     {
-        drawVectors(vparams);
-    }
-
-    if (showObject.getValue())
-    {
-        const float& scaleValue = showObjectScale.getValue();
-
-        std::vector<type::Vec3> positions;
-        positions.reserve(d_size.getValue());
-
-        const auto positionData = this->readPositions();
-        std::transform(positionData.begin(), positionData.end(), std::back_inserter(positions), [](const auto& p)
+        std::map<std::string, std::string> attributes;
+        switch (mode)
         {
-            return sofa::type::toVec3(DataTypes::getCPos(p));
-        });
+            case 1: attributes["drawMode"] = "Cylinder"; break;
+            case 2: attributes["drawMode"] = "Arrow"; break;
+            default: attributes["drawMode"] = "Line"; break;
+        }
+        attributes["vectorScale"] = showVectorsScale.getValueString();
 
-        switch (drawMode.getValue())
+        if (const auto vectorField = createVisualComponent("VisualVectorField", attributes))
         {
-        case 0:
-            vparams->drawTool()->drawPoints(positions,scaleValue, d_color.getValue());
-            break;
-        case 1:
-            vparams->drawTool()->setLightingEnabled(true);
-            vparams->drawTool()->drawSpheres(positions,scaleValue, d_color.getValue());
-            break;
-        case 2:
-            vparams->drawTool()->setLightingEnabled(true);
-            vparams->drawTool()->drawSpheres(positions,scaleValue, sofa::type::RGBAColor::red());
-            break;
-        case 3:
-            vparams->drawTool()->setLightingEnabled(true);
-            vparams->drawTool()->drawSpheres(positions,scaleValue, sofa::type::RGBAColor::green());
-            break;
-        case 4:
-            vparams->drawTool()->setLightingEnabled(true);
-            vparams->drawTool()->drawSpheres(positions,scaleValue, sofa::type::RGBAColor::blue());
-            break;
-        default:
-            msg_error() << "No proper drawing mode found!";
-            break;
+            if (auto* position = vectorField->findData("position"))
+            {
+                position->setParent(&x);
+            }
+            if (auto* vector = vectorField->findData("vector"))
+            {
+                vector->setParent(&v);
+            }
+            replacements.push_back(toXML("VisualVectorField", attributes, {{"position", "position"}, {"vector", "velocity"}}));
         }
     }
 
-}
+    msg_deprecated() << "The data [" << sofa::helper::join(setDeprecatedData, ", ")
+                     << "] are deprecated since v26.12 and will be removed in v27.06: "
+                        "MechanicalObject no longer renders its degrees of freedom. Use the component "
+                        "VisualPointCloud to render the positions (and their indices), and the component "
+                        "VisualVectorField to render the velocities.";
 
+    if (!replacements.empty())
+    {
+        msg_deprecated() << "For backward compatibility, the following components have been "
+                            "automatically added to the scene. Add them in your scene and remove "
+                            "the deprecated data to suppress this message:" << msgendl
+                         << "  " << sofa::helper::join(replacements, msgendl + std::string("  "));
+    }
+}
 
 /// Find mechanical particles hit by the given ray.
 /// A mechanical particle is defined as a 2D or 3D, position or rigid DOF

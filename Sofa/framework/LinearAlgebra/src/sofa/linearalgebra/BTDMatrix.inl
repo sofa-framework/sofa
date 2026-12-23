@@ -71,7 +71,7 @@ void BTDMatrix<N, T>::resize(Index nbRow, Index nbCol)
     if (nbCol != nTCol || nbRow != nTRow)
     {
         const Index newBRow = nbRow / BSIZE;
-        if (type::hardening::checkOverflow(nBRow,3))
+        if (type::hardening::checkOverflow(newBRow,3))
         {
             msg_error("BTDLinearSolver") << "Cannot resize matrix: allocation size overflow for (" << nbRow << "," << nbCol << ")";
             return;
@@ -130,7 +130,7 @@ const typename BTDMatrix<N, T>::Block& BTDMatrix<N, T>::asub(Index bi, Index bj,
 {
     static Block b;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return b;
+    if (bindex >= 3 || bindex < 0) return b;
     return data[bi*3+bindex];
 }
 
@@ -145,7 +145,7 @@ typename BTDMatrix<N, T>::Block& BTDMatrix<N, T>::asub(Index bi, Index bj, Index
 {
     static Block b;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return b;
+    if (bindex >= 3 || bindex < 0) return b;
     return data[bi*3+bindex];
 }
 
@@ -189,7 +189,7 @@ void BTDMatrix<N, T>:: set(Index i, Index j, double v)
     const Index bi = i / BSIZE; i = i % BSIZE;
     const Index bj = j / BSIZE; j = j % BSIZE;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return;
+    if (bindex >= 3 || bindex < 0) return;
     data[bi*3+bindex](i,j) = (Real)v;
 }
 
@@ -199,8 +199,50 @@ void BTDMatrix<N, T>::add(Index i, Index j, double v)
     const Index bi = i / BSIZE; i = i % BSIZE;
     const Index bj = j / BSIZE; j = j % BSIZE;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return;
+    if (bindex >= 3 || bindex < 0) return;
     data[bi*3+bindex](i,j) += (Real)v;
+}
+
+template<std::size_t N, typename T>
+void BTDMatrix<N, T>::add(Index row, Index col, const type::Mat6x6d& v)
+{
+    if constexpr (N == 6)
+        addBlock(row, col, v);
+    else
+        BaseMatrix::add(row, col, v);
+}
+
+template<std::size_t N, typename T>
+void BTDMatrix<N, T>::add(Index row, Index col, const type::Mat6x6f& v)
+{
+    if constexpr (N == 6)
+        addBlock(row, col, v);
+    else
+        BaseMatrix::add(row, col, v);
+}
+
+template<std::size_t N, typename T>
+template<class Real2>
+void BTDMatrix<N, T>::addBlock(Index row, Index col, const type::Mat<N, N, Real2>& v)
+{
+    if (row % BSIZE == 0 && col % BSIZE == 0)
+    {
+        const Index bi = row / BSIZE;
+        const Index bj = col / BSIZE;
+        const Index bindex = bj - bi + 1;
+        if (bindex >= 3 || bindex < 0) return;
+        Block& block = data[bi*3+bindex];
+        for (Index i=0; i<BSIZE; ++i)
+            for (Index j=0; j<BSIZE; ++j)
+                block(i,j) += (Real)v(i,j);
+    }
+    else
+    {
+        // the contribution overlaps several blocks
+        for (Index i=0; i<BSIZE; ++i)
+            for (Index j=0; j<BSIZE; ++j)
+                this->add(row + i, col + j, (double)v(i,j));
+    }
 }
 
 template<std::size_t N, typename T>
@@ -209,7 +251,7 @@ void BTDMatrix<N, T>::clear(Index i, Index j)
     const Index bi = i / BSIZE; i = i % BSIZE;
     const Index bj = j / BSIZE; j = j % BSIZE;
     const Index bindex = bj - bi + 1;
-    if (bindex >= 3) return;
+    if (bindex >= 3 || bindex < 0) return;
     data[bi*3+bindex](i,j) = (Real)0;
 }
 

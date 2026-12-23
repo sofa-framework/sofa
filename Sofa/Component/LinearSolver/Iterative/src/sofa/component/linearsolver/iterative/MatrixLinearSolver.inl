@@ -294,47 +294,60 @@ bool MatrixLinearSolver<Matrix, Vector>::addJMInvJtLocal(Matrix* M, ResMatrixTyp
     simulation::TaskScheduler* taskScheduler = simulation::MainTaskSchedulerFactory::createInRegistry();
     assert(taskScheduler);
 
-    sofa::type::vector<Vector> rhsVector(J->rowSize());
-    sofa::type::vector<Vector> lhsVector(J->rowSize());
-    sofa::type::vector<Vector> columnResult(J->rowSize());
+    // An empty row of J does not contribute to the result: no need to solve the system for it
+    sofa::type::vector<typename JMatrixType::Index> nonEmptyRows;
+    linearalgebra::forEachRow(*J, [&nonEmptyRows](const auto row, const auto& cols)
+    {
+        if (!cols.empty())
+        {
+            nonEmptyRows.push_back(row);
+        }
+    });
+
+    sofa::type::vector<Vector> rhsVector(nonEmptyRows.size());
+    sofa::type::vector<Vector> lhsVector(nonEmptyRows.size());
+    sofa::type::vector<Vector> columnResult(nonEmptyRows.size());
 
     std::mutex mutex;
 
-    simulation::parallelForEach(*taskScheduler, 0, J->rowSize(),
-        [&](const typename JMatrixType::Index row)
+    simulation::parallelForEach(*taskScheduler, std::size_t{0}, nonEmptyRows.size(),
+        [&](const std::size_t i)
         {
-            rhsVector[row].resize(J->colSize());
-            lhsVector[row].resize(J->colSize());
-            columnResult[row].resize(J->rowSize());
+            const auto row = nonEmptyRows[i];
+
+            rhsVector[i].resize(J->colSize());
+            lhsVector[i].resize(J->colSize());
+            columnResult[i].resize(J->rowSize());
 
             // STEP 1 : put each line of matrix Jt in the right hand term of the system
-            for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
+            // (the vector has just been resized, so it is zero)
+            linearalgebra::forEachEntryInRow(*J, row, [&rhs = rhsVector[i]](const auto col, const Real value)
             {
-                rhsVector[row].set(i, J->element(row, i));
-            }
+                rhs.set(col, value);
+            });
 
             // STEP 2 : solve the system :
-            this->solve(*systemMatrix, lhsVector[row], rhsVector[row]);
+            this->solve(*systemMatrix, lhsVector[i], rhsVector[i]);
 
             // STEP 3 : project the result using matrix J
-            for (const auto& [row2, line] : *J)
+            linearalgebra::forEachRow(*J, [&](const auto row2, const auto& cols)
             {
                 Real acc = 0;
-                for (const auto& [col2, val2] : line)
+                linearalgebra::forEachEntryInRow(cols, [&](const auto col2, const Real val2)
                 {
-                    acc += val2 * lhsVector[row].element(col2);
-                }
+                    acc += val2 * lhsVector[i].element(col2);
+                });
                 acc *= fact;
-                columnResult[row][row2] += acc;
-            }
+                columnResult[i][row2] += acc;
+            });
 
             // STEP 4 : assembly of the result
             std::lock_guard lock(mutex);
 
-            for (const auto& [row2, line] : *J)
+            linearalgebra::forEachRow(*J, [&](const auto row2, const auto& /*cols*/)
             {
-                result->add(row2, row, columnResult[row][row2]);
-            }
+                result->add(row2, row, columnResult[i][row2]);
+            });
         }
     );
 
@@ -359,29 +372,39 @@ bool MatrixLinearSolver<Matrix, Vector>::singleThreadAddJMInvJtLocal(Matrix* M, 
 
     this->invertIfInvalidated(*systemMatrix);
 
-    for (typename JMatrixType::Index row = 0; row < J->rowSize(); ++row)
+    linearalgebra::forEachRow(*J, [&](const auto row, const auto& rowEntries)
     {
+        // An empty row of J does not contribute to the result: no need to solve the system for it
+        if (rowEntries.empty())
+        {
+            return;
+        }
+
         // STEP 1 : put each line of matrix Jt in the right hand term of the system
         for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
         {
-            rhsVector->set(i, J->element(row, i)); // linearSystem.systemMatrix->rowSize()
+            rhsVector->set(i, 0);
         }
+        linearalgebra::forEachEntryInRow(rowEntries, [rhsVector](const auto col, const Real value)
+        {
+            rhsVector->set(col, value);
+        });
 
         // STEP 2 : solve the system :
         this->solve(*systemMatrix, *lhsVector, *rhsVector);
 
         // STEP 3 : project the result using matrix J
-        for (const auto& [row2, line] : *J)
+        linearalgebra::forEachRow(*J, [&](const auto row2, const auto& cols)
         {
             Real acc = 0;
-            for (const auto& [col2, val2] : line)
+            linearalgebra::forEachEntryInRow(cols, [&](const auto col2, const Real val2)
             {
                 acc += val2 * lhsVector->element(col2);
-            }
+            });
             acc *= fact;
             result->add(row2, row, acc);
-        }
-    }
+        });
+    });
 
     return true;
 }
@@ -390,23 +413,34 @@ template<class Matrix, class Vector>
 bool MatrixLinearSolver<Matrix,Vector>::addMInvJtLocal(Matrix * /*M*/,ResMatrixType * result,const JMatrixType * J, SReal fact)
 {
     auto* rhsVector = l_linearSystem->getRHSVector();
-    for (typename JMatrixType::Index row = 0; row < J->rowSize(); ++row)
+    auto* lhsVector = l_linearSystem->getSolutionVector();
+    linearalgebra::forEachRow(*J, [&](const auto row, const auto& rowEntries)
     {
+        // An empty row of J does not contribute to the result: no need to solve the system for it
+        if (rowEntries.empty())
+        {
+            return;
+        }
+
         // STEP 1 : put each line of matrix Jt in the right hand term of the system
         for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
         {
-            rhsVector->set(i, J->element(row, i)); // linearSystem.systemMatrix->rowSize()
+            rhsVector->set(i, 0);
         }
+        linearalgebra::forEachEntryInRow(rowEntries, [rhsVector](const auto col, const Real value)
+        {
+            rhsVector->set(col, value);
+        });
 
         // STEP 2 : solve the system :
         solveSystem();
 
-        // STEP 3 : project the result using matrix J
+        // STEP 3 : store the solution M^-1 * J^T (one row per row of J)
         for (typename JMatrixType::Index i = 0; i < J->colSize(); ++i)
         {
-            result->add(row, i, rhsVector->element(i) * fact);
+            result->add(row, i, lhsVector->element(i) * fact);
         }
-    }
+    });
 
     return true;
 }
@@ -456,13 +490,13 @@ bool MatrixLinearSolver<Matrix,Vector>::buildComplianceMatrix(const sofa::core::
 
     if (boolRes && regularizationTerm > std::numeric_limits<SReal>::epsilon())
     {
-        for (auto rowIt = j_local->begin(); rowIt != j_local->end(); ++rowIt)
+        linearalgebra::forEachRow(*j_local, [result, regularizationTerm](const auto row, const auto& cols)
         {
-            if (rowIt->second.size() != 0)
+            if (!cols.empty())
             {
-                result->add(rowIt->first,rowIt->first,regularizationTerm);
+                result->add(row, row, regularizationTerm);
             }
-        }
+        });
     }
 
     return boolRes;

@@ -57,7 +57,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec2" src="@../gridMembrane" showObject="true" drawMode="1" showObjectScale="0.05" showColor="1 0 0 0.5"/>
+            <MechanicalObject name="dofs" template="Vec2" src="@../gridMembrane"/>
+            <VisualPointCloud template="Vec2" name="dofs_visual" position="@dofs.position" drawMode="Sphere" sphereRadius="0.05" color="1 0 0 0.5"/>
             <BoxROI name="boundary" template="Vec2" box="-0.05 -0.05 -0.05  0.05 0.55 0.05"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -76,7 +77,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec2" src="@../gridMembrane" showObject="true" drawMode="1" showObjectScale="0.025" showColor="1 1 1 1"/>
+            <MechanicalObject name="dofs" template="Vec2" src="@../gridMembrane"/>
+            <VisualPointCloud template="Vec2" position="@dofs.position" drawMode="Sphere" sphereRadius="0.025" color="1 1 1 1"/>
             <BoxROI name="boundary" template="Vec2" box="-0.05 -0.05 -0.05  0.05 0.55 0.05"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -109,7 +111,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec3" src="@../gridQuad" showObject="true" drawMode="1" showObjectScale="0.05" showColor="0 1 0 0.5"/>
+            <MechanicalObject name="dofs" template="Vec3" src="@../gridQuad"/>
+            <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Sphere" sphereRadius="0.05" color="0 1 0 0.5"/>
             <BoxROI name="boundary" template="Vec3" box="-0.05 -0.05 -0.05  0.05 0.55 4"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -130,7 +133,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec3" src="@../gridQuad" showObject="true" drawMode="1" showObjectScale="0.025" showColor="1 1 1 1"/>
+            <MechanicalObject name="dofs" template="Vec3" src="@../gridQuad"/>
+            <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Sphere" sphereRadius="0.025" color="1 1 1 1"/>
             <BoxROI name="boundary" template="Vec3" box="-0.05 -0.05 -0.05  0.05 0.55 4"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -161,7 +165,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec3" src="@../gridTriangle" showObject="true" drawMode="1" showObjectScale="0.05" showColor="1 1 0 0.5"/>
+            <MechanicalObject name="dofs" template="Vec3" src="@../gridTriangle"/>
+            <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Sphere" sphereRadius="0.05" color="1 1 0 0.5"/>
             <BoxROI name="boundary" template="Vec3" box="-0.05 -0.05 -0.05  0.05 0.55 4"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -194,7 +199,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec3" src="@../gridTriangle" showObject="true" drawMode="1" showObjectScale="0.025" showColor="1 1 1 1"/>
+            <MechanicalObject name="dofs" template="Vec3" src="@../gridTriangle"/>
+            <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Sphere" sphereRadius="0.025" color="1 1 1 1"/>
             <BoxROI name="boundary" template="Vec3" box="-0.05 -0.05 -0.05  0.05 0.55 4"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -236,7 +242,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec3" src="@../gridEdge" showObject="true" drawMode="1" showObjectScale="0.05" showColor="1 0 1 0.5"/>
+            <MechanicalObject name="dofs" template="Vec3" src="@../gridEdge"/>
+            <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Sphere" sphereRadius="0.05" color="1 0 1 0.5"/>
             <BoxROI name="boundary" template="Vec3" box="-0.05 -0.05 -0.05  0.05 0.55 4"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 
@@ -258,7 +265,8 @@
             <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
-            <MechanicalObject name="dofs" template="Vec3" src="@../gridEdge" showObject="true" drawMode="1" showObjectScale="0.025" showColor="1 1 1 1"/>
+            <MechanicalObject name="dofs" template="Vec3" src="@../gridEdge"/>
+            <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Sphere" sphereRadius="0.025" color="1 1 1 1"/>
             <BoxROI name="boundary" template="Vec3" box="-0.05 -0.05 -0.05  0.05 0.55 4"/>
             <FixedProjectiveConstraint name="dirichlet" indices="@boundary.indices"/>
 

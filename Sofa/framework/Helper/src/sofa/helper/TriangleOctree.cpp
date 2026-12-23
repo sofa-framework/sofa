@@ -217,44 +217,44 @@ int TriangleOctree::trace (const type::Vec3 & origin,
     switch (b)
     {
     case 0:
-        txm = 0.5 * (tx0 + tx1);
-        tym = 0.5 * (ty0 + ty1);
-        tzm = 0.5 * (tz0 + tz1);
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 1:
-        txm = 0.5 * (tx0 + tx1);
-        tym = 0.5 * (ty0 + ty1);
-        tzm = origin[2] < 0.5 * (z0 + z1) ? +INF : -INF;
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = origin[2] < 0.5_sreal * (z0 + z1) ? +INF : -INF;
         break;
     case 2:
-        txm = 0.5 * (tx0 + tx1);
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = 0.5 * (tz0 + tz1);
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 3:
-        txm = 0.5 * (tx0 + tx1);
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = origin[2] < 0.5 * (z0 + z1) ? +INF : -INF;
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = origin[2] < 0.5_sreal * (z0 + z1) ? +INF : -INF;
         break;
     case 4:
-        txm = origin[0] < 0.5 * (x0 + x1) ? +INF : -INF;
-        tym = 0.5 * (ty0 + ty1);
-        tzm = 0.5 * (tz0 + tz1);
+        txm = origin[0] < 0.5_sreal * (x0 + x1) ? +INF : -INF;
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 5:
-        txm = (origin[0] < (0.5 * (x0 + x1)) )? +INF : -INF;
-        tym = 0.5 * (ty0 + ty1);
-        tzm = (origin[2] < (0.5 * (z0 + z1) ))? +INF : -INF;
+        txm = (origin[0] < (0.5_sreal * (x0 + x1)) )? +INF : -INF;
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = (origin[2] < (0.5_sreal * (z0 + z1) ))? +INF : -INF;
         break;
     case 6:
-        txm = origin[0] < 0.5 * (x0 + x1) ? +INF : -INF;
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = 0.5 * (tz0 + tz1);
+        txm = origin[0] < 0.5_sreal * (x0 + x1) ? +INF : -INF;
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 7:
-        txm = origin[0] < 0.5 * (x0 + x1) ? +INF : -INF;
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = origin[2] < 0.5 * (z0 + z1) ? +INF : -INF;
+        txm = origin[0] < 0.5_sreal * (x0 + x1) ? +INF : -INF;
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = origin[2] < 0.5_sreal * (z0 + z1) ? +INF : -INF;
         break;
     default:
         assert (!"Internal failure.");
@@ -526,44 +526,44 @@ void TriangleOctree::traceAll (const type::Vec3 & origin,
     switch (b)
     {
     case 0:
-        txm = 0.5 * (tx0 + tx1);
-        tym = 0.5 * (ty0 + ty1);
-        tzm = 0.5 * (tz0 + tz1);
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 1:
-        txm = 0.5 * (tx0 + tx1);
-        tym = 0.5 * (ty0 + ty1);
-        tzm = origin[2] < 0.5 * (z0 + z1) ? +INF : -INF;
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = origin[2] < 0.5_sreal * (z0 + z1) ? +INF : -INF;
         break;
     case 2:
-        txm = 0.5 * (tx0 + tx1);
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = 0.5 * (tz0 + tz1);
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 3:
-        txm = 0.5 * (tx0 + tx1);
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = origin[2] < 0.5 * (z0 + z1) ? +INF : -INF;
+        txm = 0.5_sreal * (tx0 + tx1);
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = origin[2] < 0.5_sreal * (z0 + z1) ? +INF : -INF;
         break;
     case 4:
-        txm = origin[0] < 0.5 * (x0 + x1) ? +INF : -INF;
-        tym = 0.5 * (ty0 + ty1);
-        tzm = 0.5 * (tz0 + tz1);
+        txm = origin[0] < 0.5_sreal * (x0 + x1) ? +INF : -INF;
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 5:
-        txm = (origin[0] < (0.5 * (x0 + x1)) )? +INF : -INF;
-        tym = 0.5 * (ty0 + ty1);
-        tzm = (origin[2] < (0.5 * (z0 + z1) ))? +INF : -INF;
+        txm = (origin[0] < (0.5_sreal * (x0 + x1)) )? +INF : -INF;
+        tym = 0.5_sreal * (ty0 + ty1);
+        tzm = (origin[2] < (0.5_sreal * (z0 + z1) ))? +INF : -INF;
         break;
     case 6:
-        txm = origin[0] < 0.5 * (x0 + x1) ? +INF : -INF;
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = 0.5 * (tz0 + tz1);
+        txm = origin[0] < 0.5_sreal * (x0 + x1) ? +INF : -INF;
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = 0.5_sreal * (tz0 + tz1);
         break;
     case 7:
-        txm = origin[0] < 0.5 * (x0 + x1) ? +INF : -INF;
-        tym = origin[1] < 0.5 * (y0 + y1) ? +INF : -INF;
-        tzm = origin[2] < 0.5 * (z0 + z1) ? +INF : -INF;
+        txm = origin[0] < 0.5_sreal * (x0 + x1) ? +INF : -INF;
+        tym = origin[1] < 0.5_sreal * (y0 + y1) ? +INF : -INF;
+        tzm = origin[2] < 0.5_sreal * (z0 + z1) ? +INF : -INF;
         break;
     default:
         assert (!"Internal failure.");

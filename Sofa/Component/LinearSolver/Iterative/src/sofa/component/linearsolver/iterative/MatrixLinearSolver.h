@@ -31,6 +31,7 @@
 #include <sofa/linearalgebra/FullVector.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <sofa/linearalgebra/DiagonalMatrix.h>
 #include <sofa/linearalgebra/BlockDiagonalMatrix.h>
@@ -148,16 +149,10 @@ protected:
         J_local.clear();
         J_local.resize(inputMatrix.rowSize(), inputMatrix.colSize());
 
-        for (auto jit1 = inputMatrix.begin(); jit1 != inputMatrix.end(); ++jit1)
+        linearalgebra::forEachEntry(inputMatrix, [this](const auto row, const auto col, const MReal value)
         {
-            const auto l = jit1->first;
-            for (auto i1 = jit1->second.begin(); i1 != jit1->second.end(); ++i1)
-            {
-                const auto c = i1->first;
-                const MReal val = i1->second;
-                J_local.set(l, c, val);
-            }
-        }
+            J_local.set(row, col, value);
+        });
         return &J_local;
     }
 
@@ -232,10 +227,12 @@ public:
 
     virtual bool addJMInvJtLocal(Matrix * /*M*/,ResMatrixType * result,const JMatrixType * J, SReal fact);
 
+    SOFA_ITERATIVE_SOLVER_ATTRIBUTE_DEPRECATED_ADDMINVJT()
     virtual bool addMInvJtLocal(Matrix * /*M*/,ResMatrixType * result,const  JMatrixType * J, SReal fact);
 
     bool addJMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact) override;
 
+    SOFA_ITERATIVE_SOLVER_ATTRIBUTE_DEPRECATED_ADDMINVJT()
     bool addMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact) override;
 
     bool buildComplianceMatrix(const core::ConstraintParams* cparams, linearalgebra::BaseMatrix* result, SReal fact, SReal regularizationTerm) override;

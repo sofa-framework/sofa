@@ -15,6 +15,7 @@
     <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TetrahedronSetGeometryAlgorithms TetrahedronSetTopologyContainer] -->
     <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
     <RequiredPlugin pluginName='Sofa.Component.LinearSolver.Direct'/>
+    <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
 
 
     <DefaultAnimationLoop/>
@@ -27,7 +28,8 @@
         <EulerImplicitIntegrationScheme name="cg_odesolver"  />
         <SparseLDLSolver name="linearsolver" iterations="25" tolerance="1e-09" threshold="1e-09" />
 
-        <MechanicalObject name="dofs" position="0 0 0" showObject="true" drawMode="1"/>
+        <MechanicalObject name="dofs" position="0 0 0"/>
+        <VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Sphere" sphereRadius="0.1"/>
         <UniformMass totalMass="1"/>
 
 <!--        <LinearSolverConstraintCorrection/>-->

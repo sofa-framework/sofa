@@ -28,7 +28,7 @@ namespace sofa::simulation::mechanicalvisitor
 
 MechanicalIntegrateConstraintsVisitor::MechanicalIntegrateConstraintsVisitor(
         const core::ConstraintParams* cparams,
-        double pf, double vf,
+        SReal pf, SReal vf,
         sofa::core::ConstMultiVecDerivId correction,
         sofa::core::MultiVecDerivId dx,
         sofa::core::MultiVecCoordId x,
@@ -58,7 +58,7 @@ MechanicalIntegrateConstraintsVisitor::Result MechanicalIntegrateConstraintsVisi
         ms->vOp(params, vId.getId(ms), cparams->v().getId(ms), correctionId.getId(ms), velocityFactor);
     }
 
-    const double correctionFactor = cparams->constOrder() == sofa::core::ConstraintOrder::VEL ? velocityFactor : positionFactor;
+    const SReal correctionFactor = cparams->constOrder() == sofa::core::ConstraintOrder::VEL ? velocityFactor : positionFactor;
 
     //dx *= correctionFactor;
     ms->vOp(params,dxId.getId(ms),core::VecDerivId::null(), correctionId.getId(ms), correctionFactor);

@@ -31,7 +31,8 @@
         <PointsFromIndices name="PFI" position="@mecaObj.position" indices="10 20 30" />
 
         <Node name="Selection" >
-            <MechanicalObject template="Vec3" position="@../PFI.indices_position" name="SelectedDOFs" showIndices="1" showIndicesScale="0.2"  />
+            <MechanicalObject template="Vec3" position="@../PFI.indices_position" name="SelectedDOFs"  />
+            <VisualPointCloud template="Vec3" name="SelectedDOFs_visual" position="@SelectedDOFs.position" drawMode="Point" pointSize="0.1" showIndices="true" indicesScale="0.2"/>
         </Node>
 
     </Node>

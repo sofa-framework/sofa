@@ -141,7 +141,7 @@ public:
         VMultiOpEntry(MultiVecId v, ConstMultiVecId a, SReal af = 1.0) : Inherit(v, VecFact())
         { this->second.push_back(Fact(a, af)); }
         VMultiOpEntry(MultiVecId v, ConstMultiVecId a, ConstMultiVecId b, SReal bf = 1.0) : Inherit(v, VecFact())
-        { this->second.push_back(Fact(a,1.0));  this->second.push_back(Fact(b, bf)); }
+        { this->second.push_back(Fact(a, 1.0_sreal));  this->second.push_back(Fact(b, bf)); }
         VMultiOpEntry(MultiVecId v, ConstMultiVecId a, SReal af, ConstMultiVecId b, SReal bf = 1.0) : Inherit(v, VecFact())
         { this->second.push_back(Fact(a, af));  this->second.push_back(Fact(b, bf)); }
     };
@@ -203,6 +203,7 @@ public:
     { resetVec( params, a ); }
 
     /// Add stored external forces to F
+    SOFA_CORE_DEPRECATED_ACCUMULATEFORCE()
     virtual void accumulateForce( const ExecParams* params, VecDerivId f = vec_id::write_access::force )
     {
         vOp( params, f, f, sofa::core::vec_id::read_access::externalForce, 1.0 ); // f += externalForce

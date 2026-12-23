@@ -341,4 +341,25 @@ std::vector<sofa::core::CollisionModel*> SubCollisionPipeline::getCollisionModel
     return collisionModels;
 }
 
+void SubCollisionPipeline::addCollisionModel(sofa::core::CollisionModel* collisionModel)
+{
+    if (collisionModel == nullptr)
+        return;
+
+    for (const auto* linkedModel : l_collisionModels)
+    {
+        if (linkedModel == collisionModel)
+            return;
+    }
+    l_collisionModels.add(collisionModel);
+}
+
+void SubCollisionPipeline::removeCollisionModel(sofa::core::CollisionModel* collisionModel)
+{
+    if (collisionModel == nullptr)
+        return;
+
+    l_collisionModels.remove(collisionModel);
+}
+
 } // namespace sofa::component::collision::detection::algorithm

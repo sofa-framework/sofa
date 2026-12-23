@@ -313,81 +313,86 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::computeHessian(cons
     m_elementStiffness.clear();
     m_elementStiffness.resize(elements.size());
 
-    auto elementStiffnessIt = m_elementStiffness.begin();
+    auto positionAccessor = this->mstate->readPositions();
+    const auto& positions = positionAccessor.ref();
 
-    std::size_t elementIndex = 0;
-    for (const auto& element : elements)
-    {
-        SCOPED_TIMER_TR("Element");
-        const std::array<Coord, NumberOfNodesInElement> elementNodesCoordinates = sofa::component::solidmechanics::fem::elastic::extractNodesVectorFromGlobalVector(element, this->mstate->readPositions().ref());
-
-        ElementStiffness& K = *elementStiffnessIt++;
-        K.clear();
-
-        static constexpr auto quadraturePoints = FiniteElement::quadraturePoints();
-        static constexpr auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
-
-        for (sofa::Size q = 0; q < NumberOfQuadraturePoints; ++q)
+    // The element stiffness matrices are independent: they are computed in parallel
+    sofa::simulation::forEachRange(this->getExecutionPolicy(this->d_computeForceDerivStrategy), *this->m_taskScheduler,
+        static_cast<std::size_t>(0), elements.size(),
+        [this, &elements, &positions, &materialFilter, &stiffnessFilter](const sofa::simulation::Range<std::size_t>& range)
         {
-            const auto& weight = quadraturePoints[q].second;
-            const PrecomputedData& precomputedData = m_precomputedData[elementIndex][q];
-
-            // gradient of shape functions in the reference element evaluated at the quadrature point
-            const sofa::type::Mat<NumberOfNodesInElement, TopologicalDimension, Real>& dN_dq_ref = gradients[q];
-
-            // jacobian of the mapping from the reference space to the physical space, evaluated at the
-            // quadrature point
-            const auto J_q = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::jacobianFromReferenceToPhysical(elementNodesCoordinates, dN_dq_ref);
-
-            const auto detJ_Q = precomputedData.detJacobian;
-
-            const sofa::type::Mat<TopologicalDimension, spatial_dimensions, Real>& J_Q_inv = precomputedData.jacobianInv;
-
-            // gradient of the shape functions in the physical element evaluated at the quadrature point
-            const sofa::type::Mat<NumberOfNodesInElement, spatial_dimensions, Real>& dN_dQ = precomputedData.dN_dQ;
-
-            const DeformationGradient F = computeDeformationGradient(J_q, J_Q_inv);
-
-            Strain<TDataTypes> strain(deformationGradient, F);
-
-            // derivative of first Piola-Kirchhoff stress tensor with respect to deformation gradient
-            auto dPdF = [&]()
+            SCOPED_TIMER_TR("ComputeHessianRange");
+            for (std::size_t elementIndex = range.start; elementIndex < range.end; ++elementIndex)
             {
-                SCOPED_TIMER_VARNAME_TR(dPdFTimer, "dPdF");
-                return l_material->materialTangentModulus(strain);
-            }();
+                const std::array<Coord, NumberOfNodesInElement> elementNodesCoordinates = sofa::component::solidmechanics::fem::elastic::extractNodesVectorFromGlobalVector(elements[elementIndex], positions);
 
-            if (materialFilter) materialFilter->apply(dPdF);
+                ElementStiffness& K = m_elementStiffness[elementIndex];
+                K.clear();
 
-            const auto factor = detJ_Q * weight;
+                static constexpr auto quadraturePoints = FiniteElement::quadraturePoints();
+                static constexpr auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
 
-            SCOPED_TIMER_VARNAME_TR(tensorTimer, "Tensor");
-            for (sofa::Size element_i = 0; element_i < NumberOfNodesInElement; ++element_i)
-            {
-                for (sofa::Size element_j = 0; element_j < NumberOfNodesInElement; ++element_j)
+                for (sofa::Size q = 0; q < NumberOfQuadraturePoints; ++q)
                 {
-                    for (sofa::Size dimension_i = 0; dimension_i < spatial_dimensions; ++dimension_i)
+                    const auto& weight = quadraturePoints[q].second;
+                    const PrecomputedData& precomputedData = m_precomputedData[elementIndex][q];
+
+                    // gradient of shape functions in the reference element evaluated at the quadrature point
+                    const sofa::type::Mat<NumberOfNodesInElement, TopologicalDimension, Real>& dN_dq_ref = gradients[q];
+
+                    // jacobian of the mapping from the reference space to the physical space, evaluated at the
+                    // quadrature point
+                    const auto J_q = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::jacobianFromReferenceToPhysical(elementNodesCoordinates, dN_dq_ref);
+
+                    const auto detJ_Q = precomputedData.detJacobian;
+
+                    const sofa::type::Mat<TopologicalDimension, spatial_dimensions, Real>& J_Q_inv = precomputedData.jacobianInv;
+
+                    // gradient of the shape functions in the physical element evaluated at the quadrature point
+                    const sofa::type::Mat<NumberOfNodesInElement, spatial_dimensions, Real>& dN_dQ = precomputedData.dN_dQ;
+
+                    const DeformationGradient F = computeDeformationGradient(J_q, J_Q_inv);
+
+                    Strain<TDataTypes> strain(deformationGradient, F);
+
+                    // derivative of first Piola-Kirchhoff stress tensor with respect to deformation gradient
+                    auto dPdF = [&]()
                     {
-                        for (sofa::Size dimension_j = 0; dimension_j < spatial_dimensions; ++dimension_j)
+                        SCOPED_TIMER_VARNAME_TR(dPdFTimer, "dPdF");
+                        return l_material->materialTangentModulus(strain);
+                    }();
+
+                    if (materialFilter) materialFilter->apply(dPdF);
+
+                    const auto factor = detJ_Q * weight;
+
+                    SCOPED_TIMER_VARNAME_TR(tensorTimer, "Tensor");
+                    for (sofa::Size element_i = 0; element_i < NumberOfNodesInElement; ++element_i)
+                    {
+                        for (sofa::Size element_j = 0; element_j < NumberOfNodesInElement; ++element_j)
                         {
-                            auto& k = K(element_i * spatial_dimensions + dimension_i, element_j * spatial_dimensions + dimension_j);
-                            for (sofa::Size i = 0; i < spatial_dimensions; ++i)
+                            for (sofa::Size dimension_i = 0; dimension_i < spatial_dimensions; ++dimension_i)
                             {
-                                for (sofa::Size j = 0; j < spatial_dimensions; ++j)
+                                for (sofa::Size dimension_j = 0; dimension_j < spatial_dimensions; ++dimension_j)
                                 {
-                                     k += factor * dN_dQ[element_i][i] * dPdF(dimension_i, i, dimension_j, j) * dN_dQ[element_j][j];
+                                    auto& k = K(element_i * spatial_dimensions + dimension_i, element_j * spatial_dimensions + dimension_j);
+                                    for (sofa::Size i = 0; i < spatial_dimensions; ++i)
+                                    {
+                                        for (sofa::Size j = 0; j < spatial_dimensions; ++j)
+                                        {
+                                             k += factor * dN_dQ[element_i][i] * dPdF(dimension_i, i, dimension_j, j) * dN_dQ[element_j][j];
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        if (stiffnessFilter)
-            stiffnessFilter->apply(K);
-        ++elementIndex;
-    }
+                if (stiffnessFilter)
+                    stiffnessFilter->apply(K);
+            }
+        });
 
     m_isHessianValid = true;
 }

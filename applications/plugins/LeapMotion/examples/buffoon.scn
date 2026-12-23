@@ -23,10 +23,10 @@
     <Node name="TrackedHand" activated="true" >
         <Gravity name="Gravity" gravity="0 0 0" />
         <Node name="TrackedPalm" >
-			<MechanicalObject name="movingDOFs" template="Rigid3d" position="@../../leapMotionDriver.handPalmCoordinate" showObject="false" showObjectScale="0.02" />
+			<MechanicalObject name="movingDOFs" template="Rigid3d" position="@../../leapMotionDriver.handPalmCoordinate" />
 		</Node>
         <Node name="TrackedFingers" >
-			<MechanicalObject name="movingDOFs" template="Rigid3d" position="@../../leapMotionDriver.fingersCoordinates" showObject="false" showObjectScale="0.02" />
+			<MechanicalObject name="movingDOFs" template="Rigid3d" position="@../../leapMotionDriver.fingersCoordinates" />
 		</Node>
     </Node>
 
@@ -35,7 +35,7 @@
 		<VisualStyle displayFlags="showVisualModels hideBehaviorModels hideCollisionModels hideMappings hideForceFields" />
 		<Node name="Palm">
 	        <Gravity name="Gravity" gravity="0 0 0" />
-			<MechanicalObject name="palmState" template="Rigid3d" rest_position="@../../leapMotionDriver.handPalmCoordinate" showObject="false" showObjectScale="0.02" />
+			<MechanicalObject name="palmState" template="Rigid3d" rest_position="@../../leapMotionDriver.handPalmCoordinate" />
 			<RestShapeSpringsForceField  name="RSFF" stiffness="1e6" angularStiffness="1e3" external_rest_shape="@../../TrackedHand/TrackedPalm/movingDOFs" recompute_indices="false" />
 			<UniformMass name="uniformMass" template="Rigid3d"  totalMass="0.1" />
 			<Node name="Collision_Model" >
@@ -46,7 +46,7 @@
 		</Node>
 		<Node name="Fingers" >
 			<Gravity name="Gravity" gravity="0 0 0" />
-			<MechanicalObject name="handDOFs" template="Rigid3d" rest_position="@../../leapMotionDriver.fingersCoordinates" showObject="false" showObjectScale="0.02" />
+			<MechanicalObject name="handDOFs" template="Rigid3d" rest_position="@../../leapMotionDriver.fingersCoordinates" />
 			<RestShapeSpringsForceField  name="RSFF" stiffness="1e3" angularStiffness="1e3" external_rest_shape="@../../TrackedHand/TrackedFingers/movingDOFs" recompute_indices="false" />
 			<UniformMass name="uniformMass" template="Rigid3d"  totalMass="0.5" />
 			<Node name="Collision_Model" >

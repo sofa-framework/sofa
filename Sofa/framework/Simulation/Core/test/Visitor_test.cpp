@@ -248,7 +248,6 @@ public:
     }
     type::vector<core::behavior::BaseMechanicalState*> getMechFrom() override { return {} ;}
     type::vector<core::behavior::BaseMechanicalState*> getMechTo() override { return {} ;}
-    void disable() override {}
 };
 
 sofa::simulation::Node::SPtr makeSceneGraph()

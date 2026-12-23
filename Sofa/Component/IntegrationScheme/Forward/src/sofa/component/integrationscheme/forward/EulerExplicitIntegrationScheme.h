@@ -38,33 +38,44 @@ namespace sofa::component::integrationscheme::forward
 {
 
 /**
- * The simplest time integration.
- * Two variants of the Euler IntegrationScheme are available in this component:
+ * The simplest time integration of a second-order ODE.
+ *
+ * This component integrates a second-order ODE of the form
+ *     M * q'' = r(t, q, q')
+ * written as a first-order system on the pair (q, q'), where:
+ * - q is the primary state variable (the position in mechanics),
+ * - q' is its first time derivative (the velocity in mechanics),
+ * - q'' is its second time derivative (the acceleration in mechanics),
+ * - M is a matrix (the mass matrix in mechanics),
+ * - r is the right-hand side of the ODE (the forces in mechanics).
+ *
+ * Two variants of the Euler method are available in this component:
  * - forward Euler method, also called explicit Euler method
  * - semi-implicit Euler method, also called semi-explicit Euler method or symplectic Euler
  *
- * In both variants, acceleration is first computed. The system to compute the acceleration
- * is M * a = f, where M is the mass matrix and f can be a force.
- * In case of a diagonal mass matrix, M is trivially invertible and the acceleration
- * can be computed without a linear IntegrationScheme.
+ * In both variants, q'' is first computed by solving the linear system M * q'' = r.
+ * In case of a diagonal matrix M, M is trivially invertible and q'' can be computed
+ * without a linear solver. Otherwise, a linear solver is required.
  *
- * f is accumulated by force fields through the addForce function. Mappings can
- * also contribute by projecting forces of mapped objects.
- * f is computed based on the current state (current velocity and position).
+ * r is evaluated at the current state (q_n, q'_n). In mechanics, it is accumulated by
+ * force fields through the addForce function, and mappings can also contribute by
+ * projecting the forces of mapped objects.
  *
  * Explicit Euler method:
  * The option "symplectic" must be set to false to use this variant.
  * The explicit Euler method produces an approximate discrete solution by iterating
- * x_{n+1} = x_n + v_n * dt
- * v_{n+1} = v_n + a * dt
+ * q_{n+1}  = q_n  + q'_n * dt
+ * q'_{n+1} = q'_n + q''  * dt
  *
  * Semi-implicit Euler method:
  * The option "symplectic" must be set to true to use this variant.
  * The semi-implicit Euler method produces an approximate discrete solution by iterating
- * v_{n+1} = v_n + a * dt
- * x_{n+1} = x_n + v_{n+1} * dt
+ * q'_{n+1} = q'_n + q''      * dt
+ * q_{n+1}  = q_n  + q'_{n+1} * dt
  *
  * The semi-implicit Euler method is more robust than the standard Euler method.
+ * For Hamiltonian systems, it is symplectic: the energy error of conservative systems
+ * remains bounded over long simulations instead of drifting.
  */
 class SOFA_COMPONENT_INTEGRATIONSCHEME_FORWARD_API EulerExplicitIntegrationScheme : public simulation::integrationscheme::ExplicitIntegrationScheme
 {
@@ -96,33 +107,36 @@ public:
 
 protected:
 
-    virtual void doIntegrate(const core::ExecParams* params, sofa::core::MultiVecCoordId xResult, sofa::core::MultiVecDerivId vResult) override;
+    virtual void doIntegrate(const core::ExecParams* params, sofa::core::MultiVecCoordId primaryStateVariableResultId, sofa::core::MultiVecDerivId derivStateVariableResultId) override;
 
-    /// Update state variable (new position and velocity) based on the computed acceleration
+    /// Update the state variables (primary state and its first time derivative) based on
+    /// the computed second time derivative of the primary state
     /// The update takes constraints into account
     void updateState(sofa::simulation::common::VectorOperations* vop,
                      sofa::simulation::common::MappingGraphMechanicalOperations* mop,
-                     sofa::core::MultiVecCoordId xResult,
-                     sofa::core::MultiVecDerivId vResult,
-                     const sofa::core::behavior::MultiVecDeriv& acc) const;
+                     sofa::core::MultiVecCoordId primaryStateVariableResultId,
+                     sofa::core::MultiVecDerivId derivStateVariableResultId,
+                     const sofa::core::behavior::MultiVecDeriv& stateSecondDerivative) const;
 
     /// Gravity times time step size is added to the velocity for some masses
     /// v += g * dt
     static void addSeparateGravity(sofa::simulation::common::MappingGraphMechanicalOperations* mop, SReal dt, core::MultiVecDerivId v);
 
-    /// Assemble the force vector (right-hand side of the equation)
-    void computeForce(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId f) const;
+    /// Assemble the right-hand side of the ODE (the force vector in mechanics)
+    void computeOdeRhs(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId odeRhs) const;
 
-    /// Compute the acceleration from the force and the inverse of the mass
-    /// acc = M^-1 * f
-    static void computeAcceleration(sofa::simulation::common::MappingGraphMechanicalOperations* mop,
-                                    core::MultiVecDerivId acc,
-                                    core::ConstMultiVecDerivId f);
+    /// Compute the second time derivative of the state from the ODE right-hand side and the
+    /// inverse of the mass matrix, when this inverse is trivial (e.g. diagonal mass matrix)
+    /// stateSecondDerivative = M^-1 * odeRhs
+    /// In mechanics: acc = M^-1 * f
+    static void solveTrivialLinearSystem(sofa::simulation::common::MappingGraphMechanicalOperations* mop,
+                                         core::MultiVecDerivId stateSecondDerivativeId,
+                                         core::ConstMultiVecDerivId odeRhsId);
 
     /// Apply projective constraints, such as FixedProjectiveConstraint
     void projectResponse(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId vecId) const;
 
-    static void solveConstraints(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId acc);
+    static void solveConstraints(sofa::simulation::common::MappingGraphMechanicalOperations* mop, core::MultiVecDerivId stateSecondDerivative);
 
     void assembleSystemMatrix(sofa::simulation::common::MappingGraphMechanicalOperations* mop) const;
 

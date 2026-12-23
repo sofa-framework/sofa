@@ -146,12 +146,12 @@ void VelocityBasedImplicitIntegrationScheme::computeLHS(bool firstIteration)
     // Set the factor of the left hand side taking into account the rayleigh damping
     // If we are in first order, no impulse scaling
     SCOPED_TIMER("setSystemMBKMatrix");
-    const core::MatricesFactors::M mFact(d_firstOrder.getValue() ? 1.0
-                                                                 : ((d_impulseBased.getValue() ? 1.0/this->getInverseVelocityUpdateDerivedFromVelocity() : 1.0 ) * (this->getInverseVelocityUpdateDerivedFromVelocity() + d_rayleighMass.getValue())));
+    const core::MatricesFactors::M mFact(d_firstOrder.getValue() ? 1.0_sreal
+                                                                 : ((d_impulseBased.getValue() ? 1.0_sreal/this->getInverseVelocityUpdateDerivedFromVelocity() : 1.0_sreal ) * (this->getInverseVelocityUpdateDerivedFromVelocity() + d_rayleighMass.getValue())));
     const core::MatricesFactors::B bFact(d_firstOrder.getValue() ? 0
-                                                                 : ((d_impulseBased.getValue() ? 1.0/this->getInverseVelocityUpdateDerivedFromVelocity() : 1.0 ) * -1.0 ));
+                                                                 : ((d_impulseBased.getValue() ? 1.0_sreal/this->getInverseVelocityUpdateDerivedFromVelocity() : 1.0_sreal ) * -1.0_sreal ));
     const core::MatricesFactors::K kFact(d_firstOrder.getValue() ? -this->getPositionUpdateDerivedFromVelocity()
-                                                                 : ((d_impulseBased.getValue() ? 1.0/this->getInverseVelocityUpdateDerivedFromVelocity() : 1.0 ) * -(this->getPositionUpdateDerivedFromVelocity() +d_rayleighStiffness.getValue())));
+                                                                 : ((d_impulseBased.getValue() ? 1.0_sreal/this->getInverseVelocityUpdateDerivedFromVelocity() : 1.0_sreal ) * -(this->getPositionUpdateDerivedFromVelocity() +d_rayleighStiffness.getValue())));
 
     m_mop->setSystemMBKMatrix(mFact, bFact, kFact, l_linearSolver.get());
 }
@@ -238,7 +238,7 @@ void VelocityBasedImplicitIntegrationScheme::computeRHS(bool firstIteration)
 
         // If we are in first order, no impulse scaling of the rhs
         if (d_impulseBased.getValue() && !d_firstOrder.getValue())
-            m_vop->v_teq(m_r0, 1.0/this->getInverseVelocityUpdateDerivedFromVelocity());
+            m_vop->v_teq(m_r0, 1.0_sreal/this->getInverseVelocityUpdateDerivedFromVelocity());
 
         // Set the factor of the left hand side taking into account the rayleigh damping
         // Apply projective constraints to the full residual
