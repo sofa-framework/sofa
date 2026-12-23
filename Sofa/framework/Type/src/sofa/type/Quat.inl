@@ -33,7 +33,7 @@
 namespace sofa::type
 {
 
-static constexpr SReal quaternionEqualityThreshold=1e-6;
+static constexpr SReal quaternionEqualityThreshold=1e-6_sreal;
 
 template<class Real>
 Quat<Real>::Quat( const Vec3& axis, Real angle )

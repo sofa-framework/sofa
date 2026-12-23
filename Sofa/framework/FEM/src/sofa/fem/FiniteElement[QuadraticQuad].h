@@ -57,15 +57,15 @@ struct FiniteElement<sofa::geometry::QuadraticQuad, DataTypes>
         const Real eta = q[1];
 
         return {
-            0.25 * (xi * xi - xi) * (eta * eta - eta),     // vertex 0
-            0.25 * (xi * xi + xi) * (eta * eta - eta),     // vertex 1
-            0.25 * (xi * xi + xi) * (eta * eta + eta),     // vertex 2
-            0.25 * (xi * xi - xi) * (eta * eta + eta),     // vertex 3
-            0.5 * (1 - xi * xi) * (eta * eta - eta),       // mid-edge 0-1
-            0.5 * (xi * xi + xi) * (1 - eta * eta),        // mid-edge 1-2
-            0.5 * (1 - xi * xi) * (eta * eta + eta),       // mid-edge 2-3
-            0.5 * (xi * xi - xi) * (1 - eta * eta),        // mid-edge 3-0
-            (1 - xi * xi) * (1 - eta * eta)                // face center
+            static_cast<Real>(0.25) * (xi * xi - xi) * (eta * eta - eta),     // vertex 0
+            static_cast<Real>(0.25) * (xi * xi + xi) * (eta * eta - eta),     // vertex 1
+            static_cast<Real>(0.25) * (xi * xi + xi) * (eta * eta + eta),     // vertex 2
+            static_cast<Real>(0.25) * (xi * xi - xi) * (eta * eta + eta),     // vertex 3
+            static_cast<Real>(0.5) * (1 - xi * xi) * (eta * eta - eta),       // mid-edge 0-1
+            static_cast<Real>(0.5) * (xi * xi + xi) * (1 - eta * eta),        // mid-edge 1-2
+            static_cast<Real>(0.5) * (1 - xi * xi) * (eta * eta + eta),       // mid-edge 2-3
+            static_cast<Real>(0.5) * (xi * xi - xi) * (1 - eta * eta),        // mid-edge 3-0
+            (1 - xi * xi) * (1 - eta * eta)                                   // face center
         };
     }
 
@@ -76,21 +76,21 @@ struct FiniteElement<sofa::geometry::QuadraticQuad, DataTypes>
 
         return {
             // vertex 0
-            {0.25 * (2 * xi - 1) * (eta * eta - eta), 0.25 * (xi * xi - xi) * (2 * eta - 1)},
+            {static_cast<Real>(0.25) * (2 * xi - 1) * (eta * eta - eta), static_cast<Real>(0.25) * (xi * xi - xi) * (2 * eta - 1)},
             // vertex 1
-            {0.25 * (2 * xi + 1) * (eta * eta - eta), 0.25 * (xi * xi + xi) * (2 * eta - 1)},
+            {static_cast<Real>(0.25) * (2 * xi + 1) * (eta * eta - eta), static_cast<Real>(0.25) * (xi * xi + xi) * (2 * eta - 1)},
             // vertex 2
-            {0.25 * (2 * xi + 1) * (eta * eta + eta), 0.25 * (xi * xi + xi) * (2 * eta + 1)},
+            {static_cast<Real>(0.25) * (2 * xi + 1) * (eta * eta + eta), static_cast<Real>(0.25) * (xi * xi + xi) * (2 * eta + 1)},
             // vertex 3
-            {0.25 * (2 * xi - 1) * (eta * eta + eta), 0.25 * (xi * xi - xi) * (2 * eta + 1)},
+            {static_cast<Real>(0.25) * (2 * xi - 1) * (eta * eta + eta), static_cast<Real>(0.25) * (xi * xi - xi) * (2 * eta + 1)},
             // mid-edge 0-1
-            {-xi * (eta * eta - eta), 0.5 * (1 - xi * xi) * (2 * eta - 1)},
+            {-xi * (eta * eta - eta), static_cast<Real>(0.5) * (1 - xi * xi) * (2 * eta - 1)},
             // mid-edge 1-2
-            {0.5 * (2 * xi + 1) * (1 - eta * eta), -(xi * xi + xi) * eta},
+            {static_cast<Real>(0.5) * (2 * xi + 1) * (1 - eta * eta), -(xi * xi + xi) * eta},
             // mid-edge 2-3
-            {-xi * (eta * eta + eta), 0.5 * (1 - xi * xi) * (2 * eta + 1)},
+            {-xi * (eta * eta + eta), static_cast<Real>(0.5) * (1 - xi * xi) * (2 * eta + 1)},
             // mid-edge 3-0
-            {0.5 * (2 * xi - 1) * (1 - eta * eta), -(xi * xi - xi) * eta},
+            {static_cast<Real>(0.5) * (2 * xi - 1) * (1 - eta * eta), -(xi * xi - xi) * eta},
             // face center
             {-2 * xi * (1 - eta * eta), -2 * eta * (1 - xi * xi)}
         };
