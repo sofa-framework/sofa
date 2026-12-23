@@ -67,9 +67,9 @@ public:
     Data<double> d_distance; ///< Distance between camera and look at
 
     Data<double> d_fieldOfView; ///< Camera's FOV
-    Data<double> d_zNear; ///< Camera's zNear
-    Data<double> d_zFar; ///< Camera's zFar
-    Data<bool> d_computeZClip; ///< Compute Z clip planes (Near and Far) according to the bounding box
+    Data<double> d_zNear; ///< Camera's zNear. If it is not given, it is computed (see computeZClip)
+    Data<double> d_zFar; ///< Camera's zFar. If it is not given, it is computed (see computeZClip)
+    Data<bool> d_computeZClip; ///< Compute Z clip planes (Near and Far) according to the bounding box. By default, only the planes which are not given are computed
     Data<type::Vec3> d_minBBox; ///< minBBox
     Data<type::Vec3> d_maxBBox; ///< maxBBox
     Data<unsigned int> d_widthViewport; ///< widthViewport
@@ -174,6 +174,7 @@ public:
         d_heightViewport.setValue(h);
     }
 
+    /// It is negative when the near plane is behind the camera, which is possible with an orthographic projection
     double getZNear() const
     {
         return currentZNear;
@@ -257,6 +258,11 @@ public:
     virtual void drawCamera(const core::visual::VisualParams*);
 protected:
     void updateOutputData();
+
+    /// True if the user gave this plane, and did not ask to compute both of them
+    bool isPlaneGiven(const Data<double>& plane) const;
+    /// Set zNear or zFar to the value in use
+    void updatePlane(Data<double>& plane, double usedValue);
 
     type::Vec3 getSceneCenter() const;
     SReal getSceneRadius() const;
