@@ -27,6 +27,7 @@ namespace sofa::component::mapping::nonlinear
 {
 
 extern void registerAreaMapping(sofa::core::ObjectFactory* factory);
+extern void registerDeformableOnRigidFrameMapping(sofa::core::ObjectFactory* factory);
 extern void registerDistanceFromTargetMapping(sofa::core::ObjectFactory* factory);
 extern void registerDistanceMapping(sofa::core::ObjectFactory* factory);
 extern void registerDistanceMultiMapping(sofa::core::ObjectFactory* factory);
@@ -60,6 +61,7 @@ const char* getModuleVersion()
 void registerObjects(sofa::core::ObjectFactory* factory)
 {
     registerAreaMapping(factory);
+    registerDeformableOnRigidFrameMapping(factory);
     registerDistanceFromTargetMapping(factory);
     registerDistanceMapping(factory);
     registerDistanceMultiMapping(factory);

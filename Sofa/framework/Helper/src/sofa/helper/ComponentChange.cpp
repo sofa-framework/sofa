@@ -329,7 +329,6 @@ std::map<std::string, ComponentChange, std::less<> > movedComponents = {
     { "CenterOfMassMapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.Linear) },
     { "CenterOfMassMulti2Mapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.Linear) },
     { "CenterOfMassMultiMapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.Linear) },
-    { "DeformableOnRigidFrameMapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.Linear) },
     { "DistanceFromTargetMapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.NonLinear) },
     { "DistanceMapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.NonLinear) },
     { "IdentityMultiMapping", Moved("v22.06", "SofaMiscMapping", Sofa.Component.Mapping.Linear) },
@@ -598,7 +597,9 @@ std::map<std::string, ComponentChange, std::less<> > movedComponents = {
     // Moved to Sofa.Component.MechanicalLoad
     { "Gravity", Moved("v24.12", "SofaGraphComponent", Sofa.Component.MechanicalLoad) },
 
-    { "OglCylinderModel", Moved("v24.12", "Sofa.GL.Component.Rendering3D", "Sofa.Component.Visual")}
+    { "OglCylinderModel", Moved("v24.12", "Sofa.GL.Component.Rendering3D", "Sofa.Component.Visual")},
+
+    { "DeformableOnRigidFrameMapping", Moved("v26.12", Sofa.Component.Mapping.Linear, Sofa.Component.Mapping.NonLinear) },
 };
 
 std::map<std::string, ComponentChange, std::less<> > uncreatableComponents = {
