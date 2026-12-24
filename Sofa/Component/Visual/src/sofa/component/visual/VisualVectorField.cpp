@@ -21,6 +21,8 @@
 ******************************************************************************/
 #include <sofa/component/visual/VisualVectorField.inl>
 #include <sofa/core/ObjectFactory.h>
+#include <sofa/defaulttype/VecTypes.h>
+#include <sofa/defaulttype/RigidTypes.h>
 
 namespace sofa::component::visual
 {
@@ -28,10 +30,20 @@ namespace sofa::component::visual
 void registerVisualVectorField(sofa::core::ObjectFactory* factory)
 {
     factory->registerObjects(core::ObjectRegistrationData("Render a vector field.")
+        .add<VisualVectorField<defaulttype::Vec1Types>>()
+        .add<VisualVectorField<defaulttype::Vec2Types>>()
         .add<VisualVectorField<defaulttype::Vec3Types>>(true)
+        .add<VisualVectorField<defaulttype::Vec6Types>>()
+        .add<VisualVectorField<defaulttype::Rigid2Types>>()
+        .add<VisualVectorField<defaulttype::Rigid3Types>>()
     );
 }
 
+template class SOFA_COMPONENT_VISUAL_API VisualVectorField<defaulttype::Vec1Types>;
+template class SOFA_COMPONENT_VISUAL_API VisualVectorField<defaulttype::Vec2Types>;
 template class SOFA_COMPONENT_VISUAL_API VisualVectorField<defaulttype::Vec3Types>;
+template class SOFA_COMPONENT_VISUAL_API VisualVectorField<defaulttype::Vec6Types>;
+template class SOFA_COMPONENT_VISUAL_API VisualVectorField<defaulttype::Rigid2Types>;
+template class SOFA_COMPONENT_VISUAL_API VisualVectorField<defaulttype::Rigid3Types>;
 
 }

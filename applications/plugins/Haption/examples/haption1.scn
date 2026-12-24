@@ -15,7 +15,7 @@
 		<LULinearSolver template="NewMat" name="lULinearSolver0" />
 		<HaptionDriver name="haptionDriver1"  listening="1"  haptionVisu="0"  positionBase="0 0 0 0 0 -0.707 0.707" />
 		<MechanicalStateController template="Rigid3d" name="mechanicalStateController1"  buttonDeviceState="@haptionDriver1.state_button"  mainDirection="0 0 -1" />
-		<MechanicalObject template="Rigid3d" name="instrumentState"  listening="1"  position="0 0 0 0 0 0 1"  velocity="0 0 0 0 0 0"  force="0 0 0 0 0 0"  externalForce="0 0 0 0 0 0"  derivX="0 0 0 0 0 0"  restScale="1"  showObjectScale="0.1"  showIndicesScale="0.0001" />
+		<MechanicalObject template="Rigid3d" name="instrumentState"  listening="1"  position="0 0 0 0 0 0 1"  velocity="0 0 0 0 0 0"  force="0 0 0 0 0 0"  externalForce="0 0 0 0 0 0"  derivX="0 0 0 0 0 0"  restScale="1" />
 		<UniformMass template="Rigid3d" name="uniformMass2"  totalMass="0.1" />
 		<LinearSolverConstraintCorrection template="Rigid3d" name="linearSolverConstraintCorrection4" />
 		<LCPForceFeedback template="Rigid3d" name="lCPForceFeedback5"  listening="1"  activate="1"  forceCoef="0.1" />
@@ -28,7 +28,7 @@
 		<Node 	name="CollisionModel" showVisualModels="1" showBehaviorModels="0" showCollisionModels="0" showBoundingCollisionModels="0" showMappings="0" showMechanicalMappings="0" showForceFields="0" showInteractionForceFields="0" showWireFrame="0" showNormals="0"  >
 			<MeshLoader name="meshLoader9"  filename="mesh/dental_instrument.obj" />
 			<MeshTopology name="meshTopology10" />
-			<MechanicalObject template="Vec3d" name="instrumentCollisionState"  position="0 0 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  derivX="0 0 0"  restScale="1"  showObjectScale="0.1"  showIndicesScale="0.0001"  translation="-1.1 -1.6 3.55"  rotation="180 0 150"  scale3d="1 1 1" />
+			<MechanicalObject template="Vec3d" name="instrumentCollisionState"  position="0 0 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  derivX="0 0 0"  restScale="1"  translation="-1.1 -1.6 3.55"  rotation="180 0 150"  scale3d="1 1 1" />
 			<TriangleCollisionModel template="Vec3d" name="tTriangleModel1" />
 			<LineCollisionModel name="lineModel12" />
 			<PointCollisionModel name="pointModel13" />
@@ -38,7 +38,7 @@
 	<Node 	name="Obstacle" gravity="0 -9.81 0" showVisualModels="1" showBehaviorModels="0" showCollisionModels="0" showBoundingCollisionModels="0" showMappings="0" showMechanicalMappings="0" showForceFields="0" showInteractionForceFields="0" showWireFrame="0" showNormals="0"  >
 		<MeshOBJLoader name="meshLoader0" filename="mesh/cube.obj" />
 		<MeshTopology name="Mesh" src="@meshLoader0" />
-		<MechanicalObject template="Vec3d" name="Obstacle"  position="0 0 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  derivX="0 0 0"  restScale="1"  showObjectScale="0.1"  showIndicesScale="0.0001"  translation="0 0 -10"  rotation="0 0 0"  scale3d="40 40 0.1" />
+		<MechanicalObject template="Vec3d" name="Obstacle"  position="0 0 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  derivX="0 0 0"  restScale="1"  translation="0 0 -10"  rotation="0 0 0"  scale3d="40 40 0.1" />
 		<TriangleCollisionModel template="Vec3d" name="Triangles"  moving="0"  simulated="0"  contactStiffness="500"  contactFriction="0.01" />
 		<LineCollisionModel name="Lines"  moving="0"  simulated="0"  contactStiffness="500"  contactFriction="0.01" />
 		<PointCollisionModel name="Points"  moving="0"  simulated="0"  contactStiffness="500"  contactFriction="0.01" />
@@ -71,7 +71,7 @@
 	<Node 	name="TORUS" showVisualModels="1" showBehaviorModels="0" showCollisionModels="0" showBoundingCollisionModels="0" showMappings="0" showMechanicalMappings="0" showForceFields="0" showInteractionForceFields="0" showWireFrame="0" showNormals="0"  >
 		<EulerImplicitIntegrationScheme name="cg_odesolver"  printLog="0"  rayleighStiffness="0.001"  rayleighMass="30" />
 		<CGLinearSolver template="GraphScattered" name="cGLinearSolver1"  iterations="25"  tolerance="1e-009"  threshold="1e-015" />
-		<MechanicalObject template="Rigid3d" name="mechanicalObject2"  position="0 0 0 0 0 0 1"  velocity="0 0 0 0 0 0"  force="0 0 0 0 0 0"  externalForce="0 0 0 0 0 0"  derivX="0 0 0 0 0 0"  restScale="1"  showObjectScale="0.1"  showIndicesScale="0.0001"  translation="10 0 0"  scale3d="1 1 1" />
+		<MechanicalObject template="Rigid3d" name="mechanicalObject2"  position="0 0 0 0 0 0 1"  velocity="0 0 0 0 0 0"  force="0 0 0 0 0 0"  externalForce="0 0 0 0 0 0"  derivX="0 0 0 0 0 0"  restScale="1"  translation="10 0 0"  scale3d="1 1 1" />
 		<UniformMass template="Rigid3d" name="uniformMass1"  vertexMass="0.01 1 [1 0 0,0 1 0,0 0 1]" />
 		<UncoupledConstraintCorrection template="Rigid3d" name="uncoupledConstraintCorrection1" />
 		<Node 	name="Visu" showVisualModels="1" showBehaviorModels="0" showCollisionModels="0" showBoundingCollisionModels="0" showMappings="0" showMechanicalMappings="0" showForceFields="0" showInteractionForceFields="0" showWireFrame="0" showNormals="0"  >
@@ -82,7 +82,7 @@
 		<Node 	name="Surf2" showVisualModels="1" showBehaviorModels="0" showCollisionModels="0" showBoundingCollisionModels="0" showMappings="0" showMechanicalMappings="0" showForceFields="0" showInteractionForceFields="0" showWireFrame="0" showNormals="0"  >
 			<MeshLoader name="meshLoader"  filename="mesh/torus_for_collision.obj"  triangulate="1" />
 			<MeshTopology name="meshTopology2" />
-			<MechanicalObject template="Vec3d" name="mechanicalObject3"  position="0 0 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  derivX="0 0 0"  restScale="1"  showObjectScale="0.1"  showIndicesScale="0.0001"  rotation="90 0 0"  scale3d="1 1 1" />
+			<MechanicalObject template="Vec3d" name="mechanicalObject3"  position="0 0 0"  velocity="0 0 0"  force="0 0 0"  externalForce="0 0 0"  derivX="0 0 0"  restScale="1"  rotation="90 0 0"  scale3d="1 1 1" />
 			<TriangleCollisionModel template="Vec3d" name="tTriangleModel2" />
 			<LineCollisionModel name="lineModel2" />
 			<PointCollisionModel name="pointModel2" />

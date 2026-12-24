@@ -284,6 +284,24 @@ TYPED_TEST(GeometryVec3DTriangle_test, isPointInTriangle)
 }
 
 
+TYPED_TEST(GeometryVec3DTriangle_test, isPointInTriangle_tolerance)
+{
+    using Scalar = typename TypeParam::value_type;
+
+    const TypeParam a{ 0., 0., 0. };
+    const TypeParam b{ 2., 0., 2. };
+    const TypeParam c{ 0., 2., 0. };
+
+    sofa::type::Vec<3, Scalar> bary;
+
+    // point just outside edge (a, c): barycentric coordinates (0.5, -1e-4, 0.5 + 1e-4)
+    const TypeParam p0{ -2e-4, 1. + 2e-4, -2e-4 };
+    EXPECT_FALSE(sofa::geometry::Triangle::isPointInTriangle(p0, a, b, c, bary));
+    EXPECT_NEAR(bary[1], -1e-4, 1e-5);
+    EXPECT_FALSE(sofa::geometry::Triangle::isPointInTriangle(p0, a, b, c, bary, true, Scalar(1e-5)));
+    EXPECT_TRUE(sofa::geometry::Triangle::isPointInTriangle(p0, a, b, c, bary, true, Scalar(1e-3)));
+}
+
 TYPED_TEST(GeometryVec2DTriangle_test, getBarycentricCoordinates)
 {
 

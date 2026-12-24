@@ -16,7 +16,8 @@
     <EulerExplicitIntegrationScheme/>
     <MechanicalObject template="Vec3" name="particle"
                       position="0 0 0  0 0 0  0 0 0  0 0 0"
-                      velocity="5 5 0  -5 5 0  7 7 0  -7 7 0" showObject="true" showObjectScale="10"/>
+                      velocity="5 5 0  -5 5 0  7 7 0  -7 7 0"/>
+    <VisualPointCloud template="Vec3" name="particle_visual" position="@particle.position" drawMode="Point" pointSize="10"/>
     <UniformMass totalMass="1.0"/>
     <TrailRenderer template="Vec3" position="@particle.position" nbSteps="200" color="HSV" thickness="10"/>
 </Node>

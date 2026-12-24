@@ -20,8 +20,8 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #pragma once
+#include <limits>
 #include <memory>
-#include <optional>
 #include <sofa/simulation/config.h>
 #include <sofa/simulation/mappinggraph/MappingGraphVisitor.h>
 
@@ -66,25 +66,40 @@ public:
     virtual NodeType getType() const = 0;
 
     /**
-     * @return True if the node has an ancestor which is a mapping node
+     * @return True if the node has an ancestor which is a mapping node. The value is computed when
+     * the graph is built.
      */
     bool isMapped() const;
 
-    const sofa::type::vector<std::weak_ptr<BaseMappingGraphNode>>& getParents() const { return m_parents; }
-    const sofa::type::vector<SPtr>& getChildren() const { return m_children; }
+    /**
+     * @return True if the node has a position in the topological order computed when the graph is
+     * built. False for the nodes in or below a cycle: they are ignored by the traversals.
+     */
+    bool isOrdered() const { return m_topologicalIndex != InvalidTopologicalIndex; }
+
+    /// The parents and children are owned by the MappingGraph: they are valid as long as the graph
+    /// is not cleared, rebuilt or destroyed.
+    const sofa::type::vector<BaseMappingGraphNode*>& getParents() const { return m_parents; }
+    const sofa::type::vector<BaseMappingGraphNode*>& getChildren() const { return m_children; }
+
+    static constexpr std::size_t InvalidTopologicalIndex = std::numeric_limits<std::size_t>::max();
 
 private:
-    /// Prerequisite nodes (nodes pointing to this one). Held as weak_ptr: ownership of every
-    /// node belongs to MappingGraph::m_allNodes and to the owning parent's m_children; a strong
-    /// back-reference here would form a parent<->child reference cycle that keeps the whole
-    /// graph alive forever across rebuilds (MappingGraph::clear() only releases m_allNodes).
-    sofa::type::vector<std::weak_ptr<BaseMappingGraphNode>> m_parents;
-    sofa::type::vector<SPtr> m_children;  ///< dependent nodes (nodes pointed from this one)
+    /// Prerequisite nodes (nodes pointing to this one) and dependent nodes (nodes pointed from
+    /// this one). Every node is owned by MappingGraph::m_allNodes, so the edges are non-owning:
+    /// they do not create reference cycles and adding an edge does not touch any reference count.
+    sofa::type::vector<BaseMappingGraphNode*> m_parents;
+    sofa::type::vector<BaseMappingGraphNode*> m_children;
 
-    // Mutable counter used during traversal (reset before each traversal).
-    mutable int m_pendingCount = 0;
+    /// Position of the node in the topological (top-down) order computed by MappingGraph::build.
+    /// It is written once per build and only read afterward: traversals do not modify the nodes,
+    /// so they can be nested or run concurrently. Nodes in or below a cycle keep the invalid value.
+    std::size_t m_topologicalIndex = InvalidTopologicalIndex;
 
-    mutable std::optional<bool> m_isMapped;
+    /// True if the node has an ancestor which is a mapping node. Computed by MappingGraph::build
+    /// (in topological order), so that isMapped() does not modify the node during a traversal.
+    /// Nodes in or below a cycle are not ordered and keep false.
+    bool m_isMapped = false;
 };
 
 

@@ -83,6 +83,12 @@ public:
     /// @brief Returns the list of collision models handled by this sub-pipeline.
     virtual std::vector<sofa::core::CollisionModel*> getCollisionModels() = 0;
 
+    /// @brief Adds a collision model to the ones handled by this sub-pipeline, if not already handled.
+    virtual void addCollisionModel(sofa::core::CollisionModel* collisionModel) = 0;
+
+    /// @brief Removes a collision model from the ones handled by this sub-pipeline.
+    virtual void removeCollisionModel(sofa::core::CollisionModel* collisionModel) = 0;
+
     /// @brief Initializes the component. Marked final to enforce Template Method pattern.
     void init() override final;
     

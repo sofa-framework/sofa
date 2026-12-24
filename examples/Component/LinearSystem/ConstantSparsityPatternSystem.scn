@@ -27,7 +27,8 @@
         <Node name="object_a">
 
             <RegularGridTopology name="grid" nx="1" ny="1" nz="20" xmin="0" xmax="0" ymin="-1.5" ymax="1.5" zmin="0" zmax="19" />
-            <MechanicalObject template="Rigid3d" name="DOFs" showObject="true" showObjectScale="1" position="@grid.position"/>
+            <MechanicalObject template="Rigid3d" name="DOFs" position="@grid.position"/>
+            <VisualPointCloud template="Rigid3d" name="DOFs_visual" position="@DOFs.position" drawMode="Frame" pointSize="1"/>
             <FixedProjectiveConstraint indices="0" />
             <Node name="FEM">
                 <RegularGridTopology name="FEM_grid" nx="4" ny="4" nz="20" xmin="-1.5" xmax="1.5" ymin="-1.5" ymax="1.5" zmin="0" zmax="19" />
@@ -65,7 +66,8 @@
         <Node name="object_c">
 
             <RegularGridTopology name="grid" nx="1" ny="1" nz="20" xmin="5" xmax="5" ymin="-1.5" ymax="1.5" zmin="0" zmax="19" />
-            <MechanicalObject template="Rigid3d" name="DOFs" showObject="true" showObjectScale="1" position="@grid.position"/>
+            <MechanicalObject template="Rigid3d" name="DOFs" position="@grid.position"/>
+            <VisualPointCloud template="Rigid3d" position="@DOFs.position" drawMode="Frame" pointSize="1"/>
             <FixedProjectiveConstraint indices="0" />
             <Node name="FEM">
                 <RegularGridTopology name="FEM_grid" nx="4" ny="4" nz="20" xmin="3.5" xmax="6.5" ymin="-1.5" ymax="1.5" zmin="0" zmax="19" />

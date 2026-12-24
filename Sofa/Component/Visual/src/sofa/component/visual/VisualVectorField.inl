@@ -37,6 +37,21 @@ VisualVectorField<DataTypes>::VisualVectorField()
 }
 
 template <class DataTypes>
+type::Vec3 VisualVectorField<DataTypes>::toVec3Position(const Coord& coord)
+{
+    return sofa::type::toVec3(DataTypes::getCPos(coord));
+}
+
+template <class DataTypes>
+type::Vec3 VisualVectorField<DataTypes>::toVec3Vector(const Deriv& deriv)
+{
+    // For rigid types, only the linear part of the vector is rendered
+    type::Vec3 vec3;
+    DataTypes::get(vec3[0], vec3[1], vec3[2], deriv);
+    return vec3;
+}
+
+template <class DataTypes>
 void VisualVectorField<DataTypes>::doDrawVisual(const core::visual::VisualParams* vparams)
 {
     const auto position = sofa::helper::getReadAccessor(d_position);
@@ -51,8 +66,9 @@ void VisualVectorField<DataTypes>::doDrawVisual(const core::visual::VisualParams
 
     for (std::size_t i = 0; i < minSize; ++i)
     {
-        const auto& start = position[i];
-        const auto end = start + vectorScale * vector[i];
+        const type::Vec3 start = toVec3Position(position[i]);
+        const type::Vec3 scaledVector = vectorScale * toVec3Vector(vector[i]);
+        const type::Vec3 end = start + scaledVector;
 
         if (drawMode == VectorFieldDrawMode("Line"))
         {
@@ -60,12 +76,12 @@ void VisualVectorField<DataTypes>::doDrawVisual(const core::visual::VisualParams
         }
         else if (drawMode == VectorFieldDrawMode("Cylinder"))
         {
-            const float radius = static_cast<float>(vectorScale * vector[i].norm() / 20.f);
+            const float radius = static_cast<float>(scaledVector.norm() / 20.f);
             drawTool->drawCylinder(start, end, radius, color);
         }
         else if (drawMode == VectorFieldDrawMode("Arrow"))
         {
-            const float radius = static_cast<float>(vectorScale * vector[i].norm() / 20.f);
+            const float radius = static_cast<float>(scaledVector.norm() / 20.f);
             drawTool->drawArrow(start, end, radius, color);
         }
     }
@@ -90,8 +106,8 @@ void VisualVectorField<DataTypes>::computeBBox(const core::ExecParams* exec_para
     auto bbox = sofa::helper::getWriteOnlyAccessor(this->f_bbox);
     for (size_t i = 0; i < minSize; i++)
     {
-        const auto& start = position[i];
-        const auto end = start + vectorScale * vector[i];
+        const type::Vec3 start = toVec3Position(position[i]);
+        const type::Vec3 end = start + vectorScale * toVec3Vector(vector[i]);
 
        bbox.wref().include(start);
        bbox.wref().include(end);

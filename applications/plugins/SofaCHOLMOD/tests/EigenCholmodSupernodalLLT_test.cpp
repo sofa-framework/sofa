@@ -25,6 +25,14 @@
 #include <SofaCHOLMOD/CholmodSolverProxy.h>
 #include <SofaCHOLMOD/init.h>
 #include <sofa/component/linearsolver/ordering/NaturalOrderingMethod.h>
+#include <sofa/component/linearsystem/MatrixLinearSystem.h>
+#include <sofa/component/statecontainer/MechanicalObject.h>
+
+#include <sofa/core/ConstraintParams.h>
+#include <sofa/defaulttype/VecTypes.h>
+#include <sofa/simulation/DefaultAnimationLoop.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/simulation/Simulation.h>
 
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <sofa/linearalgebra/FullVector.h>
@@ -180,15 +188,18 @@ TEST(EigenCholmodSupernodalLLT, AddJMInvJtMatchesDenseReference)
     // by init(); addJMInvJtLocal early-returns unless the component is valid.
     solver->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Valid);
 
-    // Constraint Jacobian J (m x n), sparse.
+    // Constraint Jacobian J (m x n), sparse. It is written through the BaseMatrix
+    // interface only, so that the test does not depend on the concrete JMatrixType.
     constexpr int m = 3;
     Solver::JMatrixType J;
-    J.resize(m, n);
+    sofa::linearalgebra::BaseMatrix& Jbase = J;
+    Jbase.resize(m, n);
     Eigen::MatrixXd Jdense = Eigen::MatrixXd::Zero(m, n);
-    const auto setJ = [&](int i, int j, double v) { J.set(i, j, v); Jdense(i, j) = v; };
+    const auto setJ = [&](int i, int j, double v) { Jbase.add(i, j, v); Jdense(i, j) += v; };
     setJ(0, 0, 1.0); setJ(0, 2, -0.5);
     setJ(1, 1, 2.0); setJ(1, 4, 1.0);
     setJ(2, 3, 1.0); setJ(2, 5, -1.0);
+    Jbase.compress();
 
     const SReal fact = 0.75;
 
@@ -208,6 +219,304 @@ TEST(EigenCholmodSupernodalLLT, AddJMInvJtMatchesDenseReference)
                 << "compliance mismatch at (" << i << "," << j << ")";
         }
     }
+}
+
+namespace
+{
+using DenseMatrix = Eigen::MatrixXd;
+using MatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<SReal>;
+using VectorType = sofa::linearalgebra::FullVector<SReal>;
+using LinearSystem = sofa::component::linearsystem::MatrixLinearSystem<MatrixType, VectorType>;
+using MechanicalObject3 = sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types>;
+using MechanicalObject1 = sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec1Types>;
+
+/**
+ * A 9x9 SPD system whose DOFs are split over two MechanicalObject ranges: a Vec3
+ * object with 2 nodes (columns 0-5) and a Vec1 object with 3 nodes (columns 6-8).
+ * J has 5 rows, some on one object, some on both. Row 2 is empty.
+ */
+struct Problem
+{
+    static constexpr sofa::Size nbNodes3 = 2;
+    static constexpr sofa::Size nbNodes1 = 3;
+    static constexpr sofa::Size offset1 = 3 * nbNodes3;
+    static constexpr sofa::Size n = offset1 + nbNodes1;
+    static constexpr sofa::Size m = 5;
+    static constexpr sofa::Index emptyRow = 2;
+
+    struct Entry3 { sofa::Index row; sofa::Index node; sofa::type::Vec3 value; };
+    struct Entry1 { sofa::Index row; sofa::Index node; SReal value; };
+
+    static inline const std::vector<Entry3> entries3 {
+        {0, 0, {1.0, 0.5, 0.0}},
+        {3, 1, {0.0, -1.0, 0.25}},
+        {4, 0, {0.0, 0.0, 1.0}},
+    };
+    static inline const std::vector<Entry1> entries1 {
+        {1, 2, 2.0},
+        {3, 0, 1.5},
+        {4, 1, -0.5},
+    };
+
+    static DenseMatrix denseA()
+    {
+        DenseMatrix A = DenseMatrix::Zero(n, n);
+        for (sofa::Index i = 0; i < n; ++i)
+        {
+            A(i, i) = 4.0 + 0.1 * i;
+            if (i > 0)
+            {
+                A(i, i - 1) = A(i - 1, i) = -1.0;
+            }
+        }
+        A(1, 7) = A(7, 1) = 0.3;
+        A(4, 8) = A(8, 4) = -0.2;
+        return A;
+    }
+
+    static DenseMatrix denseJ()
+    {
+        DenseMatrix J = DenseMatrix::Zero(m, n);
+        for (const auto& [row, node, value] : entries3)
+        {
+            for (sofa::Index k = 0; k < 3; ++k)
+            {
+                J(row, 3 * node + k) += value[k];
+            }
+        }
+        for (const auto& [row, node, value] : entries1)
+        {
+            J(row, offset1 + node) += value;
+        }
+        return J;
+    }
+
+    /// Write the non-zero values of J through the BaseMatrix interface only
+    static void writeJ(sofa::linearalgebra::BaseMatrix& J)
+    {
+        const DenseMatrix Jd = denseJ();
+        J.resize(m, n);
+        for (sofa::Index i = 0; i < m; ++i)
+        {
+            for (sofa::Index j = 0; j < n; ++j)
+            {
+                if (Jd(i, j) != 0)
+                {
+                    J.add(i, j, Jd(i, j));
+                }
+            }
+        }
+        J.compress();
+    }
+};
+
+constexpr SReal fact = 0.75;
+constexpr SReal tolerance = 1e-10;
+
+void expectNear(const sofa::linearalgebra::BaseMatrix& actual, const DenseMatrix& expected, const std::string& what)
+{
+    ASSERT_EQ(actual.rowSize(), static_cast<sofa::linearalgebra::BaseMatrix::Index>(expected.rows()));
+    ASSERT_EQ(actual.colSize(), static_cast<sofa::linearalgebra::BaseMatrix::Index>(expected.cols()));
+    for (Eigen::Index i = 0; i < expected.rows(); ++i)
+    {
+        for (Eigen::Index j = 0; j < expected.cols(); ++j)
+        {
+            EXPECT_NEAR(actual.element(i, j), expected(i, j), tolerance)
+                << what << " mismatch at (" << i << "," << j << ")";
+        }
+    }
+}
+}
+
+/// Same checks as in the tests of the direct solvers (Sofa.Component.LinearSolver.Direct):
+/// the solver is placed in a scene with its linear system and two mechanical states,
+/// so that the public API (addJMInvJt, buildComplianceMatrix) is tested.
+class EigenCholmodSupernodalLLTScene : public sofa::testing::BaseTest
+{
+public:
+    using Solver = EigenCholmodSupernodalLLT<SReal>;
+
+    sofa::simulation::Node::SPtr root;
+    LinearSystem::SPtr linearSystem;
+    Solver::SPtr solver;
+    MechanicalObject3::SPtr mstate3;
+    MechanicalObject1::SPtr mstate1;
+
+    DenseMatrix Adense;
+    DenseMatrix Jdense;
+
+    void doSetUp() override
+    {
+        sofacholmod::init();
+
+        Adense = Problem::denseA();
+        Jdense = Problem::denseJ();
+
+        root = sofa::simulation::MainSimulation::getSimulation()->createNewGraph("root");
+        root->addObject(New<sofa::simulation::DefaultAnimationLoop>());
+
+        const auto ordering = New<NaturalOrdering>();
+        root->addObject(ordering);
+
+        linearSystem = New<LinearSystem>();
+        root->addObject(linearSystem);
+
+        solver = New<Solver>();
+        solver->l_orderingMethod.set(ordering.get());
+        solver->l_linearSystem.set(linearSystem.get());
+        root->addObject(solver);
+
+        // the constraint Jacobian visitor visits the states in this order: the Vec3
+        // object owns the columns [0, 6), the Vec1 object the columns [6, 9)
+        const auto node3 = root->createChild("vec3");
+        mstate3 = New<MechanicalObject3>();
+        node3->addObject(mstate3);
+
+        const auto node1 = root->createChild("vec1");
+        mstate1 = New<MechanicalObject1>();
+        node1->addObject(mstate1);
+
+        sofa::simulation::node::initRoot(root.get());
+        ASSERT_TRUE(solver->isComponentStateValid());
+
+        mstate3->resize(Problem::nbNodes3);
+        mstate1->resize(Problem::nbNodes1);
+
+        {
+            auto c = sofa::helper::getWriteOnlyAccessor(*mstate3->write(sofa::core::vec_id::write_access::constraintJacobian));
+            c->clear();
+            for (const auto& [row, node, value] : Problem::entries3)
+            {
+                c->writeLine(row).addCol(node, value);
+            }
+        }
+        {
+            auto c = sofa::helper::getWriteOnlyAccessor(*mstate1->write(sofa::core::vec_id::write_access::constraintJacobian));
+            c->clear();
+            for (const auto& [row, node, value] : Problem::entries1)
+            {
+                c->writeLine(row).addCol(node, sofa::defaulttype::Vec1Types::Deriv(value));
+            }
+        }
+
+        linearSystem->resizeSystem(Problem::n); // also invalidates the factorization
+        MatrixType* A = linearSystem->getSystemMatrix();
+        ASSERT_NE(A, nullptr);
+        for (sofa::Index i = 0; i < Problem::n; ++i)
+        {
+            for (sofa::Index j = 0; j < Problem::n; ++j)
+            {
+                if (Adense(i, j) != 0)
+                {
+                    A->add(i, j, Adense(i, j));
+                }
+            }
+        }
+        A->compress();
+
+        linearSystem->getRHSVector()->clear();
+        solver->solveSystem(); // factorization
+    }
+
+    void doTearDown() override
+    {
+        if (root)
+        {
+            sofa::simulation::node::unload(root);
+        }
+    }
+
+    DenseMatrix expectedCompliance() const
+    {
+        return fact * Jdense * Adense.inverse() * Jdense.transpose();
+    }
+};
+
+TEST_F(EigenCholmodSupernodalLLTScene, addJMInvJt)
+{
+    Solver::JMatrixType J;
+    Problem::writeJ(J);
+
+    sofa::linearalgebra::FullMatrix<SReal> W(Problem::m, Problem::m);
+    W.clear();
+
+    ASSERT_TRUE(solver->addJMInvJt(&W, &J, fact));
+
+    expectNear(W, expectedCompliance(), "J*A^-1*J^T");
+}
+
+/// addJMInvJt adds to the result: the row and column of the empty constraint row
+/// keep their initial values
+TEST_F(EigenCholmodSupernodalLLTScene, addJMInvJtAccumulates)
+{
+    Solver::JMatrixType J;
+    Problem::writeJ(J);
+
+    sofa::linearalgebra::FullMatrix<SReal> W(Problem::m, Problem::m);
+    DenseMatrix initial(Problem::m, Problem::m);
+    for (sofa::Index i = 0; i < Problem::m; ++i)
+    {
+        for (sofa::Index j = 0; j < Problem::m; ++j)
+        {
+            initial(i, j) = 0.01 * (1 + i + 2 * j);
+            W.set(i, j, initial(i, j));
+        }
+    }
+
+    ASSERT_TRUE(solver->addJMInvJt(&W, &J, fact));
+
+    expectNear(W, initial + expectedCompliance(), "W0 + J*A^-1*J^T");
+}
+
+/// J of another type than the solver's: the solver must convert it
+TEST_F(EigenCholmodSupernodalLLTScene, addJMInvJtFromFullMatrix)
+{
+    sofa::linearalgebra::FullMatrix<SReal> J;
+    Problem::writeJ(J);
+
+    sofa::linearalgebra::FullMatrix<SReal> W(Problem::m, Problem::m);
+    W.clear();
+
+    ASSERT_TRUE(solver->addJMInvJt(&W, &J, fact));
+
+    expectNear(W, expectedCompliance(), "J*A^-1*J^T");
+}
+
+TEST_F(EigenCholmodSupernodalLLTScene, buildComplianceMatrix)
+{
+    const sofa::core::ConstraintParams cparams;
+
+    sofa::linearalgebra::FullMatrix<SReal> W(Problem::m, Problem::m);
+    W.clear();
+
+    ASSERT_TRUE(solver->buildComplianceMatrix(&cparams, &W, fact, 0));
+
+    expectNear(W, expectedCompliance(), "J*A^-1*J^T");
+}
+
+/// The regularization term is added on the diagonal of the non-empty rows only
+TEST_F(EigenCholmodSupernodalLLTScene, buildComplianceMatrixRegularization)
+{
+    const sofa::core::ConstraintParams cparams;
+    constexpr SReal regularization = 0.125;
+
+    sofa::linearalgebra::FullMatrix<SReal> W(Problem::m, Problem::m);
+    W.clear();
+
+    ASSERT_TRUE(solver->buildComplianceMatrix(&cparams, &W, fact, regularization));
+
+    DenseMatrix expected = expectedCompliance();
+    for (sofa::Index i = 0; i < Problem::m; ++i)
+    {
+        if (i != Problem::emptyRow)
+        {
+            expected(i, i) += regularization;
+        }
+    }
+    expectNear(W, expected, "J*A^-1*J^T + reg*I");
+
+    EXPECT_EQ(W.element(Problem::emptyRow, Problem::emptyRow), 0)
+        << "the empty constraint row must not be regularized";
 }
 
 } // namespace sofacholmod

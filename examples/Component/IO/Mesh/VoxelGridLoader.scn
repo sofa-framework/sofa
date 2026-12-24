@@ -4,6 +4,7 @@
 	<RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
 	<RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
 	<RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [HexahedronSetGeometryAlgorithms HexahedronSetTopologyContainer] -->
+	<RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
 
 	<DefaultAnimationLoop/>
 	<EulerImplicitIntegrationScheme  rayleighStiffness="0.1" rayleighMass="0.1" />
@@ -12,6 +13,7 @@
 		<VoxelGridLoader name="gridloader" filename="textures/Test_64_64_4.raw" voxelSize="0.1 0.1 0.1" resolution="64 64 4" bgValue="0" />
 		<HexahedronSetTopologyContainer src="@gridloader" />
 		<HexahedronSetGeometryAlgorithms drawHexa="1"/>
-		<MechanicalObject showObject="1"/>
+		<MechanicalObject name="dofs"/>
+		<VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1"/>
 	</Node>
 </Node>

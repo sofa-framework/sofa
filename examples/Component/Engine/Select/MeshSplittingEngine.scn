@@ -40,7 +40,8 @@
                     <RigidMapping globalToLocalCoords="1"/>
 
                     <Node name="free points">
-                        <MechanicalObject position="@/split.position2" showObject="true"/>
+                        <MechanicalObject name="dofs" position="@/split.position2"/>
+                        <VisualPointCloud name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="0.1"/>
                         <UniformMass totalMass="1" />
     
                         <Node name="multimapped full object">

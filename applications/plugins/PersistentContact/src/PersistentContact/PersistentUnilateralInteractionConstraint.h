@@ -49,23 +49,23 @@ public:
     typedef typename DataTypes::Deriv Deriv;
     typedef typename Coord::value_type Real;
 
-    PersistentUnilateralConstraintResolutionWithFriction(double mu, bool* active = NULL)
+    PersistentUnilateralConstraintResolutionWithFriction(SReal mu, bool* active = NULL)
         : core::behavior::ConstraintResolution(3)
         , _mu(mu)
         , _active(active)
         , m_constraint(0)
     {}
 
-    void init(int line, double** w, double* force) override;
-    void resolution(int line, double** w, double* d, double* force, double *dFree) override;
-    void store(int line, double* force, bool /*convergence*/) override;
+    void init(int line, SReal** w, SReal* force) override;
+    void resolution(int line, SReal** w, SReal* d, SReal* force, SReal *dFree) override;
+    void store(int line, SReal* force, bool /*convergence*/) override;
 
     void setConstraint(PersistentUnilateralInteractionConstraint<DataTypes> *c)
     {
         m_constraint = c;
     }
 
-    void setInitForce(type::Vec3d f)
+    void setInitForce(type::Vec3 f)
     {
         _f[0] = f.x();
         _f[1] = f.y();
@@ -75,9 +75,9 @@ public:
     enum ContactState { NONE=0, SLIDING, STICKY };
 
 protected:
-    double _mu;
-    double _W[6];
-    double _f[3];
+    SReal _mu;
+    SReal _W[6];
+    SReal _f[3];
     bool* _active; // Will set this after the resolution
     PersistentUnilateralInteractionConstraint<DataTypes> *m_constraint;
 };

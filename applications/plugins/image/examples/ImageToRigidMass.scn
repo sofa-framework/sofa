@@ -29,7 +29,7 @@
     	<EulerImplicitIntegrationScheme  rayleighStiffness="0.1" rayleighMass="0.1" />
 	<CGLinearSolver iterations="25" tolerance="1e-5" threshold="1e-5"/>
 
-  	<MechanicalObject template="Rigid3d" position="@../imagemass.position" showObject="0" showObjectScale="1"/>
+  	<MechanicalObject template="Rigid3d" position="@../imagemass.position"/>
 
 <!--COMPLIANT API-->
 <!--  	<RigidMass template="Rigid3d" inertia="@../imagemass.inertia" vertexMass="@../imagemass.mass" draw="1" /> -->
