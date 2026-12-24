@@ -62,7 +62,7 @@ void MeshOBJ::readOBJ (std::istream &stream, const std::string &filename)
     vector< vector<PointID> > vertNormTexIndices;
     vector<PointID>vIndices, nIndices, tIndices;
     int vtn[3];
-    Vec3d result;
+    Vec3 result;
 
     int nbf = (int)facets.size();
 

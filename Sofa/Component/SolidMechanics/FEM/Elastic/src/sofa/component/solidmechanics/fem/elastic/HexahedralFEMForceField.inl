@@ -601,9 +601,9 @@ void HexahedralFEMForceField<DataTypes>::addKToMatrix(sofa::linearalgebra::BaseM
             for (n2=0; n2<8; n2++)
             {
                 node2 = this->l_topology->getHexahedron(e)[n2];
-                Mat33 tmp = hexahedronInf[e].rotation.multTranspose( Mat33(Coord(Ke(3*n1+0,3*n2+0),Ke(3*n1+0,3*n2+1),Ke(3*n1+0,3*n2+2)),
+                Mat33 tmp = hexahedronInf[e].rotation * Mat33(Coord(Ke(3*n1+0,3*n2+0),Ke(3*n1+0,3*n2+1),Ke(3*n1+0,3*n2+2)),
                         Coord(Ke(3*n1+1,3*n2+0),Ke(3*n1+1,3*n2+1),Ke(3*n1+1,3*n2+2)),
-                        Coord(Ke(3*n1+2,3*n2+0),Ke(3*n1+2,3*n2+1),Ke(3*n1+2,3*n2+2))) ) * hexahedronInf[e].rotation;
+                        Coord(Ke(3*n1+2,3*n2+0),Ke(3*n1+2,3*n2+1),Ke(3*n1+2,3*n2+2))).multTransposed(hexahedronInf[e].rotation);
                 for(i=0; i<3; i++)
                     for (j=0; j<3; j++)
                         matrix->add(offset+3*node1+i, offset+3*node2+j, - tmp(i,j)*kFact);
@@ -635,11 +635,9 @@ void HexahedralFEMForceField<DataTypes>::buildStiffnessMatrix(core::behavior::St
             for (sofa::Size n2 = 0; n2 < Element::size(); n2++)
             {
                 const Index node2 = hexahedra[e][n2];
-                const Mat33 tmp = hexahedronInf[e].rotation.multTranspose(
-                            Mat33(Coord(Ke(3 * n1 + 0,3 * n2 + 0), Ke(3 * n1 + 0,3 * n2 + 1), Ke(3 * n1 + 0,3 * n2 + 2)),
+                const Mat33 tmp = hexahedronInf[e].rotation * Mat33(Coord(Ke(3 * n1 + 0,3 * n2 + 0), Ke(3 * n1 + 0,3 * n2 + 1), Ke(3 * n1 + 0,3 * n2 + 2)),
                                   Coord(Ke(3 * n1 + 1,3 * n2 + 0), Ke(3 * n1 + 1,3 * n2 + 1), Ke(3 * n1 + 1,3 * n2 + 2)),
-                                  Coord(Ke(3 * n1 + 2,3 * n2 + 0), Ke(3 * n1 + 2,3 * n2 + 1), Ke(3 * n1 + 2,3 * n2 + 2))))
-                            * hexahedronInf[e].rotation;
+                                  Coord(Ke(3 * n1 + 2,3 * n2 + 0), Ke(3 * n1 + 2,3 * n2 + 1), Ke(3 * n1 + 2,3 * n2 + 2))).multTransposed(hexahedronInf[e].rotation);
                 dfdx(3 * node1, 3 * node2) += - tmp;
             }
         }
