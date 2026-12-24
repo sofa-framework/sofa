@@ -83,6 +83,8 @@ TopologicalChangeProcessor::TopologicalChangeProcessor()
     , nextTime(0)
     , lastTime(0)
     , loopTime(0)
+    , nextTimeInFile(0)
+    , currentTimeInFile(0)
 {
     this->f_listening.setValue(true);
 }
@@ -172,6 +174,8 @@ void TopologicalChangeProcessor::readDataFile()
     nextTime = 0;
     lastTime = 0;
     loopTime = 0;
+    nextTimeInFile = 0;
+    currentTimeInFile = 0;
 
     if (d_saveIndicesAtInit.getValue())
         saveIndices();
@@ -327,8 +331,9 @@ bool TopologicalChangeProcessor::readNext(double time, std::vector<std::string>&
         return false;
     lastTime = time;
     validLines.clear();
+    currentTimeInFile = nextTimeInFile; // the next lines come after the last time that was read
     std::string line, cmd;
-    const SReal epsilon = std::numeric_limits<SReal>::epsilon();
+    const SReal epsilon = 1e-10; // as in findIndexInListOfTime: the time is a sum of time steps, with their rounding errors
     while (nextTime < time || fabs(nextTime - time) < epsilon )
     {
 #if SOFAMISCTOPOLOGY_HAVE_ZLIB
@@ -378,10 +383,13 @@ bool TopologicalChangeProcessor::readNext(double time, std::vector<std::string>&
         str >> cmd;
         if (cmd == "T=")
         {
-            str >> nextTime;
-            nextTime += loopTime;
+            str >> nextTimeInFile;
+            nextTime = nextTimeInFile + loopTime;
             if (nextTime < time || fabs(nextTime - time) < epsilon)
+            {
                 validLines.clear();
+                currentTimeInFile = nextTimeInFile;
+            }
         }
 
         if (nextTime < time || fabs(nextTime - time) < epsilon)
@@ -658,6 +666,12 @@ void TopologicalChangeProcessor::processTopologicalChanges()
             std::vector<SReal> values = getValuesInLine(*it, nbElements);
             bool onlyCoordinates = (values.size() == nbElements * 3);
 
+            if (!isIncisionOnMesh(values, onlyCoordinates, currentTimeInFile))
+            {
+                ++it;
+                continue;
+            }
+
             std::istringstream Sin(*it);
 
             if (!onlyCoordinates)
@@ -823,7 +837,7 @@ void TopologicalChangeProcessor::saveIndices()
         std::string buff;
         std::istringstream str(*it);
 
-        SReal timeToIncise;
+        SReal timeToIncise = 0;
         int indexOfTime = -1;
 
         str >> buff;
@@ -866,6 +880,12 @@ void TopologicalChangeProcessor::saveIndices()
         {
             onlyCoordinates = true;
             msg_info() << "Use only coordinates. Triangles indices will be computed. ";
+        }
+
+        if (!isIncisionOnMesh(values, onlyCoordinates, timeToIncise))
+        {
+            ++it;
+            continue;
         }
 
         unsigned int increment = ( onlyCoordinates ) ? 3 : 4; // 3 if only the coordinates, 4 if there is also a triangle index
@@ -949,7 +969,11 @@ void TopologicalChangeProcessor::saveIndices()
                 Index triIndex;
                 findElementIndex(Vec3(newPosition), triIndex, -1);
 
-                msg_error_when( (triIndex==sofa::InvalidID) ) << "Error while searching triangle index." ;
+                if (triIndex == sofa::InvalidID)
+                {
+                    msg_error() << "Error while searching triangle index." ;
+                    continue;
+                }
 
                 triangleIncisionInformation[i].triangleIndices[0] = triIndex;
 
@@ -1191,6 +1215,31 @@ void  TopologicalChangeProcessor::findElementIndex(Vec3 coord, Index& triangleIn
 
 }
 
+bool TopologicalChangeProcessor::isIncisionOnMesh(const std::vector<SReal>& values, bool onlyCoordinates, SReal timeToIncise)
+{
+    const size_t increment = onlyCoordinates ? 3 : 4; // the index of the triangle, if any, comes before the coordinates
+
+    for (size_t i = 0 ; i + increment <= values.size() ; i += increment)
+    {
+        const size_t first = i + increment - 3;
+        const Vec3 coord(values[first], values[first + 1], values[first + 2]);
+
+        Index triangleIndex = sofa::InvalidID;
+        if (onlyCoordinates)
+            findElementIndex(coord, triangleIndex, sofa::InvalidID);
+        else
+            triangleIndex = (Index)values[i];
+
+        if (triangleIndex >= m_topology->getNbTriangles())
+        {
+            msg_error() << "The incision at time " << timeToIncise << " is ignored: its point (" << coord << ") is not on the mesh.";
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void TopologicalChangeProcessor::inciseWithSavedIndices()
 {
     sofa::component::topology::container::dynamic::TriangleSetTopologyModifier* triangleMod;
@@ -1199,16 +1248,12 @@ void TopologicalChangeProcessor::inciseWithSavedIndices()
     sofa::component::topology::container::dynamic::TriangleSetGeometryAlgorithms<Vec3Types>* triangleGeo;
     m_topology->getContext()->get(triangleGeo);
 
-    const int indexOfTime = findIndexInListOfTime(getContext()->getTime());
+    // The time of the incision, and not the current one, which comes after it: the incision is done at the first step from its time on
+    const int indexOfTime = findIndexInListOfTime(currentTimeInFile);
 
     if (indexOfTime == -1)
     {
-        std::stringstream tmp ;
-        tmp <<" Unable to find a time index with time " <<  getContext()->getTime() << ". The possible values are ";
-        for (size_t i = 0 ; i < triangleIncisionInformation.size() ; i++)
-            tmp << triangleIncisionInformation[i].timeToIncise << " | ";
-        tmp << ". Aborting." ;
-        msg_error() << tmp.str() ;
+        msg_warning() << "No incision at time " << currentTimeInFile << ": it was ignored at the initialization.";
         return;
     }
 
