@@ -29,6 +29,7 @@
 #include <limits>
 #include <type_traits>
 #include <sofa/type/fwd.h>
+#include <sofa/type/trait/FloatingPoint.h>
 #include <cmath>
 #include <array>
 #include <cassert>
@@ -864,6 +865,13 @@ requires (std::is_convertible_v<InReal, SReal>)
 constexpr auto toVec3(const sofa::type::Vec<InSize, InReal>& in) -> sofa::type::Vec<3, SReal>
 {
     return toVecN<3, SReal>(in);
+}
+
+/// Vector with each component in its floating-point type (see FloatingPoint)
+template <sofa::Size N, typename real>
+constexpr Vec<N, FloatingPoint_t<real>> toFloatingPoint(const Vec<N, real>& v)
+{
+    return Vec<N, FloatingPoint_t<real>>(v);
 }
 
 } // namespace sofa::type

@@ -187,7 +187,7 @@ void LinearSmallStrainFEMForceField<DataTypes, ElementType>::addKToMatrix(
                 const auto value = (-static_cast<sofa::Real_t<DataTypes>>(kFact)) * static_cast<sofa::type::ScalarOrMatrix<LocalMatType>>(localMatrix);
                 matrix->add(
                    offset + element[n1] * trait::spatial_dimensions,
-                   offset + element[n2] * trait::spatial_dimensions, value);
+                   offset + element[n2] * trait::spatial_dimensions, sofa::type::toFloatingPoint(value));
             }
         }
     }

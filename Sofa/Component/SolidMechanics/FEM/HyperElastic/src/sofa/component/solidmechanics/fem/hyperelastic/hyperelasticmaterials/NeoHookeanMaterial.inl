@@ -36,7 +36,8 @@ auto NeoHookeanMaterial<DataTypes>::secondPiolaKirchhoffStress(Strain<DataTypes>
     const DeformationGradient C_1 = sofa::type::inverse(C);
     const Real J = strain.getDeterminantDeformationGradient();
 
-    return m_mu * (I - C_1) + m_lambda * std::log(J) * C_1;
+    using std::log;
+    return m_mu * (I - C_1) + m_lambda * log(J) * C_1;
 }
 
 template <class DataTypes>
@@ -45,7 +46,8 @@ auto NeoHookeanMaterial<DataTypes>::elasticityTensor(Strain<DataTypes>& strain) 
     const auto& C = strain.getRightCauchyGreenTensor();
     const RightCauchyGreenTensor C_1 = sofa::type::inverse(C);
     const Real J = strain.getDeterminantDeformationGradient();
-    const Real logJ = std::log(J);
+    using std::log;
+    const Real logJ = log(J);
 
     return ElasticityTensor(
         [mu = m_mu, lambda = m_lambda, &C_1, logJ](sofa::Index i, sofa::Index j, sofa::Index k, sofa::Index l)
@@ -59,7 +61,8 @@ template <class DataTypes>
 auto NeoHookeanMaterial<DataTypes>::strainEnergyDensity(Strain<DataTypes>& strain) -> Real
 {
     const Real I1 = strain.getInvariant1();
-    const Real logJ = std::log(strain.getDeterminantDeformationGradient());
+    using std::log;
+    const Real logJ = log(strain.getDeterminantDeformationGradient());
 
     return static_cast<Real>(0.5) * m_mu * (I1 - static_cast<Real>(spatial_dimensions))
         - m_mu * logJ
