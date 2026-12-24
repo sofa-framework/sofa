@@ -435,6 +435,31 @@ TYPED_TEST(GeometryVec2DTriangle_test, isPointOnPlane)
 }
 
 
+TEST(GeometryTriangle_test, isDirectionInCorner)
+{
+    // Corner at a between edges (a, b) and (a, c). Same results expected at any scale.
+    for (const SReal scale : { 1e-9, 1e-4, 1., 1e4 })
+    {
+        const sofa::type::Vec3 a = sofa::type::Vec3(1., 2., 3.) * scale;
+        const sofa::type::Vec3 b = a + sofa::type::Vec3(1., 0., 0.) * scale;
+        const sofa::type::Vec3 c = a + sofa::type::Vec3(0., 1., 0.) * scale;
+
+        EXPECT_TRUE(sofa::geometry::Triangle::isDirectionInCorner(a, b, c, sofa::type::Vec3(1., 1., 0.)));
+        EXPECT_TRUE(sofa::geometry::Triangle::isDirectionInCorner(a, b, c, sofa::type::Vec3(1., 1., 5.))); // normal component ignored
+        EXPECT_FALSE(sofa::geometry::Triangle::isDirectionInCorner(a, b, c, sofa::type::Vec3(-1., -1., 0.)));
+        EXPECT_FALSE(sofa::geometry::Triangle::isDirectionInCorner(a, b, c, sofa::type::Vec3(-1., 1., 0.)));
+
+        // along an edge: (a, b) included, (a, c) excluded, so the shared edge belongs to one triangle only
+        EXPECT_TRUE(sofa::geometry::Triangle::isDirectionInCorner(a, b, c, sofa::type::Vec3(1., 0., 0.)));
+        EXPECT_FALSE(sofa::geometry::Triangle::isDirectionInCorner(a, b, c, sofa::type::Vec3(0., 1., 0.)));
+        const sofa::type::Vec3 d = a + sofa::type::Vec3(-1., 1., 0.) * scale;
+        EXPECT_TRUE(sofa::geometry::Triangle::isDirectionInCorner(a, c, d, sofa::type::Vec3(0., 1., 0.)));
+
+        // degenerated triangle
+        EXPECT_FALSE(sofa::geometry::Triangle::isDirectionInCorner(a, b, a + (b - a) * 2., sofa::type::Vec3(1., 0., 0.)));
+    }
+}
+
 TEST(GeometryTriangle_test, rayIntersectionVec3)
 {
     const sofa::type::Vec3 a{ 0., 3., 0. };

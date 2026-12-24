@@ -177,6 +177,31 @@ struct Triangle
         }
 
     }
+
+    /**
+    * @brief    Test if a direction starting from node n0 points inside the corner of Triangle (n0, n1, n2) at n0.
+    * @remark   Implementation for 3D only. The component of dir along the triangle normal is ignored.
+    * @remark   The corner includes its edge (n0, n1) and excludes its edge (n0, n2), so a direction along an edge shared by
+    *           2 triangles around n0 is found in exactly one of them when they have the same orientation.
+    * @param    n0, n1, n2 nodes of the triangle, n0 being the corner
+    * @param    dir direction to test
+    * @return   true if dir points inside the corner, false also if the triangle is degenerated
+    */
+    template<typename TReal>
+    [[nodiscard]]
+    static constexpr bool isDirectionInCorner(const sofa::type::Vec<3, TReal>& n0, const sofa::type::Vec<3, TReal>& n1, const sofa::type::Vec<3, TReal>& n2, const sofa::type::Vec<3, TReal>& dir)
+    {
+        const auto u = n1 - n0;
+        const auto w = n2 - n0;
+        const auto normal = sofa::type::cross(u, w);
+
+        // |normal|^2 = |u|^2 |w|^2 sin^2(angle): relative test, no sqrt
+        if (sofa::type::dot(normal, normal) <= std::numeric_limits<TReal>::epsilon() * sofa::type::dot(u, u) * sofa::type::dot(w, w))
+            return false;
+
+        // dir is on the same side of u as w (or along u), and on the same side of w as u
+        return sofa::type::dot(sofa::type::cross(u, dir), normal) >= 0 && sofa::type::dot(sofa::type::cross(dir, w), normal) > 0;
+    }
     
     /**
     * @brief    Test if input point is on the plane defined by the Triangle (n0, n1, n2)
