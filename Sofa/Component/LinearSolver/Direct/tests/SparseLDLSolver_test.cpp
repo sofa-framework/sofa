@@ -32,6 +32,8 @@
 #include <sofa/type/Vec.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/simulation/task/MainTaskSchedulerFactory.h>
+#include <sofa/simulation/task/TaskScheduler.h>
 
 #include <map>
 #include <random>
@@ -671,6 +673,111 @@ TEST_P(SparseLDLSolverBlockVsScalar, AddJMInvJt)
     }
     EXPECT_GT(maxValue, 0);
     EXPECT_LT(maxDiff / maxValue, 1e-10);
+}
+
+// J * A^-1 * J^T with more constraints than what is processed at once, compared to the solution of
+// the system for each constraint. Two copies of the system are assembled without any coupling, as if
+// there were two objects.
+template<class MatrixType, class ResultMatrix>
+void testManyConstraints(const SPDTestSystem& singleSystem, const bool parallel)
+{
+    constexpr SReal fact = 0.5;
+    constexpr int nbConstraints = 45;
+    constexpr int emptyRowPeriod = 7; // a row out of 7 is empty
+
+    const int objectSize = singleSystem.systemSize;
+    SPDTestSystem system = singleSystem;
+    system.systemSize = 2 * objectSize;
+    for (const auto& [i, j, v] : singleSystem.triplets)
+    {
+        system.triplets.emplace_back(i + objectSize, j + objectSize, v);
+    }
+
+    auto* taskScheduler = sofa::simulation::MainTaskSchedulerFactory::createInRegistry();
+    ASSERT_NE(taskScheduler, nullptr);
+    if (parallel && taskScheduler->getThreadCount() < 2)
+    {
+        taskScheduler->init(4);
+    }
+
+    sofa::linearalgebra::SparseMatrix<SReal> J;
+    J.resize(nbConstraints, system.systemSize);
+    {
+        std::mt19937 gen(5);
+        std::uniform_real_distribution<SReal> dist(-1., 1.);
+        std::uniform_int_distribution<int> colDist(0, objectSize - 1);
+        for (int r = 0; r < nbConstraints; ++r)
+        {
+            if (r % emptyRowPeriod == 3) continue;
+            // constraints on the first object, on the second object, or on both
+            for (int k = 0; k < 4; ++k)
+            {
+                const int object = r % 3 == 2 ? k % 2 : r % 3;
+                J.add(r, object * objectSize + colDist(gen), dist(gen));
+            }
+        }
+    }
+
+    auto solver = createSolver<MatrixType>();
+    solver->d_parallelInverseProduct.setValue(parallel);
+    MatrixType A = buildMatrix<MatrixType>(system);
+    solver->invert(A);
+
+    // the product is added to the existing values
+    constexpr SReal initialValue = 0.25;
+    ResultMatrix result;
+    result.resize(nbConstraints, nbConstraints);
+    for (int i = 0; i < nbConstraints; ++i)
+        for (int j = 0; j < nbConstraints; ++j)
+            result.set(i, j, initialValue);
+
+    ASSERT_TRUE(solver->addJMInvJtLocal(&A, &result, &J, fact));
+
+    std::vector<std::vector<SReal>> expected(nbConstraints, std::vector<SReal>(nbConstraints, 0));
+    SReal maxValue = 0;
+    sofa::linearalgebra::FullVector<SReal> x(system.systemSize), b(system.systemSize);
+    for (int j = 0; j < nbConstraints; ++j)
+    {
+        for (int d = 0; d < system.systemSize; ++d)
+            b[d] = J.element(j, d);
+        solver->solve(A, x, b);
+        for (int i = 0; i < nbConstraints; ++i)
+        {
+            for (int d = 0; d < system.systemSize; ++d)
+                expected[i][j] += fact * J.element(i, d) * x[d];
+            maxValue = std::max(maxValue, std::abs(expected[i][j]));
+        }
+    }
+    ASSERT_GT(maxValue, 0);
+
+    for (int i = 0; i < nbConstraints; ++i)
+    {
+        for (int j = 0; j < nbConstraints; ++j)
+        {
+            EXPECT_NEAR(result.element(i, j) - initialValue, expected[i][j], 1e-10 * std::max<SReal>(maxValue, 1)) << i << ", " << j;
+            EXPECT_EQ(result.element(i, j), result.element(j, i));
+        }
+        if (i % emptyRowPeriod == 3)
+        {
+            EXPECT_EQ(result.element(i, i), initialValue);
+        }
+    }
+}
+
+TEST_P(SparseLDLSolverBlockVsScalar, AddJMInvJtManyConstraints)
+{
+    const auto [nbNodes, missingDofs, scale] = GetParam();
+    const auto system = generateSPDSystem(nbNodes, 3 * nbNodes - missingDofs, 42 + nbNodes, scale);
+
+    for (const bool parallel : {false, true})
+    {
+        SCOPED_TRACE(parallel ? "parallel" : "sequential");
+        testManyConstraints<ScalarMatrix, sofa::linearalgebra::FullMatrix<SReal>>(system, parallel);
+        testManyConstraints<BlockMatrix, sofa::linearalgebra::FullMatrix<SReal>>(system, parallel);
+        testManyConstraints<BlockMatrix, sofa::linearalgebra::LPtrFullMatrix<SReal>>(system, parallel);
+        // not a dense matrix: written through the BaseMatrix interface
+        testManyConstraints<BlockMatrix, sofa::linearalgebra::SparseMatrix<SReal>>(system, parallel);
+    }
 }
 
 // Second factorization with the same pattern but different values: the symbolic factorization is reused
