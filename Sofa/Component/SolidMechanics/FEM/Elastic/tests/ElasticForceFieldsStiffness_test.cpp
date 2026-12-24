@@ -24,6 +24,7 @@
 #include <sofa/component/solidmechanics/fem/elastic/CorotationalFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/FastTetrahedralCorotationalForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/HexahedralFEMForceField.h>
+#include <sofa/component/solidmechanics/fem/elastic/HexahedralFEMForceFieldAndMass.h>
 #include <sofa/component/solidmechanics/fem/elastic/HexahedronFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/LinearSmallStrainFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/TetrahedralCorotationalFEMForceField.h>
@@ -352,7 +353,10 @@ TEST(FastTetrahedralCorotationalForceField_stiffness, polar2) { check<FastTetrah
 TEST(HexahedronFEMForceField_stiffness, large) { check<HexahedronFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
 TEST(HexahedronFEMForceField_stiffness, polar) { check<HexahedronFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedronFEMForceField youngModulus="1" poissonRatio="0.3" method="polar"/>)", approximatedTangent); }
 
-// TEST(HexahedralFEMForceField_stiffness, large) { check<HexahedralFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedralFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+TEST(HexahedralFEMForceField_stiffness, large) { check<HexahedralFEMForceField<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedralFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
+
+// addKToMatrix of HexahedralFEMForceFieldAndMass adds only the diagonal blocks: it is not tested
+TEST(HexahedralFEMForceFieldAndMass_stiffness, large) { check<HexahedralFEMForceFieldAndMass<Vec3Types>, geometry::Hexahedron>(hexahedron, R"(<HexahedralFEMForceFieldAndMass youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangentWithoutAddKToMatrix); }
 
 TEST(TriangleFEMForceField_stiffness, large) { check<TriangleFEMForceField<Vec3Types>, geometry::Triangle>(triangle, R"(<TriangleFEMForceField youngModulus="1" poissonRatio="0.3" method="large"/>)", approximatedTangent); }
 
