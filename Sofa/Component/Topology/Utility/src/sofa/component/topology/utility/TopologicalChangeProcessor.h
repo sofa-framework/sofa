@@ -94,6 +94,8 @@ protected:
     double nextTime;
     double lastTime;
     double loopTime;
+    double nextTimeInFile; ///< The next time as it is written in the file: nextTime without the loops
+    double currentTimeInFile; ///< The time written in the file for the last lines given by readNext()
 
     std::vector< TriangleIncisionInformation> triangleIncisionInformation;
     std::vector<std::string>    linesAboutIncision;
