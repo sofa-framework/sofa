@@ -20,6 +20,8 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
+#include <algorithm>
+#include <limits>
 
 namespace sofa::component::topology::container::dynamic
 {
@@ -42,8 +44,52 @@ TriangleSubdivider::TriangleSubdivider(TriangleID triangleId, const sofa::core::
 
 }
 
+bool TriangleSubdivider::checkInputs(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords)
+{
+    const SReal areaFull = geometry::Triangle::area(triCoords[0], triCoords[1], triCoords[2]);
+    const SReal maxLength = std::max({ (triCoords[1] - triCoords[0]).norm(), (triCoords[2] - triCoords[1]).norm(), (triCoords[0] - triCoords[2]).norm() });
+    if (areaFull <= std::numeric_limits<SReal>::epsilon() * maxLength * maxLength)
+    {
+        msg_error("TriangleSubdivider") << "Triangle " << m_triangleId << " is degenerated, it can't be subdivided.";
+        return false;
+    }
+
+    for (const auto& ptA : m_points)
+    {
+        const auto& ancestors = ptA->getAncestors();
+        bool valid = (ancestors.size() == 2 || ancestors.size() == 3) && ancestors.size() == ptA->getCoefs().size();
+        for (unsigned int i = 0; i < ancestors.size() && valid; ++i)
+        {
+            valid = localVertexId(ancestors[i]) != InvalidID;
+            for (unsigned int j = 0; j < i && valid; ++j)
+                valid = ancestors[i] != ancestors[j];
+        }
+
+        if (!valid)
+        {
+            msg_error("TriangleSubdivider") << "PointToAdd with ancestors " << ancestors << " is not defined on an edge or inside triangle " << m_triangleId << ": " << m_triangle;
+            return false;
+        }
+    }
+
+    for (const auto& ptA : m_snappedPoints)
+    {
+        if (localVertexId(ptA->getIdPoint()) == InvalidID)
+        {
+            msg_error("TriangleSubdivider") << "PointToAdd snapped on vertex " << ptA->getIdPoint() << " which is not a vertex of triangle " << m_triangleId << ": " << m_triangle;
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
 bool TriangleSubdivider::subdivide(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords)
 {
+    if (!checkInputs(triCoords))
+        return false;
+
     sofa::Size nbrPT = 0;
     sofa::Size nbrPE = 0;
 
@@ -83,9 +129,9 @@ bool TriangleSubdivider::subdivide(const sofa::type::fixed_array<sofa::type::Vec
         }
     }
 
-    if (!m_snappedPoints.empty())
+    if (m_points.empty() && !m_snappedPoints.empty())
     {
-        // Backup data of current triangle as new triangle will be created with vertex renumbered due to snapping
+        // Only snapped points: the triangle is kept as it is, cutTriangles may later switch a snapped vertex to its clone
         type::vector<TriangleID> ancestors = { m_triangleId };
         type::vector<SReal> coefs = { 1_sreal };
         auto TTA = new TriangleToAdd(1000000 * m_triangleId, m_triangle, ancestors, coefs);
@@ -324,7 +370,10 @@ bool TriangleSubdivider::subdivide_2Edge(const sofa::type::fixed_array<sofa::typ
     newAreas[0] = geometry::Triangle::area(triCoords[communLocalID], p1, p0);
 
     sofa::type::fixed_array<sofa::type::fixed_array<sofa::type::Vec3, 3>, 3> allTriCoords;
-    allTriCoords[0] = { triCoords[communLocalID], p1, p0 };
+    if (directOriented)
+        allTriCoords[0] = { triCoords[communLocalID], p1, p0 };
+    else
+        allTriCoords[0] = { triCoords[communLocalID], p0, p1 };
 
     if (diag0 < diag1)
     {
