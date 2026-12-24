@@ -145,7 +145,7 @@ void FreeMotionAnimationLoop::step(const sofa::core::ExecParams* params, SReal d
 
     if (dt == 0)
         dt = node->getDt();
-    
+
     double startTime = node->getTime();
 
     simulation::common::VectorOperations vop(params, node);
@@ -377,6 +377,7 @@ void FreeMotionAnimationLoop::computeFreeMotion(const sofa::core::ExecParams* pa
 
     mop->projectResponse(freeVel);
     mop->propagateDx(freeVel, true);
+
 
     if (cparams.constOrder() == sofa::core::ConstraintOrder::POS ||
         cparams.constOrder() == sofa::core::ConstraintOrder::POS_AND_VEL)

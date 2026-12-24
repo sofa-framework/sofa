@@ -25,6 +25,7 @@
 #include <sofa/core/behavior/LinearSolver.h>
 #include <sofa/core/behavior/MultiVec.h>
 #include <sofa/core/behavior/LinearSolverAccessor.h>
+#include <sofa/core/objectmodel/lifecycle/RemovedData.h>
 #include <sofa/simulation/integrationscheme/ImplicitIntegrationScheme.h>
 
 namespace sofa::simulation::common
@@ -45,30 +46,38 @@ public:
     StaticEquilibriumIntegrationScheme();
 
 
-    virtual void computeLHS(bool firstIteration = true) override;
-    virtual void computeRHS(bool firstIteration = true) override;
-    virtual SReal evaluateResidual() override;
+    virtual void computeLHS() override;
+    virtual void computeRHS(bool recompute) override;
+    virtual SReal evaluateResidual(bool recompute) override;
     virtual void solveLinearEquation() override;
-    virtual void updateStatesFromLinearSolution(SReal alpha, bool firstIteration = true) override;
+    virtual void updateStatesFromLinearSolution(SReal alpha, bool pushForwardStates = true) override;
 
     virtual SReal getVelocityIntegrationFactor() const override final;
     virtual SReal getPositionIntegrationFactor() const override final;
 
-    virtual void integrate(const core::ExecParams* params, SReal dt, sofa::core::MultiVecCoordId xResult, sofa::core::MultiVecDerivId vResult) override;
+    virtual void finalizeIntegrationStep(bool advanceTime) override;
 
-    Data<unsigned int> d_maxNbIterationsNewton;
-    Data<unsigned int> d_maxNbIterationsLineSearch;
-    Data<SReal> d_newtonStepSize;
-    Data<SReal> d_lineSearchReductionRate;
-    Data<SReal> d_lineSearchArmijoFactor;
-    Data<SReal> d_residualThreshold;
-    Data<SReal> d_currentResidual;
-    Data<bool> d_alwaysAdvanceNewton;
+    core::objectmodel::lifecycle::RemovedData d_maxNbIterationsNewton {this, "v26.12", "v26.12", "maxNbIterationsNewton", "This parameter has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and set it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_maxNbIterationsLineSearch {this, "v26.12", "v26.12", "maxNbIterationsLineSearch", "This parameter has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and set it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_newtonStepSize {this, "v26.12", "v26.12", "newtonStepSize", "This parameter has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and set it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_lineSearchReductionRate {this, "v26.12", "v26.12", "lineSearchReductionRate", "This parameter has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and set it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_lineSearchArmijoFactor {this, "v26.12", "v26.12", "lineSearchArmijoFactor", "This parameter has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and set it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_residualThreshold {this, "v26.12", "v26.12", "residualThreshold", "This parameter has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and set it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_currentResidual {this, "v26.12", "v26.12", "currentResidual", "This data has moved to the NewtonRaphson component. Add a NewtonRaphson at the root of the scene and read it there instead."};
+    core::objectmodel::lifecycle::RemovedData d_alwaysAdvanceNewton {this, "v26.12", "v26.12", "alwaysAdvanceNewton", "This parameter has moved to the NewtonRaphson component (as alwaysAdvanceTime). Add a NewtonRaphson at the root of the scene and set it there instead."};
 
 protected:
     virtual void doSetupIntegrationStep(const core::ExecParams* params, SReal dt, sofa::core::MultiVecCoordId xResult, sofa::core::MultiVecDerivId vResult) override;
 
     virtual sofa::Size getIntegrationSchemeTimeOrder() const override;
+
+    void computeG0();
+
+
+    virtual unsigned getUnknownDerivativeOrder() const override
+    {
+        return 0;
+    }
 
 };
 

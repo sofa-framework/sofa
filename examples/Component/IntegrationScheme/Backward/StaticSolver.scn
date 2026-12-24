@@ -13,7 +13,7 @@
         <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
         <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
     </Node>
-    <DefaultAnimationLoop parallelODESolving="true"/>
+    <NewtonRaphson maxNbIterationsNewton="50" maxNbIterationsLineSearch="20" lineSearchReductionRate="0.3" printLog="true"/>
 
     <VisualStyle displayFlags="hideBehaviorModels hideCollisionModels hideMappings hideForceFields" />
 
@@ -25,9 +25,7 @@
     <MeshGmshLoader name="loader" filename="mesh/truthcylinder1.msh" />
 
     <Node name="Springs">
-        <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="100"
-                                            maxNbIterationsLineSearch="1"
-                                            alwaysAdvanceNewton="true" />
+        <StaticEquilibriumIntegrationScheme />
         <EigenSimplicialLDLT template="CompressedRowSparseMatrixMat3x3"/>
 
         <MeshTopology src="@../loader" />
@@ -42,7 +40,7 @@
         </Node>
     </Node>
     <Node name="CoFEM">
-        <StaticEquilibriumIntegrationScheme newtonSolver="@newtonSolver_corot" maxNbIterationsNewton="100" maxNbIterationsLineSearch="1" alwaysAdvanceNewton="true"/>
+        <StaticEquilibriumIntegrationScheme />
         <EigenSimplicialLDLT template="CompressedRowSparseMatrixMat3x3"/>
 
         <MeshTopology src="@../loader" />
@@ -57,7 +55,7 @@
         </Node>
     </Node>
     <Node name="LinearFEM">
-        <StaticEquilibriumIntegrationScheme newtonSolver="@newtonSolver_lin" maxNbIterationsNewton="100" maxNbIterationsLineSearch="1" alwaysAdvanceNewton="true"/>
+        <StaticEquilibriumIntegrationScheme />
         <EigenSimplicialLDLT template="CompressedRowSparseMatrixMat3x3"/>
 
         <MeshTopology src="@../loader" />

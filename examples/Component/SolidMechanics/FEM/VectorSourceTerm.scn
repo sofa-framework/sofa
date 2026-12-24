@@ -38,7 +38,7 @@
         <RequiredPlugin pluginName="Sofa.GL.Component.Rendering2D"/>
     </Node>
 
-    <DefaultAnimationLoop/>
+    <NewtonRaphson maxNbIterationsNewton="1" residualThreshold="1e-16"/>
     <VisualStyle displayFlags="showBehaviorModels showVisualModels"/>
 
     <Node name="Labels">
@@ -54,7 +54,7 @@
         <RegularGridTopology name="gridMembrane" n="13 3 1" min="0 0 0" max="4 0.5 0"/>
 
         <Node name="GravityViaMass">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec2" src="@../gridMembrane"/>
@@ -74,7 +74,7 @@
         </Node>
 
         <Node name="GravityViaSourceTerm">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec2" src="@../gridMembrane"/>
@@ -108,7 +108,7 @@
         <RegularGridTopology name="gridQuad" n="5 3 3" min="0 0 1" max="2 0.5 1.5"/>
 
         <Node name="QuadTractionViaPressureForceField">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../gridQuad"/>
@@ -130,7 +130,7 @@
         </Node>
 
         <Node name="QuadTractionViaSourceTerm">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../gridQuad"/>
@@ -162,7 +162,7 @@
         <RegularGridTopology name="gridTriangle" n="5 3 3" min="0 0 2" max="2 0.5 2.5"/>
 
         <Node name="TriangleTractionViaPressureForceField">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../gridTriangle"/>
@@ -196,7 +196,7 @@
         </Node>
 
         <Node name="TriangleTractionViaSourceTerm">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../gridTriangle"/>
@@ -239,7 +239,7 @@
         <RegularGridTopology name="gridEdge" n="5 3 3" min="0 0 3" max="2 0.5 3.5"/>
 
         <Node name="EdgeTractionViaPressureForceField">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../gridEdge"/>
@@ -262,7 +262,7 @@
         </Node>
 
         <Node name="EdgeTractionViaSourceTerm">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="1" residualThreshold="1e-16"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../gridEdge"/>

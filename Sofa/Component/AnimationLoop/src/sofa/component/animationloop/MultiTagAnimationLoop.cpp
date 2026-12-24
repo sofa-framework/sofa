@@ -108,7 +108,7 @@ void MultiTagAnimationLoop::step(const sofa::core::ExecParams* params, SReal dt)
         computeCollision(params);
         dmsg_info() << "step, end collision" ;
         dmsg_info() << "step, begin integration  for tag: "<< *it ;
-        integrate(params, dt);
+        integrateMechanicalStep(params, dt);
         dmsg_info() << "end integration" << msgendl;
 
         this->removeTag (*it);
