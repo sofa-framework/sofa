@@ -21,7 +21,8 @@
         <BDFIntegrationScheme order="1" printLog="false" rayleighMass="0.01" rayleighStiffness="0.01"/>
         <EigenSimplicialLDLT template="CompressedRowSparseMatrix"/>
 
-        <MechanicalObject name="dofs" template="Vec3" position="0 0 0  1 1 0 " showObject="true" showObjectScale="20"/>
+        <MechanicalObject name="dofs" template="Vec3" position="0 0 0  1 1 0 "/>
+        <VisualPointCloud template="Vec3" name="dofs_visual" position="@dofs.position" drawMode="Point" pointSize="20"/>
         <EdgeSetTopologyContainer name="topologyContainer" edges="0 1" position="@dofs.position"/>
         <UniformMass totalMass="15" topology="@topologyContainer"/>
         <SpringForceField spring="0 1 1000 0 1"/>
@@ -34,7 +35,8 @@
         <BDFIntegrationScheme order="2" printLog="false" rayleighMass="0.01" rayleighStiffness="0.01"/>
         <EigenSimplicialLDLT template="CompressedRowSparseMatrix"/>
 
-        <MechanicalObject name="dofs" template="Vec3" position="0 0 0  1 1 0 " showObject="true" showObjectScale="20"/>
+        <MechanicalObject name="dofs" template="Vec3" position="0 0 0  1 1 0 "/>
+        <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Point" pointSize="20"/>
         <EdgeSetTopologyContainer name="topologyContainer" edges="0 1" position="@dofs.position"/>
         <UniformMass totalMass="15" topology="@topologyContainer"/>
         <SpringForceField spring="0 1 1000 0 1"/>
@@ -47,7 +49,8 @@
         <BDFIntegrationScheme order="3" printLog="false" rayleighMass="0.01" rayleighStiffness="0.01"/>
         <EigenSimplicialLDLT template="CompressedRowSparseMatrix"/>
 
-        <MechanicalObject name="dofs" template="Vec3" position="0 0 0  1 1 0 " showObject="true" showObjectScale="20"/>
+        <MechanicalObject name="dofs" template="Vec3" position="0 0 0  1 1 0 "/>
+        <VisualPointCloud template="Vec3" position="@dofs.position" drawMode="Point" pointSize="20"/>
         <EdgeSetTopologyContainer name="topologyContainer" edges="0 1" position="@dofs.position"/>
         <UniformMass totalMass="15" topology="@topologyContainer"/>
         <SpringForceField spring="0 1 1000 0 1"/>

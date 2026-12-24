@@ -1,6 +1,7 @@
 <Node 	name="Root" dt="0.02"  >
 	<VisualStyle displayFlags="showVisualModels hideBehaviorModels showCollisionModels hideMappings hideForceFields" />
 	<RequiredPlugin name="Razer Hydra Driver" pluginName="SixenseHydra" />
+	<RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualPointCloud] -->
 
 	<EulerImplicitIntegrationScheme name="EulerImplicitIntegrationScheme2"  rayleighStiffness="0.01"  rayleighMass="0.1" />
 	<CGLinearSolver template="GraphScattered" name="linear solver"  iterations="40"  tolerance="1e-009"  threshold="1e-015" />
@@ -11,7 +12,8 @@
 	<Node name="controller1">
         <Gravity name="Gravity" gravity="0 0 0" />
 		<QuatToRigidEngine name="controllerRigid" template="Vec3d" positions="@../RHdriver1.positionFirstTool" orientations="@../RHdriver1.orientationFirstTool" />
-		<MechanicalObject name="controller1State" template="Rigid3d" position="@./controllerRigid.rigids" showObject="true" showObjectScale="0.15" />
+		<MechanicalObject name="controller1State" template="Rigid3d" position="@./controllerRigid.rigids" />
+		<VisualPointCloud template="Rigid3d" name="controller1State_visual" position="@controller1State.position" drawMode="Frame" pointSize="0.15"/>
 		<UniformMass name="uniformMass" template="Rigid3d" totalMass="0.1" />
 		<Node name="Collision_Model" >
 			<MergePoints name="controller2DOFS" template="Rigid3d" position1="@../controllerRigid.rigids" position2="0 0 -0.5  0 0 0 1" />
@@ -26,7 +28,8 @@
 	<Node name="controller2">
 		<Gravity name="Gravity" gravity="0 0 0" />
 		<QuatToRigidEngine name="controllerRigid" template="Vec3d" positions="@../RHdriver1.positionSecondTool" orientations="@../RHdriver1.orientationSecondTool" />
-		<MechanicalObject name="controller1State" template="Rigid3d" position="@./controllerRigid.rigids" showObject="true" showObjectScale="0.15"  />
+		<MechanicalObject name="controller1State" template="Rigid3d" position="@./controllerRigid.rigids"  />
+		<VisualPointCloud template="Rigid3d" position="@controller1State.position" drawMode="Frame" pointSize="0.15"/>
 		<UniformMass name="uniformMass" template="Rigid3d" totalMass="0.1" />
 		<Node name="Collision_Model" >
 			<MergePoints name="controller2DOFS" template="Rigid3d" position1="@../controllerRigid.rigids" position2="0 0 -0.5  0 0 0 1" />

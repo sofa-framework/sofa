@@ -74,6 +74,11 @@ inline constexpr bool degreeIsNotTabulated = false;
  *
  * A request for a degree that is not tabulated is served by the smallest tabulated
  * degree above it; see QuadratureDispatch.
+ *
+ * A rule of degree d integrates exactly all the polynomials of total degree d. From degree 3, the
+ * rules of the quad and the hexahedron are tensor products, hence they are also exact for the
+ * polynomials of degree d in each variable separately, which is the space spanned by the products
+ * of their shape functions. This is not the case of the rule of degree 2 of the quad.
  */
 template <class Domain>
 struct QuadratureRules;
@@ -87,7 +92,7 @@ template <>
 struct QuadratureRules<sofa::geometry::Edge>
 {
     static constexpr sofa::Size TopologicalDimension = 1;
-    static constexpr std::array<sofa::Size, 2> tabulatedDegrees { 1, 3 };
+    static constexpr std::array<sofa::Size, 3> tabulatedDegrees { 1, 3, 7 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -111,6 +116,20 @@ struct QuadratureRules<sofa::geometry::Edge>
                 std::make_pair(Point( g), static_cast<Real>(1))
             };
         }
+        else if constexpr (Degree == 7)
+        {
+            // 4-point Gauss-Legendre rule
+            constexpr Real g0 = static_cast<Real>(0.861136311594052575223946488893); // sqrt(3/7 + 2/7*sqrt(6/5))
+            constexpr Real g1 = static_cast<Real>(0.339981043584856264802665759103); // sqrt(3/7 - 2/7*sqrt(6/5))
+            constexpr Real w0 = static_cast<Real>(0.347854845137453857373063949222); // (18 - sqrt(30))/36
+            constexpr Real w1 = static_cast<Real>(0.652145154862546142626936050778); // (18 + sqrt(30))/36
+            return std::array<PointAndWeight, 4>{
+                std::make_pair(Point(-g0), w0),
+                std::make_pair(Point(-g1), w1),
+                std::make_pair(Point( g1), w1),
+                std::make_pair(Point( g0), w0)
+            };
+        }
         else
         {
             static_assert(degreeIsNotTabulated<Degree>, "QuadratureRules<Edge>: degree is not tabulated");
@@ -123,7 +142,7 @@ template <>
 struct QuadratureRules<sofa::geometry::Triangle>
 {
     static constexpr sofa::Size TopologicalDimension = 2;
-    static constexpr std::array<sofa::Size, 2> tabulatedDegrees { 1, 2 };
+    static constexpr std::array<sofa::Size, 4> tabulatedDegrees { 1, 2, 4, 6 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -151,6 +170,53 @@ struct QuadratureRules<sofa::geometry::Triangle>
                 std::make_pair(Point(sixth, a),     sixth)
             };
         }
+        else if constexpr (Degree == 4)
+        {
+            // 6-point rule (Dunavant, 1985): two orbits (a, a, 1-2a) in barycentric coordinates
+            constexpr Real a0 = static_cast<Real>(0.445948490915964886318329253883);
+            constexpr Real b0 = static_cast<Real>(1) - static_cast<Real>(2) * a0;
+            constexpr Real w0 = static_cast<Real>(0.223381589678011465695007008433) / static_cast<Real>(2);
+            constexpr Real a1 = static_cast<Real>(0.0915762135097707434595714634022);
+            constexpr Real b1 = static_cast<Real>(1) - static_cast<Real>(2) * a1;
+            constexpr Real w1 = static_cast<Real>(0.1099517436553218676383263249) / static_cast<Real>(2);
+            return std::array<PointAndWeight, 6>{
+                std::make_pair(Point(a0, a0), w0),
+                std::make_pair(Point(b0, a0), w0),
+                std::make_pair(Point(a0, b0), w0),
+                std::make_pair(Point(a1, a1), w1),
+                std::make_pair(Point(b1, a1), w1),
+                std::make_pair(Point(a1, b1), w1)
+            };
+        }
+        else if constexpr (Degree == 6)
+        {
+            // 12-point rule (Dunavant, 1985): two orbits (a, a, 1-2a) and one orbit (c, d, 1-c-d)
+            // in barycentric coordinates
+            constexpr Real a0 = static_cast<Real>(0.249286745170910421291638553107);
+            constexpr Real b0 = static_cast<Real>(1) - static_cast<Real>(2) * a0;
+            constexpr Real w0 = static_cast<Real>(0.116786275726379366025289611386) / static_cast<Real>(2);
+            constexpr Real a1 = static_cast<Real>(0.0630890144915022283403316028708);
+            constexpr Real b1 = static_cast<Real>(1) - static_cast<Real>(2) * a1;
+            constexpr Real w1 = static_cast<Real>(0.0508449063702068169209368091069) / static_cast<Real>(2);
+            constexpr Real c = static_cast<Real>(0.0531450498448169473532496716314);
+            constexpr Real d = static_cast<Real>(0.310352451033784405416607733957);
+            constexpr Real e = static_cast<Real>(1) - c - d;
+            constexpr Real w2 = static_cast<Real>(0.0828510756183735751935534564204) / static_cast<Real>(2);
+            return std::array<PointAndWeight, 12>{
+                std::make_pair(Point(a0, a0), w0),
+                std::make_pair(Point(b0, a0), w0),
+                std::make_pair(Point(a0, b0), w0),
+                std::make_pair(Point(a1, a1), w1),
+                std::make_pair(Point(b1, a1), w1),
+                std::make_pair(Point(a1, b1), w1),
+                std::make_pair(Point(c, d), w2),
+                std::make_pair(Point(d, c), w2),
+                std::make_pair(Point(c, e), w2),
+                std::make_pair(Point(e, c), w2),
+                std::make_pair(Point(d, e), w2),
+                std::make_pair(Point(e, d), w2)
+            };
+        }
         else
         {
             static_assert(degreeIsNotTabulated<Degree>, "QuadratureRules<Triangle>: degree is not tabulated");
@@ -163,7 +229,7 @@ template <>
 struct QuadratureRules<sofa::geometry::Quad>
 {
     static constexpr sofa::Size TopologicalDimension = 2;
-    static constexpr std::array<sofa::Size, 3> tabulatedDegrees { 1, 2, 3 };
+    static constexpr std::array<sofa::Size, 4> tabulatedDegrees { 1, 2, 3, 7 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -204,6 +270,18 @@ struct QuadratureRules<sofa::geometry::Quad>
                 std::make_pair(Point(-g,  g), one)
             };
         }
+        else if constexpr (Degree == 7)
+        {
+            // 4x4 Gauss-Legendre rule
+            constexpr auto gauss = QuadratureRules<sofa::geometry::Edge>::points<7, Real>();
+
+            std::array<PointAndWeight, gauss.size() * gauss.size()> q {};
+            sofa::Size k = 0;
+            for (const auto& [x, wx] : gauss)
+                for (const auto& [y, wy] : gauss)
+                    q[k++] = std::make_pair(Point(x[0], y[0]), wx * wy);
+            return q;
+        }
         else
         {
             static_assert(degreeIsNotTabulated<Degree>, "QuadratureRules<Quad>: degree is not tabulated");
@@ -216,7 +294,7 @@ template <>
 struct QuadratureRules<sofa::geometry::Tetrahedron>
 {
     static constexpr sofa::Size TopologicalDimension = 3;
-    static constexpr std::array<sofa::Size, 2> tabulatedDegrees { 1, 2 };
+    static constexpr std::array<sofa::Size, 4> tabulatedDegrees { 1, 2, 3, 6 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -248,6 +326,72 @@ struct QuadratureRules<sofa::geometry::Tetrahedron>
                 std::make_pair(Point(a, a, b), w)
             };
         }
+        else if constexpr (Degree == 3)
+        {
+            // 8-point rule: the vertices and the centroids of the faces
+            constexpr Real zero = static_cast<Real>(0);
+            constexpr Real one = static_cast<Real>(1);
+            constexpr Real third = static_cast<Real>(1) / static_cast<Real>(3); // 1/3
+            constexpr Real wVertex = static_cast<Real>(1) / static_cast<Real>(240); // 1/40 of the volume
+            constexpr Real wFace = static_cast<Real>(9) / static_cast<Real>(240); // 9/40 of the volume
+
+            return std::array<PointAndWeight, 8>{
+                std::make_pair(Point(zero, zero, zero), wVertex),
+                std::make_pair(Point(one,  zero, zero), wVertex),
+                std::make_pair(Point(zero, one,  zero), wVertex),
+                std::make_pair(Point(zero, zero, one),  wVertex),
+                std::make_pair(Point(third, third, third), wFace),
+                std::make_pair(Point(zero,  third, third), wFace),
+                std::make_pair(Point(third, zero,  third), wFace),
+                std::make_pair(Point(third, third, zero),  wFace)
+            };
+        }
+        else if constexpr (Degree == 6)
+        {
+            // 24-point rule (Keast, 1986): three orbits (a, a, a, 1-3a) and one orbit
+            // (c, c, d, 1-2c-d) in barycentric coordinates
+            constexpr Real volume = static_cast<Real>(1) / static_cast<Real>(6);
+            constexpr std::array<Real, 3> a {
+                static_cast<Real>(0.214602871259152029288839219386),
+                static_cast<Real>(0.0406739585346113531155794489564),
+                static_cast<Real>(0.322337890142275510343994470762)
+            };
+            constexpr std::array<Real, 3> w {
+                static_cast<Real>(0.0399227502581674920996906275575) * volume,
+                static_cast<Real>(0.0100772110553206429480132374459) * volume,
+                static_cast<Real>(0.0553571815436547220951532778537) * volume
+            };
+            constexpr Real c = static_cast<Real>(0.0636610018750175252992355276057);
+            constexpr Real d = static_cast<Real>(0.269672331458315808034097805728);
+            constexpr Real e = static_cast<Real>(1) - static_cast<Real>(2) * c - d;
+            constexpr Real wc = static_cast<Real>(27) / static_cast<Real>(560) * volume;
+
+            std::array<PointAndWeight, 24> q {};
+            sofa::Size k = 0;
+            for (sofa::Size orbit = 0; orbit < 3; ++orbit)
+            {
+                const Real b = static_cast<Real>(1) - static_cast<Real>(3) * a[orbit];
+                q[k++] = std::make_pair(Point(a[orbit], a[orbit], a[orbit]), w[orbit]);
+                q[k++] = std::make_pair(Point(b,        a[orbit], a[orbit]), w[orbit]);
+                q[k++] = std::make_pair(Point(a[orbit], b,        a[orbit]), w[orbit]);
+                q[k++] = std::make_pair(Point(a[orbit], a[orbit], b),        w[orbit]);
+            }
+            // all the ways to place d and e among the four barycentric coordinates
+            for (sofa::Size i = 0; i < 4; ++i)
+            {
+                for (sofa::Size j = 0; j < 4; ++j)
+                {
+                    if (i != j)
+                    {
+                        std::array<Real, 4> l { c, c, c, c };
+                        l[i] = d;
+                        l[j] = e;
+                        q[k++] = std::make_pair(Point(l[1], l[2], l[3]), wc);
+                    }
+                }
+            }
+            return q;
+        }
         else
         {
             static_assert(degreeIsNotTabulated<Degree>, "QuadratureRules<Tetrahedron>: degree is not tabulated");
@@ -260,7 +404,7 @@ template <>
 struct QuadratureRules<sofa::geometry::Hexahedron>
 {
     static constexpr sofa::Size TopologicalDimension = 3;
-    static constexpr std::array<sofa::Size, 3> tabulatedDegrees { 1, 3, 5 };
+    static constexpr std::array<sofa::Size, 4> tabulatedDegrees { 1, 3, 5, 7 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -312,6 +456,19 @@ struct QuadratureRules<sofa::geometry::Hexahedron>
                                                 weight[i] * weight[j] * weight[l]);
             return q;
         }
+        else if constexpr (Degree == 7)
+        {
+            // 4x4x4 Gauss-Legendre rule
+            constexpr auto gauss = QuadratureRules<sofa::geometry::Edge>::points<7, Real>();
+
+            std::array<PointAndWeight, gauss.size() * gauss.size() * gauss.size()> q {};
+            sofa::Size k = 0;
+            for (const auto& [x, wx] : gauss)
+                for (const auto& [y, wy] : gauss)
+                    for (const auto& [z, wz] : gauss)
+                        q[k++] = std::make_pair(Point(x[0], y[0], z[0]), wx * wy * wz);
+            return q;
+        }
         else
         {
             static_assert(degreeIsNotTabulated<Degree>, "QuadratureRules<Hexahedron>: degree is not tabulated");
@@ -324,7 +481,7 @@ template <>
 struct QuadratureRules<sofa::geometry::Prism>
 {
     static constexpr sofa::Size TopologicalDimension = 3;
-    static constexpr std::array<sofa::Size, 1> tabulatedDegrees { 1 };
+    static constexpr std::array<sofa::Size, 2> tabulatedDegrees { 1, 3 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -346,6 +503,23 @@ struct QuadratureRules<sofa::geometry::Prism>
                 std::make_pair(Point(third, third, half * (one + g)), w)
             };
         }
+        else if constexpr (Degree == 3)
+        {
+            // 6-point rule of the triangle x 2-point Gauss-Legendre along the extrusion: exact for
+            // the products of a polynomial of degree 3 in (x, y) and a polynomial of degree 3 in z
+            constexpr auto triangle = QuadratureRules<sofa::geometry::Triangle>::points<4, Real>();
+            constexpr auto gauss = QuadratureRules<sofa::geometry::Edge>::points<3, Real>();
+            constexpr Real half = static_cast<Real>(0.5);
+
+            std::array<PointAndWeight, triangle.size() * gauss.size()> q {};
+            sofa::Size k = 0;
+            for (const auto& [z, wz] : gauss)
+                for (const auto& [xy, wxy] : triangle)
+                    // the extrusion is over [0, 1], the Gauss-Legendre rule over [-1, 1]
+                    q[k++] = std::make_pair(
+                        Point(xy[0], xy[1], half * (static_cast<Real>(1) + z[0])), half * wz * wxy);
+            return q;
+        }
         else
         {
             static_assert(degreeIsNotTabulated<Degree>, "QuadratureRules<Prism>: degree is not tabulated");
@@ -354,11 +528,13 @@ struct QuadratureRules<sofa::geometry::Prism>
 };
 
 /// Reference domain: the cube [-1, 1]^3 collapsed onto the pyramid apex.
+/// The Jacobian of the collapse is proportional to (1-z)^2. It is part of any integrand, so it is
+/// not counted in the degree of a rule: a rule of degree d is exact up to the degree d+2 in z.
 template <>
 struct QuadratureRules<sofa::geometry::Pyramid>
 {
     static constexpr sofa::Size TopologicalDimension = 3;
-    static constexpr std::array<sofa::Size, 1> tabulatedDegrees { 1 };
+    static constexpr std::array<sofa::Size, 2> tabulatedDegrees { 1, 3 };
 
     template <sofa::Size Degree, class Real>
     static constexpr auto points()
@@ -381,6 +557,11 @@ struct QuadratureRules<sofa::geometry::Pyramid>
                 std::make_pair(Point( g,  g,  g), one),
                 std::make_pair(Point(-g,  g,  g), one)
             };
+        }
+        else if constexpr (Degree == 3)
+        {
+            // 3x3x3 Gauss-Legendre rule
+            return QuadratureRules<sofa::geometry::Hexahedron>::points<5, Real>();
         }
         else
         {

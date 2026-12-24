@@ -44,8 +44,8 @@ class SpringForceFieldInternalData
 public:
 };
 
-inline SReal defaultSpringStiffness = 100.f;
-inline SReal defaultSpringDamping = 5.f;
+inline SReal defaultSpringStiffness = 100_sreal;
+inline SReal defaultSpringDamping = 5_sreal;
 
 /// Set of simple springs between particles
 template<class DataTypes>
@@ -78,10 +78,10 @@ public:
 
     Data<float> d_showArrowSize; ///< size of the axis
     Data<int> d_drawMode; ///< The way springs will be drawn: - 0: Line - 1:Cylinder - 2: Arrow
-    Data<type::vector<SReal> > d_ks;  ///< List of stiffness for the all springs. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, 0 will be applied everywhere
-    Data<type::vector<SReal> > d_kd;  ///< List of damping for the all springs. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, 0 will be applied everywhere
+    Data<type::vector<Real> > d_ks;  ///< List of stiffness for the all springs. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, 0 will be applied everywhere
+    Data<type::vector<Real> > d_kd;  ///< List of damping for the all springs. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, 0 will be applied everywhere
     Data<type::vector<Spring> > d_springs; ///< pairs of indices, stiffness, damping, rest length
-    Data<type::vector<SReal> > d_lengths; ///< List of lengths to create the springs. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, 0 will be applied everywhere
+    Data<type::vector<Real> > d_lengths; ///< List of lengths to create the springs. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, 0 will be applied everywhere
     Data<type::vector<bool> > d_elongationOnly; ///< List of boolean stating on the fact that the spring should only apply forces on elongations. Must have the same size as indices1 & indices2, or if only one element, it will be applied to all springs. If empty, False will be applied everywhere
     Data<type::vector<bool> > d_enabled; ///< List of boolean stating on the fact that the spring is enabled. Must have as same size than indices1 & indices2, or if only one element, it will be applied to all springs. If empty, True will be applied everywhere
 
@@ -153,8 +153,8 @@ protected:
     /// stream to export Potential Energy to gnuplot files
     std::ofstream* m_gnuplotFileEnergy;
 
-    SpringForceField(SReal _ks=defaultSpringStiffness, SReal _kd=defaultSpringDamping);
-    SpringForceField(MechanicalState* object1, MechanicalState* object2, SReal _ks=defaultSpringStiffness, SReal _kd=defaultSpringDamping);
+    SpringForceField(Real _ks=static_cast<Real>(defaultSpringStiffness), Real _kd=static_cast<Real>(defaultSpringDamping));
+    SpringForceField(MechanicalState* object1, MechanicalState* object2, Real _ks=static_cast<Real>(defaultSpringStiffness), Real _kd=static_cast<Real>(defaultSpringDamping));
 
     template<class Matrix>
     static void addToMatrix(Matrix* globalMatrix, const unsigned int offsetRow, const unsigned int offsetCol, const Mat& localMatrix);

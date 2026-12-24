@@ -36,13 +36,13 @@
 namespace sofa::component::solidmechanics::spring
 {
 template<class DataTypes>
-SpringForceField<DataTypes>::SpringForceField(SReal _ks, SReal _kd)
+SpringForceField<DataTypes>::SpringForceField(Real _ks, Real _kd)
     : SpringForceField(nullptr, nullptr, _ks, _kd)
 {
 }
 
 template<class DataTypes>
-SpringForceField<DataTypes>::SpringForceField(MechanicalState* mstate1, MechanicalState* mstate2, SReal _ks, SReal _kd)
+SpringForceField<DataTypes>::SpringForceField(MechanicalState* mstate1, MechanicalState* mstate2, Real _ks, Real _kd)
     : Inherit(mstate1, mstate2)
     , d_showArrowSize(initData(&d_showArrowSize,0.01f,"showArrowSize","size of the axis"))
     , d_drawMode(initData(&d_drawMode,0,"drawMode","The way springs will be drawn:\n- 0: Line\n- 1:Cylinder\n- 2: Arrow"))
@@ -239,7 +239,7 @@ void SpringForceField<DataTypes>::updateSpringsFromTopologyIndices()
         auto lengths = sofa::helper::getWriteAccessor(d_lengths);
         if (lengths.empty())
         {
-            lengths.push_back({0.0});
+            lengths.push_back(static_cast<Real>(0));
         }
 
         if (lengths.size() != indices1.size())

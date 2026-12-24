@@ -221,6 +221,7 @@ struct Triangle
     * @param	n0, n1, n2: nodes of the triangle
     * @param	output parameter: sofa::type::Vec<3, T> barycentric coordinates of the input point in Triangle
     * @param assumePointIsOnPlane: optional bool to avoid testing if the point is on the plane defined by the triangle
+    * @param tolerance: optional tolerance on the barycentric coordinates, relative to the triangle size, to accept points on or just outside its edges
     * @return	bool result if point is inside Triangle.
     */
     template<typename Node,
@@ -228,7 +229,7 @@ struct Triangle
         typename = std::enable_if_t<std::is_scalar_v<T>>
     >
     [[nodiscard]]
-    static constexpr bool isPointInTriangle(const Node& p0, const Node& n0, const Node& n1, const Node& n2, sofa::type::Vec<3, T>& baryCoefs, bool assumePointIsOnPlane = true)
+    static constexpr bool isPointInTriangle(const Node& p0, const Node& n0, const Node& n1, const Node& n2, sofa::type::Vec<3, T>& baryCoefs, bool assumePointIsOnPlane = true, const T tolerance = 0)
     {
         // In 3D, check if the point is in the plane of the triangle
         if constexpr (std::is_same_v<Node, sofa::type::Vec<3, T>>)
@@ -251,7 +252,7 @@ struct Triangle
 
         for (int i = 0; i < 3; ++i)
         {
-            if (baryCoefs[i] < 0 || baryCoefs[i] > 1)
+            if (baryCoefs[i] < -tolerance || baryCoefs[i] > 1 + tolerance)
                 return false;
         }
 

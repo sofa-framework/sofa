@@ -108,6 +108,7 @@ jobs:
           echo 'SH_BUILDER_OS=["sh-ubuntu_gcc_release","sh-macos_clang_release"]' >> $GITHUB_ENV            # BUILDER_OS: ubuntu and maco
           echo 'PIXI_BUILDER_OS=["windows-latest"]' >> $GITHUB_ENV            # BUILDER_OS: windows
 
+
       - name: Run on dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
@@ -190,6 +191,7 @@ jobs:
           # Trigger the Build action
           # Warning ! This script also changes ENV variables
           python3 ci/scripts/checkPRInfoBeforeBuild.py
+
 
       - name: Export environment variables as outputs
         id: export-vars

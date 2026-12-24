@@ -58,7 +58,7 @@ public:
     typedef TMassType MassType;
 
     Data<MassType> d_vertexMass;   ///< single value defining the mass of each particle
-    Data<SReal> d_totalMass;    ///< if >0 : total mass of this body
+    Data<Real> d_totalMass;     ///< if >0 : total mass of this body
     sofa::core::objectmodel::DataFileName d_filenameMass; ///< a .rigid file to automatically load the inertia matrix and other parameters
 
     Data<bool>  d_showCenterOfGravity; ///< display the center of gravity of the system
@@ -104,8 +104,8 @@ public:
     const MassType& getVertexMass() const { return d_vertexMass.getValue(); }
     const MassType& getMass() const { return this->getVertexMass(); }
 
-    SReal getTotalMass() const { return d_totalMass.getValue(); }
-    void setTotalMass(SReal m);
+    Real getTotalMass() const { return d_totalMass.getValue(); }
+    void setTotalMass(Real m);
     /// }@
 
     void setFileMass(const std::string& file) {d_filenameMass.setValue(file);}

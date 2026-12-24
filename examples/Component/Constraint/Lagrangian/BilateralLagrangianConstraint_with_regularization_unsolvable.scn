@@ -22,12 +22,14 @@
 
     <Node name="TargetCube00">
         <RegularGridTopology name="grid" nx="4" ny="4" nz="1" xmin="-1" xmax="1" ymin="-1" ymax="1" zmin="-0.5" zmax="-0.5" />
-        <MechanicalObject name="mstate" template="Vec3" showObject="true" showObjectScale="0.05" drawMode="1" showColor="1 0.2 0.5 1"/>
+        <MechanicalObject name="mstate" template="Vec3"/>
+        <VisualPointCloud template="Vec3" name="mstate_visual" position="@mstate.position" drawMode="Sphere" sphereRadius="0.05" color="1 0.2 0.5 1"/>
         <BoxROI name="bottom" box="-1.1 -1.1 -1.1  1.1 1.1 -0.4" />
     </Node>
     <Node name="TargetCube10">
         <RegularGridTopology name="grid" nx="4" ny="4" nz="1" xmin="-1" xmax="1" ymin="-1" ymax="1" zmin="-1" zmax="-1" />
-        <MechanicalObject name="mstate" template="Vec3" showObject="true" showObjectScale="0.05" drawMode="1" showColor="0.2 1 0.5 1"/>
+        <MechanicalObject name="mstate" template="Vec3"/>
+        <VisualPointCloud template="Vec3" position="@mstate.position" drawMode="Sphere" sphereRadius="0.05" color="0.2 1 0.5 1"/>
         <BoxROI name="bottom" box="-1.1 -1.1 -1.1  1.1 1.1 -0.4" />
     </Node>
 
@@ -57,12 +59,14 @@
 
     <Node name="TargetCube01">
         <RegularGridTopology name="grid" nx="4" ny="4" nz="1" xmin="2" xmax="4" ymin="-1" ymax="1" zmin="-0.5" zmax="-0.5" />
-        <MechanicalObject name="mstate" template="Vec3" showObject="true" showObjectScale="0.05" drawMode="1" showColor="1 0.2 0.5 1"/>
+        <MechanicalObject name="mstate" template="Vec3"/>
+        <VisualPointCloud template="Vec3" position="@mstate.position" drawMode="Sphere" sphereRadius="0.05" color="1 0.2 0.5 1"/>
         <BoxROI name="bottom" box="1.9 -1.1 -1.1  4.1 1.1 -0.4" />
     </Node>
     <Node name="TargetCube11">
         <RegularGridTopology name="grid" nx="4" ny="4" nz="1" xmin="2" xmax="4" ymin="-1" ymax="1" zmin="-1" zmax="-1" />
-        <MechanicalObject name="mstate" template="Vec3" showObject="true" showObjectScale="0.05" drawMode="1" showColor="0.2 1 0.5 1"/>
+        <MechanicalObject name="mstate" template="Vec3"/>
+        <VisualPointCloud template="Vec3" position="@mstate.position" drawMode="Sphere" sphereRadius="0.05" color="0.2 1 0.5 1"/>
         <BoxROI name="bottom" box="1.9 -1.1 -1.1  4.1 1.1 -0.4" />
     </Node>
 
