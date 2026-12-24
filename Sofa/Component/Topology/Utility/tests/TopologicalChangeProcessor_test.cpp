@@ -450,6 +450,21 @@ TEST_F(InciseSheet_test, InciseAtAnyTime)
     }
 }
 
+/// An incision that begins or ends outside of the mesh is ignored, with an error message. The other ones are done.
+TEST_F(InciseSheet_test, InciseOutsideOfTheMesh)
+{
+    for (const bool saveIndicesAtInit : {true, false})
+        for (const Incision& outside : {inciseRow(0.1, 1, -0.5), inciseRow(0.1, 1, 0.05, 10.5)})
+        {
+            EXPECT_MSG_EMIT(Error);
+            loadSheet({outside, inciseRow(0.2, 3)}, saveIndicesAtInit);
+
+            EXPECT_EQ(nbPointsAt(0.15), 121) << "from " << outside.begin << " to " << outside.end << ", saveIndicesAtInit " << saveIndicesAtInit;
+            EXPECT_GT(nbPointsAt(0.25), 121) << "the next incision is missing, saveIndicesAtInit " << saveIndicesAtInit;
+            unloadSheet();
+        }
+}
+
 
 TEST_F(RemoveTetrahedronProcessor_test, RemoveTetrahedra)
 {
