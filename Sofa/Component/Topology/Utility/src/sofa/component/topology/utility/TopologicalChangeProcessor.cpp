@@ -83,6 +83,8 @@ TopologicalChangeProcessor::TopologicalChangeProcessor()
     , nextTime(0)
     , lastTime(0)
     , loopTime(0)
+    , nextTimeInFile(0)
+    , currentTimeInFile(0)
 {
     this->f_listening.setValue(true);
 }
@@ -172,6 +174,8 @@ void TopologicalChangeProcessor::readDataFile()
     nextTime = 0;
     lastTime = 0;
     loopTime = 0;
+    nextTimeInFile = 0;
+    currentTimeInFile = 0;
 
     if (d_saveIndicesAtInit.getValue())
         saveIndices();
@@ -327,8 +331,9 @@ bool TopologicalChangeProcessor::readNext(double time, std::vector<std::string>&
         return false;
     lastTime = time;
     validLines.clear();
+    currentTimeInFile = nextTimeInFile; // the next lines come after the last time that was read
     std::string line, cmd;
-    const SReal epsilon = std::numeric_limits<SReal>::epsilon();
+    const SReal epsilon = 1e-10; // as in findIndexInListOfTime: the time is a sum of time steps, with their rounding errors
     while (nextTime < time || fabs(nextTime - time) < epsilon )
     {
 #if SOFAMISCTOPOLOGY_HAVE_ZLIB
@@ -378,10 +383,13 @@ bool TopologicalChangeProcessor::readNext(double time, std::vector<std::string>&
         str >> cmd;
         if (cmd == "T=")
         {
-            str >> nextTime;
-            nextTime += loopTime;
+            str >> nextTimeInFile;
+            nextTime = nextTimeInFile + loopTime;
             if (nextTime < time || fabs(nextTime - time) < epsilon)
+            {
                 validLines.clear();
+                currentTimeInFile = nextTimeInFile;
+            }
         }
 
         if (nextTime < time || fabs(nextTime - time) < epsilon)
@@ -1199,12 +1207,13 @@ void TopologicalChangeProcessor::inciseWithSavedIndices()
     sofa::component::topology::container::dynamic::TriangleSetGeometryAlgorithms<Vec3Types>* triangleGeo;
     m_topology->getContext()->get(triangleGeo);
 
-    const int indexOfTime = findIndexInListOfTime(getContext()->getTime());
+    // The time of the incision, and not the current one, which comes after it: the incision is done at the first step from its time on
+    const int indexOfTime = findIndexInListOfTime(currentTimeInFile);
 
     if (indexOfTime == -1)
     {
         std::stringstream tmp ;
-        tmp <<" Unable to find a time index with time " <<  getContext()->getTime() << ". The possible values are ";
+        tmp <<" Unable to find a time index with time " <<  currentTimeInFile << ". The possible values are ";
         for (size_t i = 0 ; i < triangleIncisionInformation.size() ; i++)
             tmp << triangleIncisionInformation[i].timeToIncise << " | ";
         tmp << ". Aborting." ;
