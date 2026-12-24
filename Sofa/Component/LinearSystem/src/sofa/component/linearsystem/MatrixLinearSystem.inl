@@ -871,15 +871,6 @@ void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixTo(
         removeForgottenLocalMatrices<c>(component);
     }
 
-    // index checking strategy
-    auto& strategy = matrixMaps.indexVerificationStrategy[component];
-    if (d_checkIndices.getValue() && !strategy)
-    {
-        strategy = makeIndexVerificationStrategy(component);
-    }
-
-
-
     auto& componentLocalMatrix = matrixMaps.componentLocalMatrix[component];
     for (const auto& pairs : mstatesPairs)
     {
@@ -889,6 +880,13 @@ void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixTo(
         const bool isMapped0 = this->getMappingGraph().hasAnyMappingInput(mstate0);
         const bool isMapped1 = this->getMappingGraph().hasAnyMappingInput(mstate1);
         const bool isAnyMapped = isMapped0 || isMapped1;
+
+        // index checking strategy
+        auto& strategy = matrixMaps.indexVerificationStrategy[component][pairs];
+        if (d_checkIndices.getValue() && !strategy)
+        {
+            strategy = makeIndexVerificationStrategy(component);
+        }
 
         auto it = componentLocalMatrix.find(pairs);
         if (it == componentLocalMatrix.end())
@@ -904,6 +902,10 @@ void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixTo(
             else
             {
                 mat = createLocalMatrixT<c>(component, factor);
+                if (d_checkIndices.getValue())
+                {
+                    mat->setIndexCheckerStrategy(strategy);
+                }
             }
 
             msg_info() << "No local matrix found: a new local matrix of type "
@@ -982,7 +984,7 @@ void MatrixLinearSystem<TMatrix, TVector>::associateLocalMatrixTo(
         localMatrix->setMatrixSize({matrixSize1, matrixSize2});
         if (auto* rangeStrategy = dynamic_cast<sofa::core::matrixaccumulator::RangeVerification*>(strategy.get()))
         {
-            rangeStrategy->maxRowIndex = matrixSize1;
+            rangeStrategy->maxRowIndex = matrixSize1 - 1;
             rangeStrategy->maxColIndex = matrixSize2 - 1;
         }
     }
@@ -1065,15 +1067,6 @@ BaseAssemblingMatrixAccumulator<c>* MatrixLinearSystem<TMatrix, TVector>::create
     auto& dispatcher = std::get<std::unique_ptr<CreateMatrixDispatcher<c>>>(m_createDispatcher);
     typename BaseAssemblingMatrixAccumulator<c>::SPtr localMatrix = dispatcher->createLocalMatrix(d_checkIndices.getValue());
     configureCreatedMatrixComponent<c>(localMatrix, object, factor, !this->notMuted(), this);
-
-    if (d_checkIndices.getValue())
-    {
-        const auto it = getLocalMatrixMap<c>().indexVerificationStrategy.find(object);
-        if (it != getLocalMatrixMap<c>().indexVerificationStrategy.end())
-        {
-            localMatrix->setIndexCheckerStrategy(it->second);
-        }
-    }
 
     return localMatrix.get();
 }

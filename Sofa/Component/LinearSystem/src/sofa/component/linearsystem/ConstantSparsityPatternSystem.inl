@@ -223,7 +223,7 @@ void ConstantSparsityPatternSystem<TMatrix, TVector>::replaceLocalMatrixNonMappe
     }
 
     // index checking strategy
-    auto& strategy = matrixMaps.indexVerificationStrategy[component];
+    auto& strategy = matrixMaps.indexVerificationStrategy[component][states];
     if (auto insertionOrderStrategy = std::dynamic_pointer_cast<TStrategy>(strategy))
     {
         mat->indexVerificationStrategy = insertionOrderStrategy;
