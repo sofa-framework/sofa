@@ -46,12 +46,16 @@ TriangleSubdivider::TriangleSubdivider(TriangleID triangleId, const sofa::core::
 
 bool TriangleSubdivider::checkInputs(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords)
 {
-    const SReal areaFull = geometry::Triangle::area(triCoords[0], triCoords[1], triCoords[2]);
-    const SReal maxLength = std::max({ (triCoords[1] - triCoords[0]).norm(), (triCoords[2] - triCoords[1]).norm(), (triCoords[0] - triCoords[2]).norm() });
-    if (areaFull <= std::numeric_limits<SReal>::epsilon() * maxLength * maxLength)
+    // Area only needed to split the triangle: with only snapped points it is kept as it is, even if flat
+    if (!m_points.empty())
     {
-        msg_error("TriangleSubdivider") << "Triangle " << m_triangleId << " is degenerated, it can't be subdivided.";
-        return false;
+        const SReal areaFull = geometry::Triangle::area(triCoords[0], triCoords[1], triCoords[2]);
+        const SReal maxLength = std::max({ (triCoords[1] - triCoords[0]).norm(), (triCoords[2] - triCoords[1]).norm(), (triCoords[0] - triCoords[2]).norm() });
+        if (areaFull <= std::numeric_limits<SReal>::epsilon() * maxLength * maxLength)
+        {
+            msg_error("TriangleSubdivider") << "Triangle " << m_triangleId << " is degenerated, it can't be subdivided.";
+            return false;
+        }
     }
 
     for (const auto& ptA : m_points)

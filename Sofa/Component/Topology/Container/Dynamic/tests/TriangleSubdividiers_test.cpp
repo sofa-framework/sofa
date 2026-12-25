@@ -67,7 +67,7 @@ public:
     /// Will test the 2Edge case with the 2 points added in the reverse order, giving the other orientation of the new triangles. The ouptut should be 3 triangles each time.
     bool testSubdivider_2Edge_reversedOrder();
 
-    /// Will test that invalid inputs are rejected and that a triangle with only snapped points is kept as it is.
+    /// Will test that invalid inputs are rejected and that a triangle with only snapped points is kept as it is, even if flat.
     bool testSubdivider_invalidInputs();
 
     std::vector <triangleData> m_triToTest;
@@ -477,7 +477,7 @@ bool TriangleSubdividers_test::testSubdivider_2Edge_reversedOrder()
 }
 
 
-/// Will test that invalid inputs are rejected and that a triangle with only snapped points is kept as it is.
+/// Will test that invalid inputs are rejected and that a triangle with only snapped points is kept as it is, even if flat.
 bool TriangleSubdividers_test::testSubdivider_invalidInputs()
 {
     const int nbrP = createTopology();
@@ -548,6 +548,22 @@ bool TriangleSubdividers_test::testSubdivider_invalidInputs()
     triRef0->m_triCoords = triToTest.triCoords;
     checkTriangleToAdd(triRef0, trisToAdd[0]);
     delete triRef0;
+
+    // Only snapped points on a flat triangle: no area needed, the triangle is still kept as it is
+    const sofa::type::fixed_array<sofa::type::Vec3, 3> flatCoords = { triToTest.triCoords[0], triToTest.triCoords[1], (triToTest.triCoords[0] + triToTest.triCoords[1]) * 0.5 };
+    TriangleSubdivider subdividerFlat(triToTest.triId, triToTest.tri);
+    subdividerFlat.addPoint(snapped);
+    EXPECT_TRUE(subdividerFlat.subdivide(flatCoords));
+
+    auto trisToAddFlat = subdividerFlat.getTrianglesToAdd();
+    EXPECT_EQ(trisToAddFlat.size(), 1);
+    if (!trisToAddFlat.empty())
+    {
+        TriangleToAdd* triRefFlat = new TriangleToAdd(1000000 * triToTest.triId, triToTest.tri, { triToTest.triId }, { 1_sreal });
+        triRefFlat->m_triCoords = flatCoords;
+        checkTriangleToAdd(triRefFlat, trisToAddFlat[0]);
+        delete triRefFlat;
+    }
 
     return true;
 }
