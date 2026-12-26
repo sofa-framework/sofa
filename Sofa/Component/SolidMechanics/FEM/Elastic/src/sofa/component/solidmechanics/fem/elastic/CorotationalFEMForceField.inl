@@ -354,6 +354,9 @@ void CorotationalFEMForceField<DataTypes, ElementType>::computeRotations(
 template <class DataTypes, class ElementType>
 void CorotationalFEMForceField<DataTypes, ElementType>::computeInitialRotations()
 {
+    if (!this->sofa::core::behavior::ForceField<DataTypes>::mstate)
+        return;
+
     auto restPositionAccessor = this->sofa::core::behavior::ForceField<DataTypes>::mstate->readRestPositions();
     computeRotations(m_initialRotationsTransposed, restPositionAccessor.ref(), restPositionAccessor.ref());
 
