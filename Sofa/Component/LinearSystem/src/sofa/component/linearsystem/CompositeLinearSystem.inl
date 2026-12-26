@@ -118,6 +118,13 @@ void CompositeLinearSystem<TMatrix, TVector>::buildSystemMatrix(
 {
     for (unsigned int i = 0 ; i < l_linearSystems.size(); ++i)
     {
+        // The linear solver disables the assembly of its matrix, for example while it is factorized
+        // in another thread. The other matrices are not used by the solver.
+        if (l_linearSystems[i] == l_solverLinearSystem.get() && !this->d_enableAssembly.getValue())
+        {
+            continue;
+        }
+
         if (l_linearSystems[i])
         {
             l_linearSystems[i]->buildSystemMatrix(mparams);

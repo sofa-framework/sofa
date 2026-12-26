@@ -23,8 +23,11 @@
 
 #include <sofa/component/linearsolver/direct/AsyncSparseLDLSolver.h>
 #include <sofa/component/linearsolver/ordering/NaturalOrderingMethod.h>
+#include <sofa/component/linearsystem/CompositeLinearSystem.h>
 #include <sofa/component/linearsystem/MatrixLinearSystem.h>
+#include <sofa/component/statecontainer/MechanicalObject.h>
 #include <sofa/core/ExecParams.h>
+#include <sofa/core/MechanicalParams.h>
 #include <sofa/core/logging/PerComponentLoggingMessageHandler.h>
 #include <sofa/core/objectmodel/DataCallback.h>
 #include <sofa/helper/logging/MessageDispatcher.h>
@@ -420,6 +423,77 @@ TEST_F(AsyncSparseLDLSolver_test, messagesAreEmittedInTheMainThread)
     EXPECT_EQ(solver->d_messageLogCount.getValue(), 1);
 
     helper::logging::MessageDispatcher::rmHandler(handler);
+}
+
+/// The matrix must not be assembled during its factorization, even if it is assembled through a
+/// CompositeLinearSystem. The other linear systems of the list are not concerned.
+TEST_F(AsyncSparseLDLSolver_test, compositeLinearSystem)
+{
+    using CompositeSystem = component::linearsystem::CompositeLinearSystem<MatrixType, VectorType>;
+
+    const auto node = root->createChild("composite");
+    node->addObject(core::objectmodel::New<component::statecontainer::MechanicalObject<defaulttype::Vec3Types> >());
+
+    const auto ordering = core::objectmodel::New<NaturalOrdering>();
+    node->addObject(ordering);
+
+    const auto solverSystem = core::objectmodel::New<LinearSystem>();
+    solverSystem->setName("solverSystem");
+    node->addObject(solverSystem);
+
+    const auto otherSystem = core::objectmodel::New<LinearSystem>();
+    otherSystem->setName("otherSystem");
+    node->addObject(otherSystem);
+
+    const auto compositeSystem = core::objectmodel::New<CompositeSystem>();
+    node->addObject(compositeSystem);
+    ASSERT_TRUE(compositeSystem->findLink("linearSystems")->read("@solverSystem @otherSystem"));
+    ASSERT_TRUE(compositeSystem->findLink("solverLinearSystem")->read("@solverSystem"));
+
+    const auto asyncSolver = core::objectmodel::New<ControlledAsyncSolver>();
+    asyncSolver->l_orderingMethod.set(ordering.get());
+    asyncSolver->l_linearSystem.set(compositeSystem.get());
+    node->addObject(asyncSolver);
+
+    simulation::node::initRoot(root.get());
+    ASSERT_TRUE(asyncSolver->isComponentStateValid());
+
+    core::MechanicalParams mparams;
+    const auto assembleAndCount = [&]()
+    {
+        solverSystem->d_matrixChanged.setValue(false);
+        otherSystem->d_matrixChanged.setValue(false);
+        compositeSystem->buildSystemMatrix(&mparams);
+        return std::make_pair(solverSystem->d_matrixChanged.getValue(), otherSystem->d_matrixChanged.getValue());
+    };
+
+    // there is no force field nor mass in the scene: make the matrix invertible
+    const auto fillMatrix = [&]()
+    {
+        auto* A = solverSystem->getSystemMatrix();
+        for (sofa::Index i = 0; i < A->rowSize(); ++i)
+        {
+            A->add(i, i, 1);
+        }
+        A->compress();
+    };
+
+    EXPECT_EQ(assembleAndCount(), std::make_pair(true, true));
+    fillMatrix();
+    asyncSolver->solveSystem();
+
+    EXPECT_EQ(assembleAndCount(), std::make_pair(true, true));
+    fillMatrix();
+    asyncSolver->closeGate();
+    asyncSolver->solveSystem();
+
+    // the factorization is in progress
+    EXPECT_EQ(assembleAndCount(), std::make_pair(false, true));
+
+    asyncSolver->openGate();
+    asyncSolver->waitForFactorization();
+    beginTimeStep();
+    EXPECT_EQ(assembleAndCount(), std::make_pair(true, true));
 }
 
 } // namespace
