@@ -1,0 +1,218 @@
+/******************************************************************************
+*                 SOFA, Simulation Open-Framework Architecture                *
+*                    (c) 2006 INRIA, USTL, UJF, CNRS, MGH                     *
+*                                                                             *
+* This program is free software; you can redistribute it and/or modify it     *
+* under the terms of the GNU Lesser General Public License as published by    *
+* the Free Software Foundation; either version 2.1 of the License, or (at     *
+* your option) any later version.                                             *
+*                                                                             *
+* This program is distributed in the hope that it will be useful, but WITHOUT *
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or       *
+* FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License *
+* for more details.                                                           *
+*                                                                             *
+* You should have received a copy of the GNU Lesser General Public License    *
+* along with this program. If not, see <http://www.gnu.org/licenses/>.        *
+*******************************************************************************
+* Authors: The SOFA Team and external contributors (see Authors.txt)          *
+*                                                                             *
+* Contact information: contact@sofa-framework.org                             *
+******************************************************************************/
+#include <sofa/testing/BaseTest.h>
+
+#include <sofa/component/linearsolver/direct/AsyncSparseLDLSolver.h>
+#include <sofa/component/linearsolver/ordering/NaturalOrderingMethod.h>
+#include <sofa/component/linearsystem/MatrixLinearSystem.h>
+#include <sofa/core/ExecParams.h>
+#include <sofa/core/objectmodel/DataCallback.h>
+#include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <sofa/linearalgebra/FullMatrix.h>
+#include <sofa/linearalgebra/FullVector.h>
+#include <sofa/simulation/DefaultAnimationLoop.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/simulation/PropagateEventVisitor.h>
+#include <sofa/simulation/Simulation.h>
+#include <sofa/simulation/events/AnimateBeginEvent.h>
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+#include <vector>
+
+namespace
+{
+
+using namespace sofa;
+
+using MatrixType = linearalgebra::CompressedRowSparseMatrix<SReal>;
+using VectorType = linearalgebra::FullVector<SReal>;
+using LinearSystem = component::linearsystem::MatrixLinearSystem<MatrixType, VectorType>;
+using NaturalOrdering = component::linearsolver::ordering::NaturalOrderingMethod;
+
+/// Gives access to the state of the solver, and allows to control the duration of the factorization
+class ControlledAsyncSolver : public component::linearsolver::direct::AsyncSparseLDLSolver<MatrixType, VectorType>
+{
+public:
+    SOFA_CLASS(ControlledAsyncSolver, SOFA_TEMPLATE2(component::linearsolver::direct::AsyncSparseLDLSolver, MatrixType, VectorType));
+
+    void invert(MatrixType& M) override
+    {
+        if (m_gate.valid())
+        {
+            m_gate.wait();
+        }
+        Inherit1::invert(M);
+    }
+
+    /// The next factorizations do not start until the gate is open
+    void closeGate()
+    {
+        m_openGate = std::promise<void>();
+        m_gate = m_openGate.get_future().share();
+    }
+
+    void openGate() { m_openGate.set_value(); }
+
+    void waitForFactorization() const
+    {
+        if (m_asyncResult.valid())
+        {
+            m_asyncResult.wait();
+        }
+    }
+
+    using Inherit1::d_enableAssembly;
+    using Inherit1::d_factorizationInvalidation;
+    using Inherit1::d_L_nnz;
+
+private:
+    std::promise<void> m_openGate;
+    std::shared_future<void> m_gate;
+};
+
+/// The system matrix is a multiple of the identity: the solution tells which matrix has been
+/// factorized.
+class AsyncSparseLDLSolver_test : public sofa::testing::BaseTest
+{
+public:
+    static constexpr sofa::Index systemSize = 4;
+
+    simulation::Node::SPtr root;
+    LinearSystem::SPtr linearSystem;
+    ControlledAsyncSolver::SPtr solver;
+
+    void doSetUp() override
+    {
+        root = simulation::MainSimulation::getSimulation()->createNewGraph("root");
+        root->addObject(core::objectmodel::New<simulation::DefaultAnimationLoop>());
+
+        const auto ordering = core::objectmodel::New<NaturalOrdering>();
+        root->addObject(ordering);
+
+        linearSystem = core::objectmodel::New<LinearSystem>();
+        root->addObject(linearSystem);
+
+        solver = core::objectmodel::New<ControlledAsyncSolver>();
+        solver->l_orderingMethod.set(ordering.get());
+        solver->l_linearSystem.set(linearSystem.get());
+        root->addObject(solver);
+
+        simulation::node::initRoot(root.get());
+        ASSERT_TRUE(solver->isComponentStateValid());
+    }
+
+    void doTearDown() override
+    {
+        if (root)
+        {
+            simulation::node::unload(root);
+        }
+    }
+
+    /// Same condition as BaseMatrixLinearSystem::buildSystemMatrix
+    bool isAssemblyEnabled() const { return linearSystem->d_enableAssembly.getValue(); }
+
+    void beginTimeStep() const
+    {
+        simulation::AnimateBeginEvent event(0.01);
+        simulation::PropagateEventVisitor visitor(core::execparams::defaultInstance(), &event);
+        root->execute(visitor);
+    }
+
+    /// Write the matrix diagonal * I in the linear system. It invalidates the factorization.
+    void assemble(const SReal diagonal) const
+    {
+        linearSystem->resizeSystem(systemSize);
+        auto* A = linearSystem->getSystemMatrix();
+        for (sofa::Index i = 0; i < systemSize; ++i)
+        {
+            A->add(i, i, diagonal);
+        }
+        A->compress();
+    }
+
+    /// Solve the system for a right-hand side of 1, and return the coefficient of the diagonal
+    /// matrix which has been used
+    SReal solveAndGetDiagonal() const
+    {
+        auto* b = linearSystem->getRHSVector();
+        for (sofa::Index i = 0; i < systemSize; ++i)
+        {
+            b->set(i, 1);
+        }
+        solver->solveSystem();
+        return 1 / linearSystem->getSolutionVector()->element(0);
+    }
+
+    /// Same as solveAndGetDiagonal, but through the computation of J * A^-1 * J^T
+    SReal getDiagonalFromCompliance() const
+    {
+        ControlledAsyncSolver::JMatrixType J;
+        J.resize(1, systemSize);
+        J.set(0, 0, 1);
+
+        linearalgebra::FullMatrix<SReal> W(1, 1);
+        W.clear();
+        EXPECT_TRUE(solver->addJMInvJt(&W, &J, 1));
+        return 1 / W.element(0, 0);
+    }
+};
+
+/// The very first solve waits for the factorization
+TEST_F(AsyncSparseLDLSolver_test, firstSolveUsesTheCurrentMatrix)
+{
+    assemble(2);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+}
+
+/// The factorization may finish before solveSystem continues after having launched it. The
+/// assembly must not remain disabled in this case: the matrix would never be updated again.
+TEST_F(AsyncSparseLDLSolver_test, assemblyIsNotDisabledForeverIfTheFactorizationIsFast)
+{
+    assemble(2);
+    solveAndGetDiagonal();
+    beginTimeStep();
+    ASSERT_TRUE(isAssemblyEnabled());
+
+    // d_factorizationInvalidation is reset by solveSystem just after the factorization is
+    // launched: waiting here simulates a factorization faster than the main thread.
+    core::objectmodel::DataCallback waitForFactorization;
+    waitForFactorization.addInputs({&solver->d_factorizationInvalidation});
+    waitForFactorization.addCallback([this]()
+    {
+        if (!solver->d_factorizationInvalidation.getValue())
+        {
+            solver->waitForFactorization();
+        }
+    });
+
+    assemble(4);
+    solveAndGetDiagonal();
+    beginTimeStep();
+
+    EXPECT_TRUE(isAssemblyEnabled());
+}
+
+} // namespace

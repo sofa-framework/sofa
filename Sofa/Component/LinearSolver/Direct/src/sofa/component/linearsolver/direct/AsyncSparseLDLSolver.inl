@@ -75,11 +75,14 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
             this->getMatrixInvertData(this->l_linearSystem->getSystemMatrix());
             m_mainThreadInvertData = static_cast<InvertData*>(this->invertData.get());
         }
+
+        // Matrix assembly is temporarily stopped until the end of the factorization. This must be
+        // done before launching the factorization: it enables the assembly when it is finished,
+        // which can happen at any time from now.
+        d_enableAssembly.setValue(false);
+
         launchAsyncFactorization();
         this->d_factorizationInvalidation.setValue(false);
-
-        //matrix assembly is temporarily stopped until the next factorization
-        d_enableAssembly.setValue(false);
     }
 
     if (waitForAsyncTask)
