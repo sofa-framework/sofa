@@ -358,4 +358,12 @@ TEST_F(AsyncSparseLDLSolver_test, sizeOfTheSystemChanges)
     }
 }
 
+/// The compliance can be computed before the first solve
+TEST_F(AsyncSparseLDLSolver_test, complianceBeforeTheFirstSolve)
+{
+    assemble(2);
+    EXPECT_NEAR(getDiagonalFromCompliance(), 2, 1e-12);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+}
+
 } // namespace

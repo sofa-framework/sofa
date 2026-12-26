@@ -76,10 +76,8 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::handleEvent(core::o
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
-void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
+void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::updateFactorization()
 {
-    SCOPED_TIMER_VARNAME(invertDataCopyTimer, "solveSystem");
-
     if (this->d_factorizationInvalidation.getValue())
     {
         if (this->invertData == nullptr)
@@ -111,6 +109,14 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
         waitForAsyncTask = false;
         finishAsyncFactorization();
     }
+}
+
+template <class TMatrix, class TVector, class TThreadManager>
+void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
+{
+    SCOPED_TIMER_VARNAME(solveSystemTimer, "solveSystem");
+
+    updateFactorization();
 
     auto* A = this->l_linearSystem->getSystemMatrix();
     auto* b = this->l_linearSystem->getRHSVector();
@@ -132,9 +138,9 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solve(Matrix& M, Ve
 {
     SOFA_UNUSED(M);
 
-    if (!Inherit1::solve_cpu(x.ptr(), b.ptr(), m_mainThreadInvertData))
+    if (!m_mainThreadInvertData || !Inherit1::solve_cpu(x.ptr(), b.ptr(), m_mainThreadInvertData))
     {
-        // the factorization failed: there is no valid solution
+        // there is no factorization, or it failed: there is no valid solution
         x.clear();
     }
 }
@@ -150,6 +156,15 @@ bool AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::addJMInvJtLocal(
     TMatrix* M, ResMatrixType* result, const JMatrixType* J, SReal fact)
 {
     SOFA_UNUSED(M);
+
+    // this function can be called before solveSystem
+    updateFactorization();
+
+    if (!m_mainThreadInvertData)
+    {
+        // no matrix has been assembled
+        return false;
+    }
 
     return Inherit1::doAddJMInvJtLocal(result, J, fact, m_mainThreadInvertData);
 }

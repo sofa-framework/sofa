@@ -94,6 +94,10 @@ protected:
     /// Return true if an asynchronous factorization has been launched and is finished
     bool isAsyncFactorizationFinished() const;
 
+    /// Launch the factorization if a new matrix has been assembled. When the function returns, a
+    /// factorization is available to solve the system, but it can be the one of a previous matrix.
+    void updateFactorization();
+
     void launchAsyncFactorization();
 
     /// Executed in another thread: it must not modify any Data
