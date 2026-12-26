@@ -51,6 +51,7 @@ public:
     TVector* getSolutionVector() const override;
     [[nodiscard]] sofa::linearalgebra::BaseMatrix* getSystemBaseMatrix() const override;
     void buildSystemMatrix(const core::MechanicalParams* mparams) override;
+    bool haveDofsChanged() override;
     void resizeSystem(sofa::Size n) override;
     void clearSystem() override;
     void setRHS(core::MultiVecDerivId v) override;

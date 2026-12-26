@@ -45,7 +45,8 @@ namespace sofa::component::linearsolver::direct
  * the same system (e.g. the iterations of a preconditioned conjugate gradient, or the constraint
  * correction) rely on the same factorization. The very first solve waits for its factorization,
  * as well as the first solve after a change of the size of the system.
- * The matrix is not assembled while it is factorized.
+ * The matrix is not assembled while it is factorized. If the degrees of freedom change meanwhile, the
+ * assembly waits for the end of the factorization.
  * Because of this, the solver computes an approximation of the solution, based on an old
  * factorization. It changes the behavior compared to a synchronous version, but it also
  * changes the behavior depending on the duration of the factorization step. It may introduce

@@ -46,6 +46,12 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::init()
         if (this->l_linearSystem)
         {
             this->l_linearSystem->d_enableAssembly.setParent(&d_enableAssembly);
+            this->l_linearSystem->setAssemblyRequestCallback([this]()
+            {
+                finishAsyncFactorization();
+                // this factorization does not correspond to the new degrees of freedom
+                waitForAsyncTask = true;
+            });
         }
 
         waitForAsyncTask = true;
@@ -181,6 +187,11 @@ bool AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::addJMInvJtLocal(
 template <class TMatrix, class TVector, class TThreadManager>
 AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::~AsyncSparseLDLSolver()
 {
+    if (this->l_linearSystem)
+    {
+        this->l_linearSystem->setAssemblyRequestCallback({});
+    }
+
     if (m_asyncResult.valid())
         m_asyncResult.get();
 }

@@ -57,6 +57,10 @@ public:
     /// Construct and assemble the linear system matrix
     virtual void buildSystemMatrix(const core::MechanicalParams* mparams);
 
+    /// Return true if the degrees of freedom are no longer the ones of the assembled system. In this
+    /// case, the system must be assembled again before it is used.
+    virtual bool haveDofsChanged() { return false; }
+
     sofa::type::Vec2u getMatrixSize() const { return d_matrixSize.getValue(); }
 
     /// Set the size of the matrix to n x n, and the size of RHS and solution to n

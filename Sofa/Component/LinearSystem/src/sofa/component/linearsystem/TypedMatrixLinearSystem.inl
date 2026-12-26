@@ -29,6 +29,8 @@
 #include <sofa/core/BaseMapping.h>
 #include <sofa/core/behavior/BaseProjectiveConstraintSet.h>
 
+#include <set>
+
 namespace sofa::component::linearsystem
 {
 
@@ -38,6 +40,78 @@ TypedMatrixLinearSystem<TMatrix, TVector>::TypedMatrixLinearSystem()
 {
     d_matrixChanged.setReadOnly(true);
     d_matrixChanged.setDisplayed(false);
+}
+
+template <class TMatrix, class TVector>
+void TypedMatrixLinearSystem<TMatrix, TVector>::buildSystemMatrix(const core::MechanicalParams* mparams)
+{
+    requestAssemblyIfDofsChanged();
+    Inherit1::buildSystemMatrix(mparams);
+}
+
+template <class TMatrix, class TVector>
+void TypedMatrixLinearSystem<TMatrix, TVector>::setAssemblyRequestCallback(std::function<void()> callback)
+{
+    m_assemblyRequestCallback = std::move(callback);
+}
+
+template <class TMatrix, class TVector>
+void TypedMatrixLinearSystem<TMatrix, TVector>::requestAssemblyIfDofsChanged()
+{
+    if (!this->d_enableAssembly.getValue() && m_assemblyRequestCallback && haveDofsChanged())
+    {
+        m_assemblyRequestCallback();
+    }
+}
+
+template <class TMatrix, class TVector>
+bool TypedMatrixLinearSystem<TMatrix, TVector>::haveDofsChanged()
+{
+    SCOPED_TIMER("haveDofsChanged");
+
+    if (!m_mappingGraph.isBuilt())
+    {
+        return true;
+    }
+
+    // This function may be called at each time step: a new MappingGraph would be more expensive
+    sofa::type::vector<core::objectmodel::BaseComponent*> components;
+    getSolveContext()->getObjects(components, core::objectmodel::BaseContext::SearchDown);
+
+    sofa::type::vector<core::behavior::BaseMechanicalState*> states;
+    std::set<core::behavior::BaseMechanicalState*> mappedStates;
+    for (auto* component : components)
+    {
+        if (auto* state = component->toBaseMechanicalState())
+        {
+            states.push_back(state);
+        }
+        else if (auto* mapping = component->toBaseMapping())
+        {
+            const auto outputs = mapping->getMechTo();
+            mappedStates.insert(outputs.begin(), outputs.end());
+        }
+    }
+
+    // The main states must be the same, in the same order, and at the same position in the matrix
+    const auto& mainStates = m_mappingGraph.getMainMechanicalStates();
+    auto mainState = mainStates.begin();
+    sofa::Size position = 0;
+    for (auto* state : states)
+    {
+        if (!mappedStates.contains(state))
+        {
+            if (mainState == mainStates.end() || *mainState != state
+                || m_mappingGraph.getPositionInGlobalMatrix(state)[0] != position)
+            {
+                return true;
+            }
+            position += state->getMatrixSize();
+            ++mainState;
+        }
+    }
+
+    return mainState != mainStates.end() || position != m_mappingGraph.getTotalNbMainDofs();
 }
 
 template<class TMatrix, class TVector>

@@ -42,6 +42,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <thread>
 #include <vector>
@@ -495,5 +496,158 @@ TEST_F(AsyncSparseLDLSolver_test, compositeLinearSystem)
     beginTimeStep();
     EXPECT_EQ(assembleAndCount(), std::make_pair(true, true));
 }
+
+/// The degrees of freedom change while the matrix is factorized, i.e. while its assembly is disabled.
+/// The parameter tells if the matrix is assembled through a CompositeLinearSystem.
+class AsyncSparseLDLSolverDofChange_test : public AsyncSparseLDLSolver_test, public ::testing::WithParamInterface<bool>
+{
+public:
+    using State = component::statecontainer::MechanicalObject<defaulttype::Vec3Types>;
+
+    simulation::Node::SPtr node;
+    State::SPtr state;
+
+    void doSetUp() override
+    {
+        AsyncSparseLDLSolver_test::doSetUp();
+
+        node = root->createChild("dofs");
+        state = core::objectmodel::New<State>();
+        node->addObject(state);
+
+        const auto ordering = core::objectmodel::New<NaturalOrdering>();
+        node->addObject(ordering);
+
+        linearSystem = core::objectmodel::New<LinearSystem>();
+        linearSystem->setName("solverSystem");
+        node->addObject(linearSystem);
+
+        assembledSystem = linearSystem;
+        if (GetParam())
+        {
+            const auto compositeSystem = core::objectmodel::New<component::linearsystem::CompositeLinearSystem<MatrixType, VectorType> >();
+            node->addObject(compositeSystem);
+            ASSERT_TRUE(compositeSystem->findLink("solverLinearSystem")->read("@solverSystem"));
+            assembledSystem = compositeSystem;
+        }
+
+        solver = core::objectmodel::New<ControlledAsyncSolver>();
+        solver->l_orderingMethod.set(ordering.get());
+        solver->l_linearSystem.set(assembledSystem.get());
+        node->addObject(solver);
+
+        simulation::node::initRoot(root.get());
+        ASSERT_TRUE(solver->isComponentStateValid());
+    }
+
+    /// Assemble the matrix diagonal * I, and solve the system for a right-hand side of 1
+    void solveTimeStep(const SReal diagonal, const sofa::Size expectedSize)
+    {
+        beginTimeStep();
+
+        core::MechanicalParams mparams;
+        assembledSystem->buildSystemMatrix(&mparams);
+
+        // The size must be checked first: a wrong size leads to memory corruptions in setRHS
+        ASSERT_EQ(linearSystem->getSystemMatrix()->rowSize(), expectedSize);
+        ASSERT_EQ(linearSystem->getRHSVector()->size(), expectedSize);
+        ASSERT_EQ(linearSystem->getSolutionVector()->size(), expectedSize);
+
+        // there is no force field nor mass in the scene: make the matrix invertible
+        if (isMatrixAssembled())
+        {
+            auto* A = linearSystem->getSystemMatrix();
+            for (sofa::Size i = 0; i < expectedSize; ++i)
+            {
+                A->add(i, i, diagonal);
+            }
+            A->compress();
+        }
+
+        assembledSystem->setRHS(core::vec_id::write_access::force);
+        solveAndGetDiagonal();
+    }
+
+    /// Launch a factorization which does not finish, change the DOFs, and solve the new system
+    void changeDofsDuringTheFactorization(const std::function<void()>& changeDofs, const sofa::Size newSize)
+    {
+        state->resize(2);
+        solveTimeStep(2, 6);
+        solver->closeGate();
+        solveTimeStep(4, 6);
+        ASSERT_FALSE(assembledSystem->d_enableAssembly.getValue());
+
+        changeDofs();
+
+        const auto opener = std::async(std::launch::async, [this]()
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            solver->openGate();
+        });
+        solveTimeStep(8, newSize);
+        if (HasFatalFailure())
+        {
+            return;
+        }
+
+        const auto* x = linearSystem->getSolutionVector();
+        for (sofa::Size i = 0; i < newSize; ++i)
+        {
+            EXPECT_NEAR(x->element(i), 1. / 8, 1e-12) << "index " << i;
+        }
+    }
+
+private:
+    component::linearsystem::TypedMatrixLinearSystem<MatrixType, VectorType>::SPtr assembledSystem;
+
+    bool isMatrixAssembled() const { return solver->d_factorizationInvalidation.getValue(); }
+};
+
+TEST_P(AsyncSparseLDLSolverDofChange_test, addDofs)
+{
+    changeDofsDuringTheFactorization([this]() { state->resize(100); }, 300);
+}
+
+TEST_P(AsyncSparseLDLSolverDofChange_test, removeDofs)
+{
+    changeDofsDuringTheFactorization([this]() { state->resize(1); }, 3);
+}
+
+TEST_P(AsyncSparseLDLSolverDofChange_test, addMechanicalState)
+{
+    changeDofsDuringTheFactorization([this]()
+    {
+        const auto otherState = core::objectmodel::New<State>();
+        node->createChild("other")->addObject(otherState);
+        otherState->resize(3);
+    }, 15);
+}
+
+/// The number of DOFs is the same, but the previous factorization has nothing to do with them
+TEST_P(AsyncSparseLDLSolverDofChange_test, replaceMechanicalState)
+{
+    changeDofsDuringTheFactorization([this]()
+    {
+        const auto otherState = core::objectmodel::New<State>();
+        node->createChild("other")->addObject(otherState);
+        otherState->resize(1);
+        state->resize(1);
+    }, 6);
+}
+
+/// The matrix is still not assembled during its factorization if the DOFs do not change
+TEST_P(AsyncSparseLDLSolverDofChange_test, sameDofs)
+{
+    state->resize(2);
+    solveTimeStep(2, 6);
+    solver->closeGate();
+    solveTimeStep(4, 6);
+    solveTimeStep(8, 6);
+    EXPECT_NEAR(linearSystem->getSolutionVector()->element(0), 1. / 2, 1e-12);
+    solver->openGate();
+}
+
+INSTANTIATE_TEST_SUITE_P(LinearSystem, AsyncSparseLDLSolverDofChange_test, ::testing::Bool(),
+    [](const auto& info) { return info.param ? "composite" : "single"; });
 
 } // namespace

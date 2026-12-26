@@ -116,6 +116,8 @@ template <class TMatrix, class TVector>
 void CompositeLinearSystem<TMatrix, TVector>::buildSystemMatrix(
     const core::MechanicalParams* mparams)
 {
+    this->requestAssemblyIfDofsChanged();
+
     for (unsigned int i = 0 ; i < l_linearSystems.size(); ++i)
     {
         // The linear solver disables the assembly of its matrix, for example while it is factorized
@@ -130,6 +132,12 @@ void CompositeLinearSystem<TMatrix, TVector>::buildSystemMatrix(
             l_linearSystems[i]->buildSystemMatrix(mparams);
         }
     }
+}
+
+template <class TMatrix, class TVector>
+bool CompositeLinearSystem<TMatrix, TVector>::haveDofsChanged()
+{
+    return l_solverLinearSystem && l_solverLinearSystem->haveDofsChanged();
 }
 
 template <class TMatrix, class TVector>

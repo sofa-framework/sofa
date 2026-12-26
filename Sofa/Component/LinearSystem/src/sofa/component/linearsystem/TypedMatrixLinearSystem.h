@@ -40,6 +40,8 @@
 #include <sofa/linearalgebra/BTDMatrix.h>
 #include <sofa/linearalgebra/BlockVector.h>
 
+#include <functional>
+
 namespace sofa::component::linearsystem
 {
 
@@ -75,6 +77,19 @@ public:
     linearalgebra::BaseMatrix* getSystemBaseMatrix() const override;
     linearalgebra::BaseVector* getSystemRHSBaseVector() const override;
     linearalgebra::BaseVector* getSystemSolutionBaseVector() const override;
+
+    /// Construct and assemble the linear system matrix, if the assembly is enabled
+    void buildSystemMatrix(const core::MechanicalParams* mparams) override;
+
+    /// Return true if the main mechanical states, or their sizes, are different from when the
+    /// system has been assembled
+    bool haveDofsChanged() override;
+
+    /// Set the function called when the matrix must be assembled because the degrees of freedom
+    /// changed, although the assembly is disabled. A linear solver disabling the assembly
+    /// temporarily must provide it: it is expected to stop using the matrix and to enable the
+    /// assembly. An empty function removes the previous one.
+    void setAssemblyRequestCallback(std::function<void()> callback);
 
     /// Set the size of the matrix to n x n, and the size of RHS and solution to n
     void resizeSystem(sofa::Size n) override;
@@ -118,6 +133,13 @@ protected:
     sofa::type::vector<sofa::core::BaseMapping*> m_mechanicalMappings;
     /// The list of projective constraints contributing to the matrix assembly
     sofa::type::vector<sofa::core::behavior::BaseProjectiveConstraintSet*> m_projectiveConstraints;
+
+    /// See setAssemblyRequestCallback
+    std::function<void()> m_assemblyRequestCallback;
+
+    /// If the assembly is disabled, but the degrees of freedom are no longer the ones of the
+    /// assembled system, request to enable the assembly
+    void requestAssemblyIfDofsChanged();
 
     void preAssembleSystem(const core::MechanicalParams* /*mparams*/) override;
 
