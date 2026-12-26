@@ -23,6 +23,7 @@
 
 #include <sofa/component/linearsolver/direct/AsyncSparseLDLSolver.h>
 #include <sofa/component/linearsolver/direct/SparseLDLSolver.h>
+#include <sofa/component/linearsolver/iterative/PreconditionedMatrixFreeSystem.h>
 #include <sofa/component/linearsolver/ordering/NaturalOrderingMethod.h>
 #include <sofa/component/linearsolver/preconditioner/RotationMatrixSystem.h>
 #include <sofa/component/linearsolver/preconditioner/WarpPreconditioner.h>
@@ -492,6 +493,34 @@ TEST_F(WarpPreconditioner_test, severalAssembledSystems)
     if (HasFatalFailure()) return;
     EXPECT_EQ(rotationSystem->l_mainAssembledSystem.get(), mainSystem.get());
     runSteps(6);
+}
+
+/// The preconditioner matrix is not assembled at each time step, but it must follow the size of the
+/// system
+TEST_F(WarpPreconditioner_test, dofsChangeBetweenAssembliesOfThePreconditioner)
+{
+    createScene({false, 1});
+    using MatrixFreeSystem = iterative::PreconditionedMatrixFreeSystem<GraphScatteredMatrix, GraphScatteredVector>;
+    const auto matrixFreeSystem = core::objectmodel::New<MatrixFreeSystem>();
+    matrixFreeSystem->d_assemblingRate.setValue(100);
+    root->addObject(matrixFreeSystem);
+    initScene();
+    if (HasFatalFailure()) return;
+    matrixFreeSystem->l_preconditionerSystem.set(rotationSystem.get());
+
+    core::MechanicalParams mparams;
+    for (const sofa::Size size : {4, 4, 20, 20, 3})
+    {
+        state->resize(size);
+        matrixFreeSystem->buildSystemMatrix(&mparams);
+        ASSERT_EQ(mainSystem->getRHSVector()->size(), size * 3);
+        ASSERT_EQ(rotationSystem->getRHSVector()->size(), size * 3);
+        rotationSystem->setRHS(core::vec_id::write_access::force);
+        checkSolve();
+        if (HasFatalFailure()) return;
+    }
+    // the size changed twice
+    EXPECT_EQ(mainSystem->nbAssemblies, 3);
 }
 
 } // namespace

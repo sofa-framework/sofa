@@ -64,7 +64,8 @@ void PreconditionedMatrixFreeSystem<TMatrix, TVector>::buildSystemMatrix(
     //... and also the one from the preconditioner
     if (l_preconditionerSystem)
     {
-        if (++m_assemblyCounter >= d_assemblingRate.getValue())
+        // The preconditioner cannot be applied to a system of another size
+        if (++m_assemblyCounter >= d_assemblingRate.getValue() || l_preconditionerSystem->haveDofsChanged())
         {
             l_preconditionerSystem->buildSystemMatrix(mparams);
             m_assemblyCounter = 0;
