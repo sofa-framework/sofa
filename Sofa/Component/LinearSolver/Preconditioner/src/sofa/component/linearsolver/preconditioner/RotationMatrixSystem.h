@@ -35,10 +35,11 @@ public:
 
     Data<unsigned int> d_assemblingRate;
 
-    SingleLink<MyType, sofa::core::behavior::BaseMatrixLinearSystem, BaseLink::FLAG_DUPLICATE> l_mainAssembledSystem;
-    SingleLink<MyType, sofa::core::behavior::BaseRotationFinder, BaseLink::FLAG_DUPLICATE> l_rotationFinder;
+    SingleLink<MyType, sofa::core::behavior::BaseMatrixLinearSystem, BaseLink::FLAG_STOREPATH | BaseLink::FLAG_STRONGLINK> l_mainAssembledSystem;
+    SingleLink<MyType, sofa::core::behavior::BaseRotationFinder, BaseLink::FLAG_STOREPATH | BaseLink::FLAG_STRONGLINK> l_rotationFinder;
 
     void init() override;
+    void bwdInit() override;
     void reset() override;
 
     void buildSystemMatrix(const core::MechanicalParams* mparams) override;

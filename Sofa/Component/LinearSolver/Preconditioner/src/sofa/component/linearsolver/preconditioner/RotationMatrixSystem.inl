@@ -55,6 +55,18 @@ void RotationMatrixSystem<TMatrix, TVector>::init()
         }
     }
 
+    reinitAssemblyCounter();
+
+    this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Valid);
+}
+
+template <class TMatrix, class TVector>
+void RotationMatrixSystem<TMatrix, TVector>::bwdInit()
+{
+    linearsystem::TypedMatrixLinearSystem<TMatrix, TVector>::bwdInit();
+
+    // The main system is searched for only now, because the linear solvers may add it to the scene
+    // during their initialization
     if (l_mainAssembledSystem.empty())
     {
         msg_info() << "Link \"" << l_mainAssembledSystem.getName() << "\" to the desired linear system should be set to ensure right behavior." << msgendl
@@ -87,13 +99,6 @@ void RotationMatrixSystem<TMatrix, TVector>::init()
     }
 
     msg_info() << "Linear system path used: '" << l_mainAssembledSystem->getPathName() << "'";
-
-    reinitAssemblyCounter();
-
-    if (!this->isComponentStateInvalid())
-    {
-        this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Valid);
-    }
 }
 
 template <class TMatrix, class TVector>

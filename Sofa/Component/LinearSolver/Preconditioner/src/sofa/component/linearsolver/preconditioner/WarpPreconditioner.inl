@@ -55,6 +55,11 @@ void WarpPreconditioner<TMatrix, TVector, ThreadManager>::init()
     Inherit1::init();
 
     ensureRequiredLinearSystemType();
+
+    if (auto* rotationSystem = dynamic_cast<RotationMatrixSystem<TMatrix, TVector>*>(this->l_linearSystem.get()))
+    {
+        m_isMainSystemSetByUser = !rotationSystem->l_mainAssembledSystem.empty();
+    }
 }
 
 template <class TMatrix, class TVector, class ThreadManager>
@@ -82,7 +87,16 @@ void WarpPreconditioner<TMatrix,TVector,ThreadManager >::bwdInit()
     {
         msg_info() << "Link \"" << l_linearSolver.getName() << "\" to the desired linear solver should be set to ensure right behavior." << msgendl
                    << "First LinearSolver found in current context will be used.";
-        l_linearSolver.set( this->getContext()->template get<sofa::core::behavior::LinearSolver>(sofa::core::objectmodel::BaseContext::Local) );
+
+        // this component and the solver it preconditions (if any) are also linear solvers
+        for (auto* solver : this->getContext()->template getObjects<sofa::core::behavior::LinearSolver>(sofa::core::objectmodel::BaseContext::Local))
+        {
+            if (solver != this && solver->getTemplateName() != "GraphScattered")
+            {
+                l_linearSolver.set(solver);
+                break;
+            }
+        }
     }
 
     if (l_linearSolver.get() == nullptr)
@@ -100,7 +114,25 @@ void WarpPreconditioner<TMatrix,TVector,ThreadManager >::bwdInit()
         return;
     }
 
+    if (l_linearSolver.get() == this || !l_linearSolver->getLinearSystem())
+    {
+        msg_error() << "Cannot use the solver '" << l_linearSolver->getPathName() << "': it must be another "
+                       "linear solver, associated to an assembled linear system";
+        this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Invalid);
+        return;
+    }
+
     msg_info() << "LinearSolver path used: '" << l_linearSolver.getLinkedPath() << "'";
+
+    // The system to warp is necessarily the one of the wrapped linear solver
+    if (auto* rotationSystem = dynamic_cast<RotationMatrixSystem<TMatrix, TVector>*>(this->l_linearSystem.get()))
+    {
+        auto* mainSystem = l_linearSolver->getLinearSystem();
+        msg_warning_when(m_isMainSystemSetByUser && rotationSystem->l_mainAssembledSystem.get() != mainSystem)
+            << "The main system of '" << rotationSystem->getPathName() << "' is replaced by '"
+            << mainSystem->getPathName() << "', the system of the linear solver '" << l_linearSolver->getPathName() << "'";
+        rotationSystem->l_mainAssembledSystem.set(mainSystem);
+    }
 
     if (!this->isComponentStateInvalid())
     {

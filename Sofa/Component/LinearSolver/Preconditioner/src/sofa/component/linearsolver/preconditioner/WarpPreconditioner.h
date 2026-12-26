@@ -77,6 +77,9 @@ protected:
 
 private :
 
+    /// True if the main system of the RotationMatrixSystem has been explicitly set by the user
+    bool m_isMainSystemSetByUser { false };
+
     JMatrixType j_local;
 };
 
