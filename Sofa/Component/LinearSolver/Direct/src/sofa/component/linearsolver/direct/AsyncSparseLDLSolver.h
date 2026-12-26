@@ -63,6 +63,7 @@ public:
 
     void init() override;
     void reset() override;
+    void handleEvent(core::objectmodel::Event* event) override;
 
     void solveSystem() override;
     void solve (Matrix& M, Vector& x, Vector& b) override;
@@ -88,7 +89,13 @@ protected:
     bool isAsyncFactorizationFinished() const;
 
     void launchAsyncFactorization();
+
+    /// Executed in another thread: it must not modify any Data
     void asyncFactorization();
+
+    /// Wait for the end of the asynchronous factorization (if any), then allow the assembly of the
+    /// linear system. It must be called from the main thread.
+    void finishAsyncFactorization();
 
     bool waitForAsyncTask { true };
 

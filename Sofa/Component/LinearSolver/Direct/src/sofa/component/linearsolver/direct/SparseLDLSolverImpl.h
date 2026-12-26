@@ -349,6 +349,8 @@ protected :
      * Return false if the factorization failed. In that case, data is marked as not factorized
      * (it must not be used to solve), and its symbolic decomposition is discarded, so that it is
      * fully rebuilt at the next factorization.
+     * This function may be called from another thread than the main thread: it must not modify any
+     * Data. See updateFactorizationInfo.
      */
     template<class VecInt,class VecBlock>
     bool factorize(int n, int * M_colptr, int * M_rowind, const Block * M_values, SparseLDLImplInvertData<VecInt,VecBlock> * data, int systemSize = -1)
@@ -394,7 +396,6 @@ protected :
                          data->perm.data(),data->invperm.data(),data->Parent.data());
 
             data->L_nnz = data->L_colptr[data->n];
-            d_L_nnz.setValue(data->L_nnz * BlockSize * BlockSize);
 
             data->L_rowind.clear();data->L_rowind.fastResize(data->L_nnz);
             data->L_values.clear();data->L_values.fastResize(data->L_nnz);
@@ -472,6 +473,16 @@ protected :
 
         data->isFactorized = true;
         return true;
+    }
+
+    /// Update the Data describing the factorization. It must be called from the main thread.
+    template<class VecInt,class VecBlock>
+    void updateFactorizationInfo(const SparseLDLImplInvertData<VecInt,VecBlock>& data)
+    {
+        if (const int nnz = data.L_nnz * BlockSize * BlockSize; nnz != d_L_nnz.getValue())
+        {
+            d_L_nnz.setValue(nnz);
+        }
     }
 
     type::vector<Real> Tmp;

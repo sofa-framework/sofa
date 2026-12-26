@@ -23,6 +23,7 @@
 
 #include <sofa/component/linearsolver/direct/AsyncSparseLDLSolver.h>
 #include <sofa/helper/ScopedAdvancedTimer.h>
+#include <sofa/simulation/events/AnimateBeginEvent.h>
 
 namespace sofa::component::linearsolver::direct
 {
@@ -31,6 +32,8 @@ template <class TMatrix, class TVector, class TThreadManager>
 AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::AsyncSparseLDLSolver()
     : d_enableAssembly(initData(&d_enableAssembly, true, "enableAssembly", "Allow assembly of the linear system"))
 {
+    // required to receive AnimateBeginEvent
+    this->f_listening.setValue(true);
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
@@ -54,8 +57,22 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::init()
 template <class TMatrix, class TVector, class TThreadManager>
 void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::reset()
 {
+    // the factorization reads the system matrix: it must be finished before the next assembly
+    finishAsyncFactorization();
+
     d_enableAssembly.setValue(true);
     waitForAsyncTask = true;
+}
+
+template <class TMatrix, class TVector, class TThreadManager>
+void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::handleEvent(core::objectmodel::Event* event)
+{
+    Inherit1::handleEvent(event);
+
+    if (simulation::AnimateBeginEvent::checkEventType(event) && isAsyncFactorizationFinished())
+    {
+        finishAsyncFactorization();
+    }
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
@@ -76,9 +93,10 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
             m_mainThreadInvertData = static_cast<InvertData*>(this->invertData.get());
         }
 
-        // Matrix assembly is temporarily stopped until the end of the factorization. This must be
-        // done before launching the factorization: it enables the assembly when it is finished,
-        // which can happen at any time from now.
+        // the factorizations share the same buffers: they cannot be executed concurrently
+        finishAsyncFactorization();
+
+        // matrix assembly is temporarily stopped until the end of the factorization
         d_enableAssembly.setValue(false);
 
         launchAsyncFactorization();
@@ -88,8 +106,7 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
     if (waitForAsyncTask)
     {
         waitForAsyncTask = false;
-        if (m_asyncResult.valid())
-            m_asyncResult.get();
+        finishAsyncFactorization();
     }
 
     if (newInvertDataReady)
@@ -102,6 +119,12 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
     auto* x = this->l_linearSystem->getSolutionVector();
 
     this->solve(*A, *x, *b);
+
+    // allow the next assembly as soon as possible: several systems can be solved during a time step
+    if (isAsyncFactorizationFinished())
+    {
+        finishAsyncFactorization();
+    }
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
@@ -163,8 +186,26 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::asyncFactorization(
     newInvertDataReady = false;
     this->invert(*this->l_linearSystem->getSystemMatrix());
     newInvertDataReady = true;
+}
 
-    //factorization is finished: matrix assembly is authorized once again
+template <class TMatrix, class TVector, class TThreadManager>
+void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::finishAsyncFactorization()
+{
+    if (!m_asyncResult.valid())
+    {
+        return;
+    }
+
+    m_asyncResult.get();
+
+    if (newInvertDataReady)
+    {
+        swapInvertData();
+    }
+
+    this->updateFactorizationInfo(*m_mainThreadInvertData);
+
+    // factorization is finished: matrix assembly is authorized once again
     d_enableAssembly.setValue(true);
 }
 

@@ -215,4 +215,86 @@ TEST_F(AsyncSparseLDLSolver_test, assemblyIsNotDisabledForeverIfTheFactorization
     EXPECT_TRUE(isAssemblyEnabled());
 }
 
+/// Data are not thread-safe: they must be modified only from the main thread
+TEST_F(AsyncSparseLDLSolver_test, dataAreModifiedOnlyInTheMainThread)
+{
+    std::atomic<int> nbChanges { 0 };
+    std::atomic<int> nbChangesInAnotherThread { 0 };
+
+    core::objectmodel::DataCallback callback;
+    callback.addInputs({&solver->d_enableAssembly, &solver->d_L_nnz});
+    callback.addCallback([&, mainThread = std::this_thread::get_id()]()
+    {
+        ++nbChanges;
+        if (std::this_thread::get_id() != mainThread)
+        {
+            ++nbChangesInAnotherThread;
+        }
+        // the callback is notified again only if the Data are up to date
+        solver->d_enableAssembly.getValue();
+        solver->d_L_nnz.getValue();
+    });
+
+    for (const SReal diagonal : {2, 4, 8})
+    {
+        beginTimeStep();
+        assemble(diagonal);
+        solveAndGetDiagonal();
+        solver->waitForFactorization();
+    }
+
+    EXPECT_GT(nbChanges.load(), 0);
+    EXPECT_EQ(nbChangesInAnotherThread.load(), 0);
+}
+
+/// The matrix is read by the asynchronous factorization: it must not be assembled meanwhile
+TEST_F(AsyncSparseLDLSolver_test, assemblyIsDisabledDuringTheFactorization)
+{
+    assemble(2);
+    solveAndGetDiagonal();
+    beginTimeStep();
+
+    solver->closeGate();
+    assemble(4);
+    solveAndGetDiagonal();
+    EXPECT_FALSE(isAssemblyEnabled());
+
+    // the factorization is not finished at the beginning of the time step
+    beginTimeStep();
+    EXPECT_FALSE(isAssemblyEnabled());
+
+    solver->openGate();
+    solver->waitForFactorization();
+    beginTimeStep();
+    EXPECT_TRUE(isAssemblyEnabled());
+}
+
+/// After a reset, the simulation must not depend on a factorization launched before the reset
+TEST_F(AsyncSparseLDLSolver_test, resetDuringTheFactorization)
+{
+    assemble(2);
+    solveAndGetDiagonal();
+    beginTimeStep();
+
+    solver->closeGate();
+    assemble(4);
+    solveAndGetDiagonal();
+
+    std::atomic<bool> isGateOpen { false };
+    auto opener = std::async(std::launch::async, [this, &isGateOpen]()
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        isGateOpen = true;
+        solver->openGate();
+    });
+    solver->reset();
+    // reset waited for the factorization: the matrix is no longer used, it can be assembled
+    EXPECT_TRUE(isGateOpen);
+    opener.get();
+    EXPECT_TRUE(isAssemblyEnabled());
+
+    assemble(8);
+    EXPECT_NEAR(solveAndGetDiagonal(), 8, 1e-12);
+}
+
 } // namespace

@@ -219,7 +219,9 @@ void SparseLDLSolver<TMatrix, TVector, TThreadManager>::showInvalidSystemMessage
 template<class TMatrix, class TVector, class TThreadManager>
 void SparseLDLSolver<TMatrix,TVector,TThreadManager>::invert(Matrix& M)
 {
-    factorize(M, (InvertData *) this->getMatrixInvertData(&M));
+    auto* data = (InvertData *) this->getMatrixInvertData(&M);
+    factorize(M, data);
+    this->updateFactorizationInfo(*data);
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
