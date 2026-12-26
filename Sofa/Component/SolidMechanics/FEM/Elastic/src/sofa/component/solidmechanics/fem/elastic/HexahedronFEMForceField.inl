@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/solidmechanics/fem/elastic/HexahedronFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/BaseLinearElasticityFEMForceField.inl>
+#include <sofa/component/solidmechanics/fem/elastic/impl/rotations/WriteNodeRotations.h>
 #include <sofa/core/behavior/MultiMatrixAccessor.h>
 #include <sofa/linearalgebra/RotationMatrix.h>
 #include <sofa/core/visual/VisualParams.h>
@@ -726,6 +727,7 @@ void HexahedronFEMForceField<DataTypes>::initSmall(sofa::Index i, const Element 
     // Rotation matrix identity
     Transformation t; t.identity();
     _rotations[i] = t;
+    _initialrotations[i] = t;
 
     for(int w=0; w<8; ++w)
         _rotatedInitialElements[i][w] = _rotations[i] * d_initialPoints.getValue()[elem[w]];
@@ -948,17 +950,19 @@ void HexahedronFEMForceField<DataTypes>::getNodeRotation(Transformation& R, unsi
 {
     core::topology::BaseMeshTopology::HexahedraAroundVertex liste_hexa = this->l_topology->getHexahedraAroundVertex(nodeIdx);
 
-    R(0,0) = R(1,1) = R(2,2) = 1.0 ;
-    R(0,1) = R(0,2) = R(1,0) = R(1,2) = R(2,0) = R(2,1) = 0.0 ;
-
-    std::size_t numHexa=liste_hexa.size();
-
-    for (Index ti=0; ti<numHexa; ti++)
+    const std::size_t numHexa=liste_hexa.size();
+    if (numHexa == 0)
     {
-        Transformation R0t;
-        R0t.transpose(_initialrotations[liste_hexa[ti]]);
-        Transformation Rcur = getElementRotation(liste_hexa[ti]);
-        R += Rcur * R0t;
+        R.identity();
+        return;
+    }
+
+    R.clear();
+    for (std::size_t ti=0; ti<numHexa; ti++)
+    {
+        // The element rotations transform the world coordinates into the element coordinates. The
+        // rotation of the node is from the initial configuration to the current one.
+        R += getElementRotation(liste_hexa[ti]).multTranspose(_initialrotations[liste_hexa[ti]]);
     }
 
     // on "moyenne"
@@ -975,52 +979,12 @@ void HexahedronFEMForceField<DataTypes>::getNodeRotation(Transformation& R, unsi
 template<class DataTypes>
 void HexahedronFEMForceField<DataTypes>::getRotations(linearalgebra::BaseMatrix * rotations,int offset)
 {
-    auto nbdof = this->mstate->getSize();
-
-    if (linearalgebra::RotationMatrix<float> * diag = dynamic_cast<linearalgebra::RotationMatrix<float> *>(rotations))
+    writeNodeRotations(rotations, offset, this->mstate->getSize(), [this](const sofa::Index node)
     {
         Transformation R;
-        for (sofa::Index e=0; e<nbdof; ++e)
-        {
-            getNodeRotation(R,e);
-            for(sofa::Index j=0; j<3; j++)
-            {
-                for(sofa::Index i=0; i<3; i++)
-                {
-                    const sofa::Index ind = e * 9 + j * 3 + i;
-                    diag->getVector()[ind] = float(R(j,i));
-                }
-            }
-        }
-    }
-    else if (linearalgebra::RotationMatrix<double> * diag = dynamic_cast<linearalgebra::RotationMatrix<double> *>(rotations))
-    {
-        Transformation R;
-        for (sofa::Index e=0; e<nbdof; ++e)
-        {
-            getNodeRotation(R,e);
-            for(sofa::Index j=0; j<3; j++)
-            {
-                for(sofa::Index i=0; i<3; i++)
-                {
-                    const sofa::Index ind = e * 9 + j * 3 + i;
-                    diag->getVector()[ind] = R(j,i);
-                }
-            }
-        }
-    }
-    else
-    {
-        for (sofa::Index i=0; i<nbdof; ++i)
-        {
-            Transformation t;
-            getNodeRotation(t,i);
-            const int e = offset+i*3;
-            rotations->set(e+0,e+0,t(0,0)); rotations->set(e+0,e+1,t(0,1)); rotations->set(e+0,e+2,t(0,2));
-            rotations->set(e+1,e+0,t(1,0)); rotations->set(e+1,e+1,t(1,1)); rotations->set(e+1,e+2,t(1,2));
-            rotations->set(e+2,e+0,t(2,0)); rotations->set(e+2,e+1,t(2,1)); rotations->set(e+2,e+2,t(2,2));
-        }
-    }
+        getNodeRotation(R, node);
+        return R;
+    });
 }
 
 

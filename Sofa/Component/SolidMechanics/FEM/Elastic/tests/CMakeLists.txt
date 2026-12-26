@@ -11,6 +11,7 @@ set(SOURCE_FILES
     HexahedralFEMForceField_test.cpp
     HexahedronFEMForceField_test.cpp
     LinearSmallStrainFEMForceField_test.cpp
+    RotationFinder_test.cpp
     RotationMethods_test.cpp
     StrainDisplacement_test.cpp
     TetrahedralCorotationalFEMForceField_test.cpp

@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/solidmechanics/fem/elastic/TetrahedronFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/BaseLinearElasticityFEMForceField.inl>
+#include <sofa/component/solidmechanics/fem/elastic/impl/rotations/WriteNodeRotations.h>
 #include <sofa/core/behavior/ForceField.inl>
 #include <sofa/core/behavior/MultiMatrixAccessor.h>
 #include <sofa/linearalgebra/RotationMatrix.h>
@@ -2050,52 +2051,12 @@ void TetrahedronFEMForceField<DataTypes>::getRotations(VecReal& vecR)
 template<class DataTypes>
 void TetrahedronFEMForceField<DataTypes>::getRotations(linearalgebra::BaseMatrix * rotations,int offset)
 {
-    const std::size_t nbdof = this->mstate->getSize();
-
-    if (linearalgebra::RotationMatrix<float> * diag = dynamic_cast<linearalgebra::RotationMatrix<float> *>(rotations))
+    writeNodeRotations(rotations, offset, this->mstate->getSize(), [this](const sofa::Index node)
     {
-        Transformation R;
-        for (unsigned int e=0; e<nbdof; ++e)
-        {
-            getRotation(R,e);
-            for(int j=0; j<3; j++)
-            {
-                for(int i=0; i<3; i++)
-                {
-                    const Index ind = e * 9 + j * 3 + i;
-                    diag->getVector()[ind] = (float)R(j,i);
-                }
-            }
-        }
-    }
-    else if (linearalgebra::RotationMatrix<double> * diag = dynamic_cast<linearalgebra::RotationMatrix<double> *>(rotations))
-    {
-        Transformation R;
-        for (unsigned int e=0; e<nbdof; ++e)
-        {
-            getRotation(R,e);
-            for(int j=0; j<3; j++)
-            {
-                for(int i=0; i<3; i++)
-                {
-                    const Index ind = e * 9 + j * 3 + i;
-                    diag->getVector()[ind] = R(j,i);
-                }
-            }
-        }
-    }
-    else
-    {
-        for (unsigned int i=0; i<nbdof; ++i)
-        {
-            Transformation t;
-            getRotation(t,i);
-            const int e = offset+i*3;
-            rotations->set(e+0,e+0,t(0,0)); rotations->set(e+0,e+1,t(0,1)); rotations->set(e+0,e+2,t(0,2));
-            rotations->set(e+1,e+0,t(1,0)); rotations->set(e+1,e+1,t(1,1)); rotations->set(e+1,e+2,t(1,2));
-            rotations->set(e+2,e+0,t(2,0)); rotations->set(e+2,e+1,t(2,1)); rotations->set(e+2,e+2,t(2,2));
-        }
-    }
+        Mat33 R;
+        getRotation(R, node);
+        return R;
+    });
 }
 
 
