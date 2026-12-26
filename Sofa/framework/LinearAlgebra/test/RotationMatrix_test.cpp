@@ -22,6 +22,8 @@
 #include <sofa/linearalgebra/RotationMatrix.h>
 #include <sofa/linearalgebra/SparseMatrix.h>
 
+#include <sofa/linearalgebra/FullVector.h>
+
 #include <gtest/gtest.h>
 
 namespace sofa
@@ -114,4 +116,145 @@ TEST(RotationMatrix, rotateMatrix)
         }
     }
 }
+
+namespace
+{
+using Rotations = linearalgebra::RotationMatrix<double>;
+
+/// Fill the blocks of the matrix with different values. The last block may be incomplete.
+Rotations makeMatrix(const sofa::SignedIndex n, const double seed)
+{
+    Rotations m;
+    m.resize(n, n);
+    for (sofa::SignedIndex i = 0; i < n; ++i)
+    {
+        for (sofa::SignedIndex j = (i / 3) * 3; j < std::min<sofa::SignedIndex>(n, (i / 3) * 3 + 3); ++j)
+        {
+            m.set(i, j, std::sin(seed + 3. * i + 7. * j));
+        }
+    }
+    return m;
+}
+}
+
+class RotationMatrixSize_test : public ::testing::TestWithParam<sofa::SignedIndex> {};
+
+TEST_P(RotationMatrixSize_test, setIdentity)
+{
+    const auto n = GetParam();
+    auto m = makeMatrix(n, 1);
+    m.setIdentity();
+    for (sofa::SignedIndex i = 0; i < n; ++i)
+    {
+        for (sofa::SignedIndex j = 0; j < n; ++j)
+        {
+            EXPECT_EQ(m.element(i, j), i == j ? 1. : 0.) << i << " " << j;
+        }
+    }
+}
+
+TEST_P(RotationMatrixSize_test, clear)
+{
+    const auto n = GetParam();
+    auto m = makeMatrix(n, 1);
+    m.clear();
+    ASSERT_EQ(m.rowSize(), n);
+    for (sofa::SignedIndex i = 0; i < n; ++i)
+    {
+        for (sofa::SignedIndex j = 0; j < n; ++j)
+        {
+            EXPECT_EQ(m.element(i, j), 0.);
+        }
+    }
+}
+
+TEST_P(RotationMatrixSize_test, productWithVector)
+{
+    const auto n = GetParam();
+    const auto m = makeMatrix(n, 1);
+    linearalgebra::FullVector<double> v(n), mv(n), mtv(n);
+    for (sofa::SignedIndex i = 0; i < n; ++i)
+    {
+        v[i] = i + 1;
+    }
+    m.opMulV(&mv, &v);
+    m.opMulTV(&mtv, &v);
+    for (sofa::SignedIndex i = 0; i < n; ++i)
+    {
+        double expected = 0, expectedTransposed = 0;
+        for (sofa::SignedIndex j = 0; j < n; ++j)
+        {
+            expected += m.element(i, j) * v[j];
+            expectedTransposed += m.element(j, i) * v[j];
+        }
+        EXPECT_NEAR(mv[i], expected, 1e-12);
+        EXPECT_NEAR(mtv[i], expectedTransposed, 1e-12);
+    }
+}
+
+TEST_P(RotationMatrixSize_test, productWithRotationMatrix)
+{
+    const auto n = GetParam();
+    auto a = makeMatrix(n, 1);
+    auto b = makeMatrix(n, 2);
+    Rotations atb, abt;
+    a.opMulTM(&atb, &b);
+    a.opMulMT(abt, b);
+
+    // the result can be one of the operands
+    auto inPlace = a;
+    inPlace.opMulMT(inPlace, b);
+
+    for (sofa::SignedIndex i = 0; i < n; ++i)
+    {
+        for (sofa::SignedIndex j = 0; j < n; ++j)
+        {
+            double expectedATB = 0, expectedABT = 0;
+            for (sofa::SignedIndex k = 0; k < n; ++k)
+            {
+                expectedATB += a.element(k, i) * b.element(k, j);
+                expectedABT += a.element(i, k) * b.element(j, k);
+            }
+            EXPECT_NEAR(atb.element(i, j), expectedATB, 1e-12) << i << " " << j;
+            EXPECT_NEAR(abt.element(i, j), expectedABT, 1e-12) << i << " " << j;
+            EXPECT_NEAR(inPlace.element(i, j), expectedABT, 1e-12) << i << " " << j;
+        }
+    }
+}
+
+/// The entries of the sparse matrix are not necessarily grouped by 3
+TEST_P(RotationMatrixSize_test, rotateSparseMatrixWithMissingEntries)
+{
+    const auto n = GetParam();
+    auto rotation = makeMatrix(n, 1);
+    linearalgebra::SparseMatrix<double> J;
+    J.resize(3, n);
+    J.set(0, 0, 1.);
+    J.set(0, n - 1, 2.);
+    J.set(2, 1, 3.);
+    J.set(2, n / 2, 4.);
+
+    linearalgebra::SparseMatrix<double> result;
+    rotation.rotateMatrix(&result, &J);
+
+    auto inPlace = J;
+    rotation.rotateMatrix(&inPlace, &inPlace);
+
+    for (sofa::SignedIndex i = 0; i < 3; ++i)
+    {
+        for (sofa::SignedIndex j = 0; j < n; ++j)
+        {
+            double expected = 0;
+            for (sofa::SignedIndex k = 0; k < n; ++k)
+            {
+                expected += J.element(i, k) * rotation.element(k, j);
+            }
+            EXPECT_NEAR(result.element(i, j), expected, 1e-12) << i << " " << j;
+            EXPECT_NEAR(inPlace.element(i, j), expected, 1e-12) << i << " " << j;
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(RotationMatrix, RotationMatrixSize_test, ::testing::Values(3, 9, 30, 4, 11));
+
 }

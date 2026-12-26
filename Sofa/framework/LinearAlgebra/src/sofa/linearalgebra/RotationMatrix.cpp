@@ -24,6 +24,9 @@
 #include <sofa/linearalgebra/SparseMatrix.h>
 #include <sofa/linearalgebra/BaseVector.h>
 
+#include <algorithm>
+#include <array>
+
 namespace sofa::linearalgebra
 {
 
@@ -44,10 +47,11 @@ sofa::SignedIndex RotationMatrix<Real>::colSize(void) const
 template<class Real>
 SReal RotationMatrix<Real>::element(sofa::SignedIndex i, sofa::SignedIndex j) const
 {
-    const sofa::SignedIndex bd = j-(i/3)*3;
-    if ((bd<0) || (bd>2)) return 0.0 ;
+    // Warning: MSVC 19.51 generates a wrong code if this test is based on the sign and the value of
+    // j-(i/3)*3
+    if (i / 3 != j / 3) return 0.0;
 
-    return (SReal)data[i*3+bd];
+    return (SReal)data[i*3 + j%3];
 }
 
 /// Resize the matrix and reset all values to 0
@@ -56,23 +60,23 @@ void RotationMatrix<Real>::resize(sofa::SignedIndex nbRow, sofa::SignedIndex nbC
 {
     if (nbRow!=nbCol) return;
     data.resize(nbRow*3);
+    clear();
 }
 
 /// Reset all values to 0
 template<class Real>
 void RotationMatrix<Real>::clear()
 {
-    data.clear();
+    std::fill(data.begin(), data.end(), static_cast<Real>(0));
 }
 
 template<class Real>
 void RotationMatrix<Real>::setIdentity()
 {
-    memset(&data[0],0,data.size());
-    for (unsigned j=0;j<data.size();j+=9) {
-        for (int i=0;i<3;i++) {
-            data[j+i*3+i] = 1.0;
-        }
+    clear();
+    for (sofa::SignedIndex i = 0; i < rowSize(); ++i)
+    {
+        data[i * 3 + i % 3] = static_cast<Real>(1);
     }
 }
 
@@ -80,19 +84,16 @@ void RotationMatrix<Real>::setIdentity()
 template<class Real>
 void RotationMatrix<Real>::set(sofa::SignedIndex i, sofa::SignedIndex j, double v)
 {
-    const sofa::SignedIndex bd = (i/3)*3;
-    if ((j<bd) || (j>bd+2)) return;
-    data[i*3+j-bd] = (Real)v;
+    if (i / 3 != j / 3) return;
+    data[i*3 + j%3] = (Real)v;
 }
 
 /// Add v to the existing value of the element at row i, column j (using 0-based indices)
 template<class Real>
 void RotationMatrix<Real>::add(sofa::SignedIndex i, sofa::SignedIndex j, double v)
 {
-    const sofa::SignedIndex bd = (i/3)*3;
-    if ((j<bd) || (j>bd+2)) return;
-
-    data[i*3+j-bd] += (Real)v;
+    if (i / 3 != j / 3) return;
+    data[i*3 + j%3] += (Real)v;
 }
 
 template<class Real>
@@ -107,7 +108,7 @@ void RotationMatrix<Real>::opMulV(linearalgebra::BaseVector* result, const linea
     //Solve lv = R * lvR
     std::size_t k = 0;
     sofa::SignedIndex l = 0;
-    while (k < data.size())
+    while (k + 9 <= data.size())
     {
         result->set(l+0,(SReal)(data[k + 0] * v->element(l+0) + data[k + 1] * v->element(l+1) + data[k + 2] * v->element(l+2)));
         result->set(l+1,(SReal)(data[k + 3] * v->element(l+0) + data[k + 4] * v->element(l+1) + data[k + 5] * v->element(l+2)));
@@ -115,6 +116,7 @@ void RotationMatrix<Real>::opMulV(linearalgebra::BaseVector* result, const linea
         l+=3;
         k+=9;
     }
+    opMulVIncompleteBlock(result, v, l, false);
 }
 
 template<class Real>
@@ -122,7 +124,7 @@ void RotationMatrix<Real>::opMulTV(linearalgebra::BaseVector* result, const line
 {
     std::size_t k = 0;
     sofa::SignedIndex l = 0;
-    while (k < data.size())
+    while (k + 9 <= data.size())
     {
         result->set(l+0,(SReal)(data[k + 0] * v->element(l+0) + data[k + 3] * v->element(l+1) + data[k + 6] * v->element(l+2)));
         result->set(l+1,(SReal)(data[k + 1] * v->element(l+0) + data[k + 4] * v->element(l+1) + data[k + 7] * v->element(l+2)));
@@ -130,77 +132,83 @@ void RotationMatrix<Real>::opMulTV(linearalgebra::BaseVector* result, const line
         l+=3;
         k+=9;
     }
+    opMulVIncompleteBlock(result, v, l, true);
 }
 
-/// multiply the transpose current matrix by m matrix and store the result in m
+template<class Real>
+void RotationMatrix<Real>::opMulVIncompleteBlock(linearalgebra::BaseVector* result,
+    const linearalgebra::BaseVector* v, const sofa::SignedIndex firstRow, const bool transpose) const
+{
+    for (sofa::SignedIndex i = firstRow; i < rowSize(); ++i)
+    {
+        SReal value = 0;
+        for (sofa::SignedIndex j = firstRow; j < colSize(); ++j)
+        {
+            value += (transpose ? element(j, i) : element(i, j)) * v->element(j);
+        }
+        result->set(i, value);
+    }
+}
+
+template<class Real>
+template<bool transposeThis>
+void RotationMatrix<Real>::multiplyBlocks(RotationMatrix<Real>& result, const RotationMatrix<Real>& m) const
+{
+    assert(m.data.size() == data.size());
+
+    const auto nbRows = rowSize();
+    if (result.rowSize() != nbRows)
+    {
+        result.resize(nbRows, nbRows);
+    }
+
+    for (sofa::SignedIndex firstRow = 0; firstRow < nbRows; firstRow += 3)
+    {
+        const auto blockSize = std::min<sofa::SignedIndex>(3, nbRows - firstRow);
+        const std::size_t offset = firstRow * 3;
+
+        // the result can be one of the operands
+        std::array<Real, 9> block {};
+        for (sofa::SignedIndex i = 0; i < blockSize; ++i)
+        {
+            for (sofa::SignedIndex j = 0; j < blockSize; ++j)
+            {
+                for (sofa::SignedIndex k = 0; k < blockSize; ++k)
+                {
+                    if constexpr (transposeThis)
+                    {
+                        block[i * 3 + j] += data[offset + k * 3 + i] * m.data[offset + k * 3 + j];
+                    }
+                    else
+                    {
+                        block[i * 3 + j] += data[offset + i * 3 + k] * m.data[offset + j * 3 + k];
+                    }
+                }
+            }
+        }
+        std::copy_n(block.begin(), blockSize * 3, result.data.begin() + offset);
+    }
+}
+
 template<class Real>
 void RotationMatrix<Real>::opMulTM(linearalgebra::BaseMatrix * bresult,linearalgebra::BaseMatrix * bm) const
 {
-    if (RotationMatrix<Real> * m = dynamic_cast<RotationMatrix<Real> * >(bm))
+    const auto* m = dynamic_cast<const RotationMatrix<Real>*>(bm);
+    auto* result = dynamic_cast<RotationMatrix<Real>*>(bresult);
+    if (m && result && m->data.size() == data.size())
     {
-        if (RotationMatrix<Real> * result = dynamic_cast<RotationMatrix<Real> * >(bresult))
-        {
-            Real tmp[9];
-            std::size_t datSz = data.size() < m->data.size() ? data.size() : m->data.size();
-            std::size_t minSz = datSz < result->data.size() ? datSz : result->data.size();
-
-            for (std::size_t i=0; i<minSz; i+=9)
-            {
-                tmp[0] = data[i+0] * m->data[i+0] + data[i+1] * m->data[i+1] + data[i+2] * m->data[i+2];
-                tmp[1] = data[i+0] * m->data[i+3] + data[i+1] * m->data[i+4] + data[i+2] * m->data[i+5];
-                tmp[2] = data[i+0] * m->data[i+6] + data[i+1] * m->data[i+7] + data[i+2] * m->data[i+8];
-
-                tmp[3] = data[i+3] * m->data[i+0] + data[i+4] * m->data[i+1] + data[i+5] * m->data[i+2];
-                tmp[4] = data[i+3] * m->data[i+3] + data[i+4] * m->data[i+4] + data[i+5] * m->data[i+5];
-                tmp[5] = data[i+3] * m->data[i+6] + data[i+4] * m->data[i+7] + data[i+5] * m->data[i+8];
-
-                tmp[6] = data[i+6] * m->data[i+0] + data[i+7] * m->data[i+1] + data[i+8] * m->data[i+2];
-                tmp[7] = data[i+6] * m->data[i+3] + data[i+7] * m->data[i+4] + data[i+8] * m->data[i+5];
-                tmp[8] = data[i+6] * m->data[i+6] + data[i+7] * m->data[i+7] + data[i+8] * m->data[i+8];
-
-                result->data[i+0] = tmp[0]; result->data[i+1] = tmp[1]; result->data[i+2] = tmp[2];
-                result->data[i+3] = tmp[3]; result->data[i+4] = tmp[4]; result->data[i+5] = tmp[5];
-                result->data[i+6] = tmp[6]; result->data[i+7] = tmp[7]; result->data[i+8] = tmp[8];
-            }
-
-            if (minSz < result->data.size())
-            {
-                if (datSz<data.size())
-                {
-                    for (std::size_t i=minSz; i<data.size(); i+=9)
-                    {
-                        result->data[i+0] = data[i+0]; result->data[i+1] = data[i+1]; result->data[i+2] = data[i+2];
-                        result->data[i+3] = data[i+3]; result->data[i+4] = data[i+4]; result->data[i+5] = data[i+5];
-                        result->data[i+6] = data[i+6]; result->data[i+7] = data[i+7]; result->data[i+8] = data[i+8];
-                    }
-                    minSz = data.size();
-                }
-                else if (datSz<m->data.size())
-                {
-                    for (std::size_t i=datSz; i<m->data.size(); i+=9)
-                    {
-                        result->data[i+0] = m->data[i+0]; result->data[i+1] = m->data[i+1]; result->data[i+2] = m->data[i+2];
-                        result->data[i+3] = m->data[i+3]; result->data[i+4] = m->data[i+4]; result->data[i+5] = m->data[i+5];
-                        result->data[i+6] = m->data[i+6]; result->data[i+7] = m->data[i+7]; result->data[i+8] = m->data[i+8];
-                    }
-                    minSz = m->data.size();
-                }
-            }
-
-            if (minSz < result->data.size())
-            {
-                for (std::size_t i=datSz; i<result->data.size(); i+=9)
-                {
-                    result->data[i+0] = 1; result->data[i+1] = 0; result->data[i+2] = 0;
-                    result->data[i+3] = 0; result->data[i+4] = 1; result->data[i+5] = 0;
-                    result->data[i+6] = 0; result->data[i+7] = 0; result->data[i+8] = 1;
-                }
-            }
-
-            return;
-        }
+        multiplyBlocks<true>(*result, *m);
     }
-    linearalgebra::BaseMatrix::opMulTM(bresult,bm);
+    else
+    {
+        linearalgebra::BaseMatrix::opMulTM(bresult,bm);
+    }
+}
+
+template<class Real>
+void RotationMatrix<Real>::opMulMT(RotationMatrix<Real>& result, const RotationMatrix<Real>& m) const
+{
+    multiplyBlocks<false>(result, m);
 }
 
 template<class Real>
@@ -211,20 +219,28 @@ void RotationMatrix<Real>::rotateSparseMatrix(
 {
     for (const auto& [rowId, row] : *Jmat)
     {
-        const std::size_t nbIterationsOf3ConsecutiveElements = row.size() / 3;
-        typename std::map<sofa::SignedIndex,real2>::const_iterator it = row.cbegin();
-
-        for (std::size_t c = 0; c < nbIterationsOf3ConsecutiveElements; ++c)
+        auto it = row.cbegin();
+        while (it != row.cend())
         {
-            const auto& [colId0, scalar0] = *it++;
-            const auto& [colId1, scalar1] = *it++;
-            const auto& [colId2, scalar2] = *it++;
-            assert(colId1 == colId0 + 1);
-            assert(colId2 == colId0 + 2);
+            // Gather all the entries of the row in the same block. Some of them may be missing. They
+            // are copied because the result can be the input matrix.
+            const sofa::SignedIndex firstCol = (it->first / 3) * 3;
+            std::array<real2, 3> values {};
+            for (; it != row.cend() && it->first < firstCol + 3; ++it)
+            {
+                values[it->first - firstCol] = it->second;
+            }
 
-            result->set(rowId,colId0,scalar0 * data[colId0*3+0] + scalar1 * data[colId1*3+0] + scalar2 * data[colId2*3+0] );
-            result->set(rowId,colId1,scalar0 * data[colId0*3+1] + scalar1 * data[colId1*3+1] + scalar2 * data[colId2*3+1] );
-            result->set(rowId,colId2,scalar0 * data[colId0*3+2] + scalar1 * data[colId1*3+2] + scalar2 * data[colId2*3+2] );
+            const auto blockSize = std::min<sofa::SignedIndex>(3, colSize() - firstCol);
+            for (sofa::SignedIndex j = 0; j < blockSize; ++j)
+            {
+                SReal value = 0;
+                for (sofa::SignedIndex i = 0; i < blockSize; ++i)
+                {
+                    value += values[i] * data[(firstCol + i) * 3 + j];
+                }
+                result->set(rowId, firstCol + j, value);
+            }
         }
     }
 }

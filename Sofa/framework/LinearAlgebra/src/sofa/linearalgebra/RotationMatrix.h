@@ -78,9 +78,15 @@ public:
     void opMulV(linearalgebra::BaseVector* result, const linearalgebra::BaseVector* v) const override;
     void opMulTV(linearalgebra::BaseVector* result, const linearalgebra::BaseVector* v) const override;
 
-    /// multiply the transpose current matrix by m matrix and store the result in m
+    /// Multiply the transpose of the current matrix by the matrix bm, and store the result in bresult,
+    /// which can be one of the operands
     void opMulTM(linearalgebra::BaseMatrix * bresult,linearalgebra::BaseMatrix * bm) const override;
 
+    /// Multiply the current matrix by the transpose of the matrix m (of the same size), and store
+    /// the result in result, which can be one of the operands
+    void opMulMT(RotationMatrix<TReal>& result, const RotationMatrix<TReal>& m) const;
+
+    /// Multiply the matrix Jmat by the current matrix, and store the result in mat
     void rotateMatrix(linearalgebra::BaseMatrix * mat,const linearalgebra::BaseMatrix * Jmat);
 
     static const char* Name();
@@ -89,6 +95,14 @@ public:
 
 protected :
     type::vector<Real> data;
+
+    /// If the size of the matrix is not a multiple of 3, the last block is incomplete
+    void opMulVIncompleteBlock(linearalgebra::BaseVector* result, const linearalgebra::BaseVector* v,
+        sofa::SignedIndex firstRow, bool transpose) const;
+
+    /// result = this^T * m if transposeThis is true, or this * m^T otherwise
+    template<bool transposeThis>
+    void multiplyBlocks(RotationMatrix<TReal>& result, const RotationMatrix<TReal>& m) const;
 
     template<typename real2>
     void rotateSparseMatrix(
