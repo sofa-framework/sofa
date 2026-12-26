@@ -42,7 +42,7 @@ protected:
 
     explicit LinearSolverAccessor(LinearSolver* linearSolver = nullptr);
 
-    SingleLink<LinearSolverAccessor, LinearSolver, BaseLink::FLAG_STRONGLINK> l_linearSolver;
+    SingleLink<LinearSolverAccessor, LinearSolver, BaseLink::FLAG_STOREPATH | BaseLink::FLAG_STRONGLINK> l_linearSolver;
 };
 
 }
