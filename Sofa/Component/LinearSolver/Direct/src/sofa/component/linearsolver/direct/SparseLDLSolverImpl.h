@@ -92,6 +92,9 @@ public :
     /// True if the data contain a complete factorization of the last factorized matrix, which
     /// can be used to solve. False if the last factorization failed (e.g. singular pivot).
     bool isFactorized { false };
+
+    /// If the last factorization failed, the reason of the failure. Empty otherwise.
+    std::string failureReason;
 };
 
 inline void CSPARSE_symbolic (int n,int * M_colptr,int * M_rowind,int * colptr,int * perm,int * invperm,int * Parent, int * Flag, int * Lnz)
@@ -350,7 +353,7 @@ protected :
      * (it must not be used to solve), and its symbolic decomposition is discarded, so that it is
      * fully rebuilt at the next factorization.
      * This function may be called from another thread than the main thread: it must not modify any
-     * Data. See updateFactorizationInfo.
+     * Data, nor emit any message. See updateFactorizationInfo.
      */
     template<class VecInt,class VecBlock>
     bool factorize(int n, int * M_colptr, int * M_rowind, const Block * M_values, SparseLDLImplInvertData<VecInt,VecBlock> * data, int systemSize = -1)
@@ -372,8 +375,6 @@ protected :
         if (data->new_factorization_needed  || !d_precomputeSymbolicDecomposition.getValue() )
         {
             SCOPED_TIMER_VARNAME(factorizationTimer, "symbolic_factorization");
-            msg_info() << "Recomputing new factorization" ;
-
             data->perm.clear();data->perm.fastResize(data->n);
             data->invperm.clear();data->invperm.fastResize(data->n);
             data->invD.clear();data->invD.fastResize(data->n);
@@ -475,7 +476,8 @@ protected :
         return true;
     }
 
-    /// Update the Data describing the factorization. It must be called from the main thread.
+    /// Update the Data describing the factorization, and emit the related messages. It must be called
+    /// from the main thread, once per factorization.
     template<class VecInt,class VecBlock>
     void updateFactorizationInfo(const SparseLDLImplInvertData<VecInt,VecBlock>& data)
     {
@@ -483,6 +485,9 @@ protected :
         {
             d_L_nnz.setValue(nnz);
         }
+
+        msg_info_when(data.isFactorized && (data.new_factorization_needed || !d_precomputeSymbolicDecomposition.getValue()))
+            << "The symbolic factorization has been recomputed";
     }
 
     type::vector<Real> Tmp;

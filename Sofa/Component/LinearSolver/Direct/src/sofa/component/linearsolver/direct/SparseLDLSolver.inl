@@ -184,10 +184,11 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::factorize(
 
     // until the factorization succeeds, the data cannot be used to solve the current system
     invertData->isFactorized = false;
+    invertData->failureReason.clear();
 
     if (n == 0)
     {
-        showInvalidSystemMessage("null size");
+        invertData->failureReason = "null size";
         return true;
     }
 
@@ -195,19 +196,30 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::factorize(
 
     if (!filterMatrix(M, nBlocks, n))
     {
-        showInvalidSystemMessage("empty row");
+        invertData->failureReason = "empty row";
         return true;
     }
 
     if (!Inherit::factorize(nBlocks, m_filteredRowBegin.data(), m_filteredColsIndex.data(), m_filteredValues.data(), invertData, n))
     {
-        showInvalidSystemMessage("singular matrix");
+        invertData->failureReason = "singular matrix";
         return true;
     }
 
     numStep++;
 
     return false;
+}
+
+template <class TMatrix, class TVector, class TThreadManager>
+void SparseLDLSolver<TMatrix, TVector, TThreadManager>::reportFactorization(const InvertData& invertData)
+{
+    this->updateFactorizationInfo(invertData);
+
+    if (!invertData.failureReason.empty())
+    {
+        showInvalidSystemMessage(invertData.failureReason);
+    }
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
@@ -221,7 +233,7 @@ void SparseLDLSolver<TMatrix,TVector,TThreadManager>::invert(Matrix& M)
 {
     auto* data = (InvertData *) this->getMatrixInvertData(&M);
     factorize(M, data);
-    this->updateFactorizationInfo(*data);
+    reportFactorization(*data);
 }
 
 template <class TMatrix, class TVector, class TThreadManager>

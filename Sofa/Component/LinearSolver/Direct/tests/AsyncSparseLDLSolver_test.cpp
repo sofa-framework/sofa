@@ -25,7 +25,9 @@
 #include <sofa/component/linearsolver/ordering/NaturalOrderingMethod.h>
 #include <sofa/component/linearsystem/MatrixLinearSystem.h>
 #include <sofa/core/ExecParams.h>
+#include <sofa/core/logging/PerComponentLoggingMessageHandler.h>
 #include <sofa/core/objectmodel/DataCallback.h>
+#include <sofa/helper/logging/MessageDispatcher.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/linearalgebra/FullVector.h>
@@ -86,6 +88,7 @@ public:
     using Inherit1::d_enableAssembly;
     using Inherit1::d_factorizationInvalidation;
     using Inherit1::d_L_nnz;
+    using Inherit1::d_messageLogCount;
 
 private:
     std::promise<void> m_openGate;
@@ -382,6 +385,41 @@ TEST_F(AsyncSparseLDLSolver_test, invertSystem)
 
     beginTimeStep();
     EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
+}
+
+/// The messages of a component are counted in a Data: they must be emitted from the main thread
+TEST_F(AsyncSparseLDLSolver_test, messagesAreEmittedInTheMainThread)
+{
+    auto* handler = &helper::logging::MainPerComponentLoggingMessageHandler::getInstance();
+    helper::logging::MessageDispatcher::addHandler(handler);
+
+    beginTimeStep();
+    assemble(2);
+    solveAndGetDiagonal();
+    solver->clearLoggedMessages();
+
+    std::atomic<int> nbChangesInAnotherThread { 0 };
+    core::objectmodel::DataCallback callback;
+    callback.addInputs({&solver->d_messageLogCount});
+    callback.addCallback([&, mainThread = std::this_thread::get_id()]()
+    {
+        if (std::this_thread::get_id() != mainThread)
+        {
+            ++nbChangesInAnotherThread;
+        }
+    });
+
+    // the matrix has empty rows: the factorization fails
+    beginTimeStep();
+    assemble(0);
+    solveAndGetDiagonal();
+    solver->waitForFactorization();
+    EXPECT_EQ(nbChangesInAnotherThread.load(), 0);
+
+    beginTimeStep();
+    EXPECT_EQ(solver->d_messageLogCount.getValue(), 1);
+
+    helper::logging::MessageDispatcher::rmHandler(handler);
 }
 
 } // namespace

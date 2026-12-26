@@ -219,7 +219,7 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::finishAsyncFactoriz
     // the new factorization is now the one used to solve the system
     std::swap(m_mainThreadInvertData, m_asyncThreadInvertData);
 
-    this->updateFactorizationInfo(*m_mainThreadInvertData);
+    this->reportFactorization(*m_mainThreadInvertData);
 
     // factorization is finished: matrix assembly is authorized once again
     d_enableAssembly.setValue(true);

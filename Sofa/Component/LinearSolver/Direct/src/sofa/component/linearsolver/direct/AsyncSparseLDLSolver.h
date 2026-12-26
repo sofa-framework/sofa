@@ -102,7 +102,7 @@ protected:
 
     void launchAsyncFactorization();
 
-    /// Executed in another thread: it must not modify any Data
+    /// Executed in another thread: it must not modify any Data, nor emit any message
     void asyncFactorization();
 
     /// Wait for the end of the asynchronous factorization (if any), use it for the next solves, and

@@ -87,7 +87,13 @@ protected :
     /// Return false if the matrix has an empty block row.
     bool filterMatrix(Matrix& M, int nBlocks, int systemSize);
 
+    /// Factorize M. This function may be called from another thread than the main thread: it must not
+    /// modify any Data, nor emit any message. See reportFactorization.
     bool factorize(Matrix& M, InvertData * invertData);
+
+    /// Update the Data and emit the messages related to the last factorization stored in invertData.
+    /// It must be called from the main thread, once per factorization.
+    void reportFactorization(const InvertData& invertData);
 
     void showInvalidSystemMessage(const std::string& reason) const;
 
