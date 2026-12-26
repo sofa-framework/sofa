@@ -37,7 +37,7 @@ template <class DiffusionFieldTypes, class SpatialTypes, class ElementType>
 DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::DiffusionFEMForceField()
     : d_elementDiffusionCoefficient(initData(
           &d_elementDiffusionCoefficient,
-          sofa::type::vector<Real>(defaultDiffusionCoefficient),
+          sofa::type::vector<Real>{defaultDiffusionCoefficient},
           "elementDiffusionCoefficient",
           "List of isotropic diffusion coefficient per element. The last coefficient is used if the list does not match the number of elements."))
     , d_elementHessian(initData(
