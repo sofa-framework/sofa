@@ -40,6 +40,11 @@ namespace sofa::component::linearsolver::direct
  * In the asynchronous version, the factorization is performed asynchronously. A consequence is
  * that the solving process uses a factorization which may not be up to date. In practice,
  * the factorization is at least one time step old.
+ * A new factorization is taken into account only at the beginning of a time step
+ * (AnimateBeginEvent), or when a new matrix has been assembled. Therefore, all the solves based on
+ * the same system (e.g. the iterations of a preconditioned conjugate gradient, or the constraint
+ * correction) rely on the same factorization. The very first solve waits for its factorization.
+ * The matrix is not assembled while it is factorized.
  * Because of this, the solver computes an approximation of the solution, based on an old
  * factorization. It changes the behavior compared to a synchronous version, but it also
  * changes the behavior depending on the duration of the factorization step. It may introduce
@@ -93,16 +98,12 @@ protected:
     /// Executed in another thread: it must not modify any Data
     void asyncFactorization();
 
-    /// Wait for the end of the asynchronous factorization (if any), then allow the assembly of the
-    /// linear system. It must be called from the main thread.
+    /// Wait for the end of the asynchronous factorization (if any), use it for the next solves, and
+    /// allow the assembly of the linear system. It must be called from the main thread, and never
+    /// between two solves which must rely on the same factorization.
     void finishAsyncFactorization();
 
     bool waitForAsyncTask { true };
-
-    /// Copy the invert data from the async thread to the main thread
-    void swapInvertData();
-
-    std::atomic<bool> newInvertDataReady { false };
 
     Data< bool > d_enableAssembly;
 };

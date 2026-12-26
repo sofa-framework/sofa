@@ -297,4 +297,47 @@ TEST_F(AsyncSparseLDLSolver_test, resetDuringTheFactorization)
     EXPECT_NEAR(solveAndGetDiagonal(), 8, 1e-12);
 }
 
+/// Several matrices can be assembled during a time step (Newton iterations): each new system can
+/// use the factorization of a previous one
+TEST_F(AsyncSparseLDLSolver_test, factorizationIsUpdatedWhenANewMatrixIsAssembled)
+{
+    beginTimeStep();
+    assemble(2);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+
+    assemble(4);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+    solver->waitForFactorization();
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+    ASSERT_TRUE(isAssemblyEnabled());
+
+    assemble(8);
+    EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
+}
+
+/// All the solves of a time step (iterations of a preconditioned conjugate gradient, free motion,
+/// compliance, constraint correction) must be based on the same factorization
+TEST_F(AsyncSparseLDLSolver_test, factorizationDoesNotChangeDuringATimeStep)
+{
+    beginTimeStep();
+    assemble(2);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+
+    beginTimeStep();
+    solver->closeGate();
+    assemble(4);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+
+    // the factorization finishes in the middle of the time step
+    solver->openGate();
+    solver->waitForFactorization();
+    EXPECT_NEAR(getDiagonalFromCompliance(), 2, 1e-12);
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+
+    // it is available from the next time step
+    beginTimeStep();
+    EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
+    EXPECT_NEAR(getDiagonalFromCompliance(), 4, 1e-12);
+}
+
 } // namespace

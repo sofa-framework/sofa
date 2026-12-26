@@ -80,11 +80,6 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
 {
     SCOPED_TIMER_VARNAME(invertDataCopyTimer, "solveSystem");
 
-    if (newInvertDataReady)
-    {
-        swapInvertData();
-    }
-
     if (this->d_factorizationInvalidation.getValue())
     {
         if (this->invertData == nullptr)
@@ -93,7 +88,8 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
             m_mainThreadInvertData = static_cast<InvertData*>(this->invertData.get());
         }
 
-        // the factorizations share the same buffers: they cannot be executed concurrently
+        // A new matrix has been assembled: the previous factorization, if any, can be used from now.
+        // It must be finished because the factorizations share the same buffers.
         finishAsyncFactorization();
 
         // matrix assembly is temporarily stopped until the end of the factorization
@@ -109,21 +105,18 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
         finishAsyncFactorization();
     }
 
-    if (newInvertDataReady)
-    {
-        swapInvertData();
-    }
-
     auto* A = this->l_linearSystem->getSystemMatrix();
     auto* b = this->l_linearSystem->getRHSVector();
     auto* x = this->l_linearSystem->getSolutionVector();
 
     this->solve(*A, *x, *b);
 
-    // allow the next assembly as soon as possible: several systems can be solved during a time step
-    if (isAsyncFactorizationFinished())
+    // The matrix is no longer read by the asynchronous factorization: allow the next assembly as soon
+    // as possible, because several systems can be assembled during a time step (Newton iterations).
+    // The new factorization is not used yet: the next solve may rely on the same system.
+    if (!d_enableAssembly.getValue() && isAsyncFactorizationFinished())
     {
-        finishAsyncFactorization();
+        d_enableAssembly.setValue(true);
     }
 }
 
@@ -151,10 +144,6 @@ bool AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::addJMInvJtLocal(
 {
     SOFA_UNUSED(M);
 
-    if (newInvertDataReady)
-    {
-        swapInvertData();
-    }
     return Inherit1::doAddJMInvJtLocal(result, J, fact, m_mainThreadInvertData);
 }
 
@@ -183,9 +172,7 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::asyncFactorization(
 {
     SCOPED_TIMER_TR("asyncFactorization");
 
-    newInvertDataReady = false;
     this->invert(*this->l_linearSystem->getSystemMatrix());
-    newInvertDataReady = true;
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
@@ -198,25 +185,13 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::finishAsyncFactoriz
 
     m_asyncResult.get();
 
-    if (newInvertDataReady)
-    {
-        swapInvertData();
-    }
+    // the new factorization is now the one used to solve the system
+    std::swap(m_mainThreadInvertData, m_asyncThreadInvertData);
 
     this->updateFactorizationInfo(*m_mainThreadInvertData);
 
     // factorization is finished: matrix assembly is authorized once again
     d_enableAssembly.setValue(true);
-}
-
-template <class TMatrix, class TVector, class TThreadManager>
-void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::swapInvertData()
-{
-    if (this->invertData)
-    {
-        std::swap(m_mainThreadInvertData, m_asyncThreadInvertData);
-    }
-    newInvertDataReady = false;
 }
 
 } // namespace sofa::component::linearsolver::direct
