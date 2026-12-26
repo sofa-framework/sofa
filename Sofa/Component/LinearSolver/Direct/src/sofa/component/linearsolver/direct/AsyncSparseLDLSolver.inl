@@ -112,6 +112,15 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::updateFactorization
 }
 
 template <class TMatrix, class TVector, class TThreadManager>
+void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::invertSystem()
+{
+    if (this->l_linearSystem)
+    {
+        updateFactorization();
+    }
+}
+
+template <class TMatrix, class TVector, class TThreadManager>
 void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
 {
     SCOPED_TIMER_VARNAME(solveSystemTimer, "solveSystem");

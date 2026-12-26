@@ -71,6 +71,8 @@ public:
     void reset() override;
     void handleEvent(core::objectmodel::Event* event) override;
 
+    /// Launch the asynchronous factorization, if a new matrix has been assembled
+    void invertSystem() override;
     void solveSystem() override;
     void solve (Matrix& M, Vector& x, Vector& b) override;
     void invert(TMatrix& M) override;

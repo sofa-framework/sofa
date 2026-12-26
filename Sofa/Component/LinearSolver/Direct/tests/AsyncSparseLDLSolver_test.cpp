@@ -366,4 +366,22 @@ TEST_F(AsyncSparseLDLSolver_test, complianceBeforeTheFirstSolve)
     EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
 }
 
+/// invertSystem launches the factorization, which must be used afterwards
+TEST_F(AsyncSparseLDLSolver_test, invertSystem)
+{
+    beginTimeStep();
+    assemble(2);
+    solver->invertSystem();
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+
+    beginTimeStep();
+    assemble(4);
+    solver->invertSystem();
+    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
+    solver->waitForFactorization();
+
+    beginTimeStep();
+    EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
+}
+
 } // namespace
