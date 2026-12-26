@@ -29,6 +29,7 @@
 #include <sofa/component/solidmechanics/fem/elastic/impl/rotations/RotationMethodsContainer.h>
 #include <sofa/component/solidmechanics/fem/elastic/impl/rotations/TriangleRotation.h>
 #include <sofa/core/behavior/ForceField.h>
+#include <sofa/core/behavior/RotationFinder.h>
 #include <sofa/component/solidmechanics/fem/elastic/CauchyStressEvaluator.h>
 
 #if !defined(SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_ELEMENT_COROTATIONAL_FEM_FORCE_FIELD_CPP)
@@ -140,13 +141,15 @@ template <class DataTypes, class ElementType>
 class CorotationalFEMForceField :
     public BaseElementLinearFEMForceField<DataTypes, ElementType>,
     public FEMForceField<DataTypes, DataTypes, ElementType>,
+    public sofa::core::behavior::RotationFinder<DataTypes>,
     public CauchyStressEvaluator<DataTypes>
 {
 public:
-    SOFA_CLASS2(
+    SOFA_CLASS3(
         SOFA_TEMPLATE2(CorotationalFEMForceField, DataTypes, ElementType),
         SOFA_TEMPLATE2(BaseElementLinearFEMForceField, DataTypes, ElementType),
-        SOFA_TEMPLATE3(FEMForceField, DataTypes, DataTypes, ElementType));
+        SOFA_TEMPLATE3(FEMForceField, DataTypes, DataTypes, ElementType),
+        SOFA_TEMPLATE(sofa::core::behavior::RotationFinder, DataTypes));
 
 private:
     using trait = sofa::component::solidmechanics::fem::elastic::trait<DataTypes, DataTypes, ElementType>;
@@ -168,6 +171,14 @@ public:
     SReal getPotentialEnergy(const sofa::core::MechanicalParams*, const sofa::DataVecCoord_t<DataTypes>& x) const override;
 
     const sofa::type::vector<RotationMatrix>& getElementRotations() const { return m_rotations; }
+
+    /// Rotation of each node from the rest configuration to the configuration of the last computed
+    /// forces. It is the average of the rotations of the elements around the node, or the identity
+    /// if there is none. In 2D, it is the rotation around the z-axis.
+    const sofa::type::vector<sofa::type::Mat<3, 3, sofa::Real_t<DataTypes>>>& getRotations() override;
+
+    /// Write the rotations of the nodes in the diagonal blocks of a matrix, from the row offset
+    void getRotations(sofa::linearalgebra::BaseMatrix* m, int offset = 0) override;
 
     StressVoigtVector computeStress(const DeformationGradient& F, sofa::Size elementId) override;
 
@@ -194,6 +205,9 @@ protected:
 
     sofa::type::vector<RotationMatrix> m_rotations;
     sofa::type::vector<RotationMatrix> m_initialRotationsTransposed;
+
+    /// Storage for getRotations
+    sofa::type::vector<sofa::type::Mat<3, 3, sofa::Real_t<DataTypes>>> m_nodeRotations;
 
     /// Element stiffness plus the stiffness due to the element rotation, in the element frame,
     /// accumulated in computeElementsForces. Empty if consistentTangent is off.

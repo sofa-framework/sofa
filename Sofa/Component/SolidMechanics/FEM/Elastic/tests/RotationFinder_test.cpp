@@ -19,6 +19,7 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
+#include <sofa/component/solidmechanics/fem/elastic/CorotationalFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/HexahedronFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/TetrahedronFEMForceField.h>
 #include <sofa/component/statecontainer/MechanicalObject.h>
@@ -201,7 +202,10 @@ using TestCases = ::testing::Types<
     TestCase<HexahedronFEMForceField<Vec3Types>, HexahedronFEMForceField<Vec3Types>::POLAR>,
     TestCase<TetrahedronFEMForceField<Vec3Types>, TetrahedronFEMForceField<Vec3Types>::LARGE>,
     TestCase<TetrahedronFEMForceField<Vec3Types>, TetrahedronFEMForceField<Vec3Types>::POLAR>,
-    TestCase<TetrahedronFEMForceField<Vec3Types>, TetrahedronFEMForceField<Vec3Types>::SVD>
+    TestCase<TetrahedronFEMForceField<Vec3Types>, TetrahedronFEMForceField<Vec3Types>::SVD>,
+    TestCase<CorotationalFEMForceField<Vec3Types, geometry::Hexahedron>>,
+    TestCase<CorotationalFEMForceField<Vec3Types, geometry::Tetrahedron>>,
+    TestCase<CorotationalFEMForceField<Vec2Types, geometry::Quad>>
 >;
 TYPED_TEST_SUITE(RotationFinder_test, TestCases);
 

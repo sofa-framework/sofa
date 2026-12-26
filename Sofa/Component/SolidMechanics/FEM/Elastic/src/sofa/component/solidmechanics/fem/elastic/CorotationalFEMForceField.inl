@@ -22,7 +22,9 @@
 #pragma once
 #include <sofa/component/solidmechanics/fem/elastic/CorotationalFEMForceField.h>
 #include <sofa/component/solidmechanics/fem/elastic/impl/VectorTools.h>
+#include <sofa/component/solidmechanics/fem/elastic/impl/rotations/WriteNodeRotations.h>
 #include <sofa/core/behavior/BaseLocalForceFieldMatrix.h>
+#include <sofa/helper/decompose.h>
 
 #include <sofa/component/solidmechanics/fem/elastic/BaseElementLinearFEMForceField.inl>
 #include <sofa/component/solidmechanics/fem/elastic/FEMForceField.inl>
@@ -361,6 +363,70 @@ void CorotationalFEMForceField<DataTypes, ElementType>::computeInitialRotations(
     {
         rotation.transpose();
     }
+}
+
+template <class DataTypes, class ElementType>
+auto CorotationalFEMForceField<DataTypes, ElementType>::getRotations()
+    -> const sofa::type::vector<sofa::type::Mat<3, 3, sofa::Real_t<DataTypes>>>&
+{
+    using Real = sofa::Real_t<DataTypes>;
+    using Mat3x3 = sofa::type::Mat<3, 3, Real>;
+
+    m_nodeRotations.assign(this->mstate->getSize(), Mat3x3{});
+
+    // sum of the rotations of the elements around each node
+    if (this->l_topology)
+    {
+        const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
+        const auto nbElements = std::min<std::size_t>(elements.size(), m_rotations.size());
+        for (std::size_t elementId = 0; elementId < nbElements; ++elementId)
+        {
+            for (const auto node : elements[elementId])
+            {
+                auto& nodeRotation = m_nodeRotations[node];
+                for (sofa::Size i = 0; i < trait::spatial_dimensions; ++i)
+                {
+                    for (sofa::Size j = 0; j < trait::spatial_dimensions; ++j)
+                    {
+                        nodeRotation(i, j) += m_rotations[elementId](i, j);
+                    }
+                }
+                for (sofa::Size i = trait::spatial_dimensions; i < 3; ++i)
+                {
+                    nodeRotation(i, i) += 1;
+                }
+            }
+        }
+    }
+
+    // the closest rotation to the average is also the closest to the sum
+    for (auto& nodeRotation : m_nodeRotations)
+    {
+        if (nodeRotation == Mat3x3{})
+        {
+            nodeRotation.identity();
+        }
+        else
+        {
+            const auto sum = nodeRotation;
+            sofa::helper::Decompose<Real>::polarDecomposition_stable(sum, nodeRotation);
+        }
+    }
+
+    return m_nodeRotations;
+}
+
+template <class DataTypes, class ElementType>
+void CorotationalFEMForceField<DataTypes, ElementType>::getRotations(
+    sofa::linearalgebra::BaseMatrix* m, int offset)
+{
+    const auto& nodeRotations = getRotations();
+    writeNodeRotations(m, offset, nodeRotations.size(), [&nodeRotations](const sofa::Index node)
+    {
+        RotationMatrix R { sofa::type::NOINIT };
+        nodeRotations[node].getsub(0, 0, R);
+        return R;
+    });
 }
 
 template <class DataTypes, class ElementType>
