@@ -43,7 +43,8 @@ namespace sofa::component::linearsolver::direct
  * A new factorization is taken into account only at the beginning of a time step
  * (AnimateBeginEvent), or when a new matrix has been assembled. Therefore, all the solves based on
  * the same system (e.g. the iterations of a preconditioned conjugate gradient, or the constraint
- * correction) rely on the same factorization. The very first solve waits for its factorization.
+ * correction) rely on the same factorization. The very first solve waits for its factorization,
+ * as well as the first solve after a change of the size of the system.
  * The matrix is not assembled while it is factorized.
  * Because of this, the solver computes an approximation of the solution, based on an old
  * factorization. It changes the behavior compared to a synchronous version, but it also

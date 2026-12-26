@@ -97,7 +97,7 @@ private:
 class AsyncSparseLDLSolver_test : public sofa::testing::BaseTest
 {
 public:
-    static constexpr sofa::Index systemSize = 4;
+    static constexpr sofa::Index defaultSize = 4;
 
     simulation::Node::SPtr root;
     LinearSystem::SPtr linearSystem;
@@ -142,7 +142,7 @@ public:
     }
 
     /// Write the matrix diagonal * I in the linear system. It invalidates the factorization.
-    void assemble(const SReal diagonal) const
+    void assemble(const SReal diagonal, const sofa::Index systemSize = defaultSize) const
     {
         linearSystem->resizeSystem(systemSize);
         auto* A = linearSystem->getSystemMatrix();
@@ -158,7 +158,7 @@ public:
     SReal solveAndGetDiagonal() const
     {
         auto* b = linearSystem->getRHSVector();
-        for (sofa::Index i = 0; i < systemSize; ++i)
+        for (sofa::Index i = 0; i < b->size(); ++i)
         {
             b->set(i, 1);
         }
@@ -170,7 +170,7 @@ public:
     SReal getDiagonalFromCompliance() const
     {
         ControlledAsyncSolver::JMatrixType J;
-        J.resize(1, systemSize);
+        J.resize(1, linearSystem->getSystemMatrix()->colSize());
         J.set(0, 0, 1);
 
         linearalgebra::FullMatrix<SReal> W(1, 1);
@@ -338,6 +338,24 @@ TEST_F(AsyncSparseLDLSolver_test, factorizationDoesNotChangeDuringATimeStep)
     beginTimeStep();
     EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
     EXPECT_NEAR(getDiagonalFromCompliance(), 4, 1e-12);
+}
+
+/// A factorization cannot be used to solve a system of another size (e.g. topological changes)
+TEST_F(AsyncSparseLDLSolver_test, sizeOfTheSystemChanges)
+{
+    for (const sofa::Index size : {4, 8, 2})
+    {
+        beginTimeStep();
+        assemble(size, size);
+        EXPECT_NEAR(solveAndGetDiagonal(), size, 1e-12);
+
+        const auto* x = linearSystem->getSolutionVector();
+        ASSERT_EQ(x->size(), size);
+        for (sofa::Index i = 0; i < size; ++i)
+        {
+            EXPECT_NEAR(x->element(i), 1. / size, 1e-12) << "size " << size << ", index " << i;
+        }
+    }
 }
 
 } // namespace

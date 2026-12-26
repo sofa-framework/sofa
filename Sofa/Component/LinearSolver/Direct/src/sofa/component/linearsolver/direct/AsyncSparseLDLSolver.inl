@@ -92,6 +92,13 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
         // It must be finished because the factorizations share the same buffers.
         finishAsyncFactorization();
 
+        // The size of the system changed, for example because of a topological change: the previous
+        // factorization cannot be used to solve the system. The new one must be waited for.
+        if (m_mainThreadInvertData->systemSize != this->l_linearSystem->getSystemMatrix()->colSize())
+        {
+            waitForAsyncTask = true;
+        }
+
         // matrix assembly is temporarily stopped until the end of the factorization
         d_enableAssembly.setValue(false);
 
