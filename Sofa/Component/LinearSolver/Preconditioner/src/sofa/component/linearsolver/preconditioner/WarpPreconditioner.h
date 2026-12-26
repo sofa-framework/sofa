@@ -75,6 +75,10 @@ protected:
     void checkLinearSystem() override;
     void ensureRequiredLinearSystemType();
 
+    /// Make sure the rotations are the ones since the assembly of the matrix factorized by the
+    /// wrapped linear solver. Return false if there is no matrix to work with.
+    bool updateRotations();
+
 private :
 
     /// True if the main system of the RotationMatrixSystem has been explicitly set by the user

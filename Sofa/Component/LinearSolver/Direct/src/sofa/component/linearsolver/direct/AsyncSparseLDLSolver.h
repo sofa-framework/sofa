@@ -68,6 +68,9 @@ public:
 
     bool isAsyncSolver() override { return true; }
 
+    /// Return false between the launch of a factorization and its use to solve the system
+    bool isFactorizationUpToDate() const override { return !m_asyncResult.valid(); }
+
     void init() override;
     void reset() override;
     void handleEvent(core::objectmodel::Event* event) override;

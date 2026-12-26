@@ -60,6 +60,11 @@ public:
     /// Indicate if the solver updates the system in parallel
     virtual bool isAsyncSolver() { return false; }
 
+    /// Return true if the next solve relies on the last assembled matrix. Otherwise, it relies on the
+    /// previous one: an asynchronous solver uses the previous factorization until the last one is
+    /// available. The last assembled matrix must have been processed by the solver (see invertSystem).
+    virtual bool isFactorizationUpToDate() const { return true; }
+
     /// Returns true if the solver supports non-symmetric systems
     virtual bool supportNonSymmetricSystem() const { return false; }
 

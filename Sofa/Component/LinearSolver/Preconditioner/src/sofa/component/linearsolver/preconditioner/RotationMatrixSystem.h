@@ -27,6 +27,15 @@
 namespace sofa::component::linearsolver::preconditioner
 {
 
+/**
+ * Linear system whose matrix R contains the rotation of each node, used by a WarpPreconditioner to
+ * warp another linear system (the main system).
+ *
+ * The matrix of the main system is assembled only from time to time. If the main solver factorized
+ * the matrix A0, assembled in a configuration where the rotations of the nodes were R0, the current
+ * matrix is approximated by R * A0 * R^T, where R = Rcurrent * R0^T are the rotations since the
+ * assembly of A0.
+ */
 template<class TMatrix, class TVector>
 class RotationMatrixSystem : public linearsystem::TypedMatrixLinearSystem<TMatrix, TVector>
 {
@@ -42,9 +51,17 @@ public:
     void bwdInit() override;
     void reset() override;
 
+    /// Assemble the main system if necessary, and compute the current rotations.
+    /// updateRotationsSinceFactorization must be called before using the system matrix.
     void buildSystemMatrix(const core::MechanicalParams* mparams) override;
 
+    bool haveDofsChanged() override;
 
+    /// Compute the system matrix: the rotations since the assembly of the matrix factorized by the
+    /// main solver.
+    /// @param isLastAssembledMatrix true if the main solver relies on the last assembled matrix, false
+    /// if it relies on the previous one (see LinearSolver::isFactorizationUpToDate)
+    void updateRotationsSinceFactorization(bool isLastAssembledMatrix);
 
 protected:
     RotationMatrixSystem();
@@ -52,8 +69,26 @@ protected:
     // count the number of steps since the last assembly
     unsigned int m_assemblyCounter {};
 
+    /// Rotations from the rest configuration, computed in the last call to buildSystemMatrix
+    TMatrix m_currentRotations;
+
+    /// Rotations from the rest configuration when the main system has been assembled
+    /// @{
+    TMatrix m_newAssemblyRotations; ///< not yet processed by the main solver
+    TMatrix m_lastAssemblyRotations;
+    TMatrix m_previousAssemblyRotations;
+    /// @}
+
+    bool m_hasNewAssembly { false };
+    bool m_isMatrixOutdated { true };
+    bool m_isRelativeToLastAssembly { true };
+
     void reinitAssemblyCounter();
-    void updateMatrixWithRotations();
+
+    /// Size of the main system, or 0 if it has not been assembled
+    sofa::Size getMainSystemSize() const;
+
+    void computeCurrentRotations(sofa::Size systemSize);
 };
 
 #if !defined(SOFA_COMPONENT_LINEARSOLVER_PRECONDITIONER_ROTATIONMATRIXSYSTEM_CPP)

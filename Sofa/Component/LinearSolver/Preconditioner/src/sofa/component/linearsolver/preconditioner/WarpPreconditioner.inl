@@ -150,9 +150,32 @@ void WarpPreconditioner<TMatrix, TVector, ThreadManager>::checkLinearSystem()
     this->template doCheckLinearSystem<RotationMatrixSystem<Matrix, Vector>>();
 }
 
+template <class TMatrix, class TVector, class ThreadManager>
+bool WarpPreconditioner<TMatrix, TVector, ThreadManager>::updateRotations()
+{
+    auto* rotationSystem = dynamic_cast<RotationMatrixSystem<TMatrix, TVector>*>(this->l_linearSystem.get());
+    if (!this->isComponentStateValid() || !rotationSystem || !rotationSystem->getSystemMatrix()
+        || !l_linearSolver->getLinearSystem()->getSystemBaseMatrix())
+    {
+        return false;
+    }
+
+    // If a new matrix has been assembled, the wrapped solver must process it first. Then, it is known
+    // which matrix it relies on.
+    l_linearSolver->invertSystem();
+    rotationSystem->updateRotationsSinceFactorization(l_linearSolver->isFactorizationUpToDate());
+    return true;
+}
+
 template<class TMatrix, class TVector,class ThreadManager>
 void WarpPreconditioner<TMatrix,TVector,ThreadManager >::solve(Matrix& R, Vector& solution, Vector& rhs)
 {
+    if (!updateRotations())
+    {
+        solution.clear();
+        return;
+    }
+
     // The matrix A in l_linearSolver is rotated such as R * A * R^T
     // The new linear system to solve is then R * A * R^T * x = b
     // This is solved in 3 steps:
@@ -176,9 +199,11 @@ void WarpPreconditioner<TMatrix,TVector,ThreadManager >::solve(Matrix& R, Vector
 template<class TMatrix, class TVector,class ThreadManager>
 bool WarpPreconditioner<TMatrix,TVector,ThreadManager >::addJMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact)
 {
-    if (J->rowSize()==0 || !l_linearSolver.get()) return true;
+    if (J->rowSize()==0) return true;
 
-    this->l_linearSystem->getSystemMatrix()->rotateMatrix(&j_local,J);
+    if (!updateRotations()) return false;
+
+    this->l_linearSystem->getSystemMatrix()->rotateMatrix(&j_local, this->internalData.getLocalJ(J));
 
     return l_linearSolver->addJMInvJt(result,&j_local,fact);
 }

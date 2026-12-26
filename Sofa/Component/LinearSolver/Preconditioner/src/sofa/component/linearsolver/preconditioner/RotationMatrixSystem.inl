@@ -22,6 +22,10 @@
 #pragma once
 #include <sofa/component/linearsolver/preconditioner/RotationMatrixSystem.h>
 #include <sofa/core/ObjectFactory.h>
+#include <sofa/core/behavior/StateAccessor.h>
+
+#include <algorithm>
+
 namespace sofa::component::linearsolver::preconditioner
 {
 
@@ -111,28 +115,93 @@ template <class TMatrix, class TVector>
 void RotationMatrixSystem<TMatrix, TVector>::buildSystemMatrix(
     const core::MechanicalParams* mparams)
 {
-    bool isMainSystemAssembled = false;
-
-    if (l_mainAssembledSystem)
+    if (!l_mainAssembledSystem)
     {
-        if (++m_assemblyCounter >= d_assemblingRate.getValue())
+        return;
+    }
+
+    bool isMainSystemAssembled = false;
+    if (++m_assemblyCounter >= d_assemblingRate.getValue() || haveDofsChanged())
+    {
+        l_mainAssembledSystem->buildSystemMatrix(mparams);
+
+        // The assembly may be disabled by the main solver, for example during an asynchronous
+        // factorization. In this case, it is tried again the next time.
+        isMainSystemAssembled = l_mainAssembledSystem->d_enableAssembly.getValue();
+        if (isMainSystemAssembled)
         {
-            l_mainAssembledSystem->buildSystemMatrix(mparams);
             m_assemblyCounter = 0;
-            isMainSystemAssembled = true;
         }
+    }
+
+    const auto systemSize = getMainSystemSize();
+    if (!this->getSystemMatrix() || static_cast<sofa::Size>(this->getSystemMatrix()->rowSize()) != systemSize)
+    {
+        this->resizeSystem(systemSize);
+        this->d_matrixSize.setValue({systemSize, systemSize});
     }
 
     if (isMainSystemAssembled)
     {
-        const auto matrixSize = l_mainAssembledSystem->getMatrixSize();
-        this->resizeSystem(matrixSize[0]);
-        this->getSystemMatrix()->setIdentity();
+        // the states may be different from the last time
+        this->m_mappingGraph.build(this->getSolveContext());
+    }
+
+    computeCurrentRotations(systemSize);
+    if (isMainSystemAssembled)
+    {
+        m_newAssemblyRotations = m_currentRotations;
+        m_hasNewAssembly = true;
+    }
+    m_isMatrixOutdated = true;
+}
+
+template <class TMatrix, class TVector>
+bool RotationMatrixSystem<TMatrix, TVector>::haveDofsChanged()
+{
+    return l_mainAssembledSystem && l_mainAssembledSystem->haveDofsChanged();
+}
+
+template <class TMatrix, class TVector>
+sofa::Size RotationMatrixSystem<TMatrix, TVector>::getMainSystemSize() const
+{
+    const auto* mainMatrix = l_mainAssembledSystem->getSystemBaseMatrix();
+    return mainMatrix ? static_cast<sofa::Size>(mainMatrix->rowSize()) : 0;
+}
+
+template <class TMatrix, class TVector>
+void RotationMatrixSystem<TMatrix, TVector>::updateRotationsSinceFactorization(const bool isLastAssembledMatrix)
+{
+    if (!this->getSystemMatrix())
+    {
+        return;
+    }
+
+    if (m_hasNewAssembly)
+    {
+        std::swap(m_previousAssemblyRotations, m_lastAssemblyRotations);
+        std::swap(m_lastAssemblyRotations, m_newAssemblyRotations);
+        m_hasNewAssembly = false;
+        m_isMatrixOutdated = true;
+    }
+
+    if (!m_isMatrixOutdated && m_isRelativeToLastAssembly == isLastAssembledMatrix)
+    {
+        return;
+    }
+
+    const auto& assemblyRotations = isLastAssembledMatrix ? m_lastAssemblyRotations : m_previousAssemblyRotations;
+    if (assemblyRotations.rowSize() == m_currentRotations.rowSize())
+    {
+        m_currentRotations.opMulMT(*this->getSystemMatrix(), assemblyRotations);
     }
     else
     {
-        updateMatrixWithRotations();
+        this->getSystemMatrix()->setIdentity();
     }
+
+    m_isMatrixOutdated = false;
+    m_isRelativeToLastAssembly = isLastAssembledMatrix;
 }
 
 template <class TMatrix, class TVector>
@@ -142,12 +211,50 @@ void RotationMatrixSystem<TMatrix, TVector>::reinitAssemblyCounter()
 }
 
 template <class TMatrix, class TVector>
-void RotationMatrixSystem<TMatrix, TVector>::updateMatrixWithRotations()
+void RotationMatrixSystem<TMatrix, TVector>::computeCurrentRotations(const sofa::Size systemSize)
 {
-    if (l_rotationFinder)
+    if (static_cast<sofa::Size>(m_currentRotations.rowSize()) != systemSize)
     {
-        l_rotationFinder->getRotations(this->getSystemBaseMatrix());
+        m_currentRotations.resize(systemSize, systemSize);
     }
+
+    // the DOFs which are not associated to the rotation finder do not rotate
+    m_currentRotations.setIdentity();
+
+    if (!l_rotationFinder)
+    {
+        return;
+    }
+
+    sofa::Size offset = 0;
+    if (const auto* stateAccessor = dynamic_cast<sofa::core::behavior::StateAccessor*>(l_rotationFinder.get()))
+    {
+        const auto& states = stateAccessor->getMechanicalStates();
+        if (states.size() != 1 || !states[0])
+        {
+            msg_warning_once() << "The rotations are ignored: the rotation finder must be associated to one mechanical state";
+            return;
+        }
+
+        sofa::core::behavior::BaseMechanicalState* state = states[0];
+        const auto& mainStates = this->m_mappingGraph.getMainMechanicalStates();
+        if (std::find(mainStates.begin(), mainStates.end(), state) == mainStates.end())
+        {
+            msg_warning_once() << "The rotations are ignored: the mechanical state '" << state->getPathName()
+                << "' associated to the rotation finder is not in the linear system (it is mapped, for example)";
+            return;
+        }
+
+        offset = this->m_mappingGraph.getPositionInGlobalMatrix(state)[0];
+        if (state->getMatrixBlockSize() != 3 || offset % 3 != 0 || offset + state->getMatrixSize() > systemSize)
+        {
+            msg_warning_once() << "The rotations are ignored: the mechanical state '" << state->getPathName()
+                << "' associated to the rotation finder is not compatible with a matrix made of 3x3 blocks";
+            return;
+        }
+    }
+
+    l_rotationFinder->getRotations(&m_currentRotations, static_cast<int>(offset));
 }
 
 }  // namespace sofa::component::linearsolver::preconditioner
