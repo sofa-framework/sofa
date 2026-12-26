@@ -151,11 +151,4 @@ bool WarpPreconditioner<TMatrix,TVector,ThreadManager >::addJMInvJt(linearalgebr
     return l_linearSolver->addJMInvJt(result,&j_local,fact);
 }
 
-template<class TMatrix, class TVector,class ThreadManager>
-bool WarpPreconditioner<TMatrix,TVector,ThreadManager >::addMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact)
-{
-    this->l_linearSystem->getSystemMatrix()->rotateMatrix(&j_local,J);
-    return l_linearSolver->addMInvJt(result,&j_local,fact);
-}
-
 } // namespace sofa::component::linearsolver::preconditioner
