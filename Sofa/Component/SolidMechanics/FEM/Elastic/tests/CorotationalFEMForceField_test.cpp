@@ -229,6 +229,21 @@ struct CorotationalFEMForceFieldTangent_test : public sofa::ForceField_test<type
     }
 };
 
+using CorotationalFEMForceFieldInvalid_test = sofa::ForceField_test<Tetrahedron3D>;
+
+/// The stiffness matrix assembly calls the force field even if it is invalid.
+TEST_F(CorotationalFEMForceFieldInvalid_test, buildStiffnessMatrixWithoutTopology)
+{
+    {
+        EXPECT_MSG_EMIT(Error);
+        sofa::simulation::node::initRoot(this->node.get());
+    }
+    ASSERT_TRUE(this->force->isComponentStateInvalid());
+
+    sofa::core::behavior::StiffnessMatrix stiffnessMatrix;
+    this->force->buildStiffnessMatrix(&stiffnessMatrix);
+}
+
 using TestTypes = ::testing::Types<
     TestCase<Quad2D, PolarMethod>,
     TestCase<Quad2D, PolarAffineMethod>,
