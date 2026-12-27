@@ -131,9 +131,15 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::solveSystem()
 {
     SCOPED_TIMER_VARNAME(solveSystemTimer, "solveSystem");
 
+    auto* A = this->l_linearSystem->getSystemMatrix();
+    if (!A)
+    {
+        msg_error() << "System matrix is not setup properly";
+        return;
+    }
+
     updateFactorization();
 
-    auto* A = this->l_linearSystem->getSystemMatrix();
     auto* b = this->l_linearSystem->getRHSVector();
     auto* x = this->l_linearSystem->getSolutionVector();
 
