@@ -25,6 +25,7 @@
 #include <sofa/component/linearsolver/iterative/PreconditionedMatrixFreeSystem.h>
 #include <sofa/core/behavior/LinearSolver.h>
 #include <sofa/helper/AdvancedTimer.h>
+#include <sofa/helper/accessor.h>
 #include <sofa/helper/ScopedAdvancedTimer.h>
 #include <sofa/helper/map.h>
 #include <sofa/simulation/events/AnimateBeginEvent.h>
@@ -175,13 +176,13 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
 {
     SCOPED_TIMER_VARNAME(solveTimer, "PCGLinearSolver::solve");
 
-    std::map < std::string, sofa::type::vector<Real> >& graph = * d_graph.beginEdit();
+    auto graph = sofa::helper::getWriteAccessor(d_graph);
 //    sofa::type::vector<Real>& graph_error = graph["Error"];
 
     newton_iter++;
     char name[256];
     sprintf(name,"Error %d",newton_iter);
-    sofa::type::vector<Real>& graph_error = graph[std::string(name)];
+    sofa::type::vector<Real>& graph_error = graph.wref()[std::string(name)];
 
     const core::ExecParams* params = core::execparams::defaultInstance();
     typename Inherit::TempVectorContainer vtmp(this, params, M, x, b);
@@ -224,6 +225,17 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
         cgstep_alpha(x,w,alpha);//for(int i=0; i<n; i++) x[i] += alpha * d[i];
         cgstep_alpha(r,s,-alpha);//for (int i=0; i<n; i++) r[i] = r[i] - alpha * q[i];
 
+        iter++;
+
+        // The stopping criterion does not depend on the preconditioner: once the solver has converged,
+        // applying the preconditioner, the most expensive operation, is useless
+        r_norm = r.dot(r);
+        graph_error.push_back(r_norm/b_norm);
+        if (r_norm <= tol)
+        {
+            break;
+        }
+
         if (apply_precond)
         {
             SCOPED_TIMER_VARNAME(applyPrecondTimer, "PCGLinearSolver::apply Precond");
@@ -238,18 +250,12 @@ void PCGLinearSolver<TMatrix,TVector>::solve (Matrix& M, Vector& x, Vector& b)
         }
 
         const Real deltaOld = delta;
-        delta = r.dot(s);
-        r_norm = apply_precond ? r.dot(r) : delta;
-        graph_error.push_back(r_norm/b_norm);
+        delta = apply_precond ? r.dot(s) : r_norm;
 
         Real beta = delta / deltaOld;
 
         cgstep_beta(w,s,beta);//for (int i=0; i<n; i++) d[i] = r[i] + beta * d[i];
-
-        iter++;
     }
-
-    d_graph.endEdit();
 
     vtmp.deleteTempVector(&r);
     vtmp.deleteTempVector(&w);
