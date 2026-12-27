@@ -616,7 +616,8 @@ TEST_P(AsyncSparseLDLSolverDofChange_test, addMechanicalState)
     }, 15);
 }
 
-/// The number of DOFs is the same, but the previous factorization has nothing to do with them
+/// The number of DOFs is the same, but the previous factorization has nothing to do with them,
+/// whether the new factorization is finished or not
 TEST_P(AsyncSparseLDLSolverDofChange_test, replaceMechanicalState)
 {
     changeDofsDuringTheFactorization([this]()
@@ -626,6 +627,15 @@ TEST_P(AsyncSparseLDLSolverDofChange_test, replaceMechanicalState)
         otherState->resize(1);
         state->resize(1);
     }, 6);
+    if (HasFatalFailure()) return;
+
+    // the assembly is enabled
+    beginTimeStep();
+    ASSERT_TRUE(solver->d_enableAssembly.getValue());
+    node->removeChild(node->getChild("other"));
+    state->resize(2);
+    solveTimeStep(16, 6);
+    EXPECT_NEAR(linearSystem->getSolutionVector()->element(0), 1. / 16, 1e-12);
 }
 
 /// The matrix is still not assembled during its factorization if the DOFs do not change

@@ -45,22 +45,22 @@ TypedMatrixLinearSystem<TMatrix, TVector>::TypedMatrixLinearSystem()
 template <class TMatrix, class TVector>
 void TypedMatrixLinearSystem<TMatrix, TVector>::buildSystemMatrix(const core::MechanicalParams* mparams)
 {
-    requestAssemblyIfDofsChanged();
+    notifyIfDofsChanged();
     Inherit1::buildSystemMatrix(mparams);
 }
 
 template <class TMatrix, class TVector>
-void TypedMatrixLinearSystem<TMatrix, TVector>::setAssemblyRequestCallback(std::function<void()> callback)
+void TypedMatrixLinearSystem<TMatrix, TVector>::setDofChangeCallback(std::function<void()> callback)
 {
-    m_assemblyRequestCallback = std::move(callback);
+    m_dofChangeCallback = std::move(callback);
 }
 
 template <class TMatrix, class TVector>
-void TypedMatrixLinearSystem<TMatrix, TVector>::requestAssemblyIfDofsChanged()
+void TypedMatrixLinearSystem<TMatrix, TVector>::notifyIfDofsChanged()
 {
-    if (!this->d_enableAssembly.getValue() && m_assemblyRequestCallback && haveDofsChanged())
+    if (m_dofChangeCallback && haveDofsChanged())
     {
-        m_assemblyRequestCallback();
+        m_dofChangeCallback();
     }
 }
 

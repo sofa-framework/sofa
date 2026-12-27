@@ -46,7 +46,7 @@ void AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::init()
         if (this->l_linearSystem)
         {
             this->l_linearSystem->d_enableAssembly.setParent(&d_enableAssembly);
-            this->l_linearSystem->setAssemblyRequestCallback([this]()
+            this->l_linearSystem->setDofChangeCallback([this]()
             {
                 finishAsyncFactorization();
                 // this factorization does not correspond to the new degrees of freedom
@@ -189,7 +189,7 @@ AsyncSparseLDLSolver<TMatrix, TVector, TThreadManager>::~AsyncSparseLDLSolver()
 {
     if (this->l_linearSystem)
     {
-        this->l_linearSystem->setAssemblyRequestCallback({});
+        this->l_linearSystem->setDofChangeCallback({});
     }
 
     if (m_asyncResult.valid())

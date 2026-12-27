@@ -116,7 +116,7 @@ template <class TMatrix, class TVector>
 void CompositeLinearSystem<TMatrix, TVector>::buildSystemMatrix(
     const core::MechanicalParams* mparams)
 {
-    this->requestAssemblyIfDofsChanged();
+    this->notifyIfDofsChanged();
 
     for (unsigned int i = 0 ; i < l_linearSystems.size(); ++i)
     {

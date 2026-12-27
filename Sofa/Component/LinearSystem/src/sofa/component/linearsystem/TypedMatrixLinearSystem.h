@@ -85,11 +85,11 @@ public:
     /// system has been assembled
     bool haveDofsChanged() override;
 
-    /// Set the function called when the matrix must be assembled because the degrees of freedom
-    /// changed, although the assembly is disabled. A linear solver disabling the assembly
-    /// temporarily must provide it: it is expected to stop using the matrix and to enable the
-    /// assembly. An empty function removes the previous one.
-    void setAssemblyRequestCallback(std::function<void()> callback);
+    /// Set the function called before the assembly when the degrees of freedom are no longer the ones
+    /// of the assembled system, even if the assembly is disabled. A linear solver using a previous
+    /// matrix, or disabling the assembly temporarily, must provide it: it is expected to stop using
+    /// the matrix and to enable the assembly. An empty function removes the previous one.
+    void setDofChangeCallback(std::function<void()> callback);
 
     /// Set the size of the matrix to n x n, and the size of RHS and solution to n
     void resizeSystem(sofa::Size n) override;
@@ -134,12 +134,11 @@ protected:
     /// The list of projective constraints contributing to the matrix assembly
     sofa::type::vector<sofa::core::behavior::BaseProjectiveConstraintSet*> m_projectiveConstraints;
 
-    /// See setAssemblyRequestCallback
-    std::function<void()> m_assemblyRequestCallback;
+    /// See setDofChangeCallback
+    std::function<void()> m_dofChangeCallback;
 
-    /// If the assembly is disabled, but the degrees of freedom are no longer the ones of the
-    /// assembled system, request to enable the assembly
-    void requestAssemblyIfDofsChanged();
+    /// Notify the linear solver if the degrees of freedom are no longer the ones of the assembled system
+    void notifyIfDofsChanged();
 
     void preAssembleSystem(const core::MechanicalParams* /*mparams*/) override;
 
