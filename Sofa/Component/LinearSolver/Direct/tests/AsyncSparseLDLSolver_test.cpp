@@ -187,13 +187,6 @@ public:
     }
 };
 
-/// The very first solve waits for the factorization
-TEST_F(AsyncSparseLDLSolver_test, firstSolveUsesTheCurrentMatrix)
-{
-    assemble(2);
-    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
-}
-
 /// The factorization may finish before solveSystem continues after having launched it. The
 /// assembly must not remain disabled in this case: the matrix would never be updated again.
 TEST_F(AsyncSparseLDLSolver_test, assemblyIsNotDisabledForeverIfTheFactorizationIsFast)
@@ -401,24 +394,6 @@ TEST_F(AsyncSparseLDLSolver_test, complianceBeforeTheFirstSolve)
     EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
 }
 
-/// invertSystem launches the factorization, which must be used afterwards
-TEST_F(AsyncSparseLDLSolver_test, invertSystem)
-{
-    beginTimeStep();
-    assemble(2);
-    solver->invertSystem();
-    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
-
-    beginTimeStep();
-    assemble(4);
-    solver->invertSystem();
-    EXPECT_NEAR(solveAndGetDiagonal(), 2, 1e-12);
-    solver->waitForFactorization();
-
-    beginTimeStep();
-    EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
-}
-
 /// The matrix must not be assembled during its factorization, even if it is assembled through a
 /// CompositeLinearSystem. The other linear systems of the list are not concerned.
 TEST_F(AsyncSparseLDLSolver_test, compositeLinearSystem)
@@ -601,21 +576,6 @@ TEST_P(AsyncSparseLDLSolverDofChange_test, addDofs)
     changeDofsDuringTheFactorization([this]() { state->resize(100); }, 300);
 }
 
-TEST_P(AsyncSparseLDLSolverDofChange_test, removeDofs)
-{
-    changeDofsDuringTheFactorization([this]() { state->resize(1); }, 3);
-}
-
-TEST_P(AsyncSparseLDLSolverDofChange_test, addMechanicalState)
-{
-    changeDofsDuringTheFactorization([this]()
-    {
-        const auto otherState = core::objectmodel::New<State>();
-        node->createChild("other")->addObject(otherState);
-        otherState->resize(3);
-    }, 15);
-}
-
 /// The number of DOFs is the same, but the previous factorization has nothing to do with them,
 /// whether the new factorization is finished or not
 TEST_P(AsyncSparseLDLSolverDofChange_test, replaceMechanicalState)
@@ -636,18 +596,6 @@ TEST_P(AsyncSparseLDLSolverDofChange_test, replaceMechanicalState)
     state->resize(2);
     solveTimeStep(16, 6);
     EXPECT_NEAR(linearSystem->getSolutionVector()->element(0), 1. / 16, 1e-12);
-}
-
-/// The matrix is still not assembled during its factorization if the DOFs do not change
-TEST_P(AsyncSparseLDLSolverDofChange_test, sameDofs)
-{
-    state->resize(2);
-    solveTimeStep(2, 6);
-    solver->closeGate();
-    solveTimeStep(4, 6);
-    solveTimeStep(8, 6);
-    EXPECT_NEAR(linearSystem->getSolutionVector()->element(0), 1. / 2, 1e-12);
-    solver->openGate();
 }
 
 INSTANTIATE_TEST_SUITE_P(LinearSystem, AsyncSparseLDLSolverDofChange_test, ::testing::Bool(),

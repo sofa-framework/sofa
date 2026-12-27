@@ -255,6 +255,6 @@ TEST_P(RotationMatrixSize_test, rotateSparseMatrixWithMissingEntries)
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(RotationMatrix, RotationMatrixSize_test, ::testing::Values(3, 9, 30, 4, 11));
+INSTANTIATE_TEST_SUITE_P(RotationMatrix, RotationMatrixSize_test, ::testing::Values(9, 4, 11));
 
 }

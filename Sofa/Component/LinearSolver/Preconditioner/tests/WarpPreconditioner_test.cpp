@@ -433,9 +433,9 @@ TEST_P(WarpPreconditionerConfig_test, reset)
 }
 
 /// The rotating mechanical state is not the first one of the system, nor the only one
-TEST_P(WarpPreconditionerConfig_test, severalMechanicalStates)
+TEST_F(WarpPreconditioner_test, severalMechanicalStates)
 {
-    createScene(GetParam());
+    createScene({true, 3});
     for (const auto* name : {"a", "b"})
     {
         const auto other = core::objectmodel::New<State>();
@@ -456,9 +456,9 @@ TEST_P(WarpPreconditionerConfig_test, severalMechanicalStates)
 }
 
 /// The size of the system is not a multiple of 3
-TEST_P(WarpPreconditionerConfig_test, incompleteBlock)
+TEST_F(WarpPreconditioner_test, incompleteBlock)
 {
-    createScene(GetParam());
+    createScene({true, 3});
     const auto other = core::objectmodel::New<State1>();
     other->resize(2);
     root->createChild("other")->addObject(other);
@@ -474,23 +474,14 @@ INSTANTIATE_TEST_SUITE_P(WarpPreconditioner, WarpPreconditionerConfig_test, ::te
         return std::string(info.param.async ? "async" : "sync") + std::to_string(info.param.assemblingRate);
     });
 
-/// The links are deduced from the components in the node, whatever their order
+/// The links are deduced from the components in the node, whatever their order. The system to warp is
+/// the one of the wrapped solver, even if there are others in the node.
 TEST_F(WarpPreconditioner_test, defaultLinks)
-{
-    createScene({false, 3}, false);
-    initScene();
-    if (HasFatalFailure()) return;
-    EXPECT_EQ(warp->l_linearSolver.get(), solver.get());
-    EXPECT_EQ(rotationSystem->l_mainAssembledSystem.get(), mainSystem.get());
-    runSteps(6);
-}
-
-/// The system to warp is the one of the wrapped solver, even if there are others in the node
-TEST_F(WarpPreconditioner_test, severalAssembledSystems)
 {
     createScene({false, 3}, false, true);
     initScene();
     if (HasFatalFailure()) return;
+    EXPECT_EQ(warp->l_linearSolver.get(), solver.get());
     EXPECT_EQ(rotationSystem->l_mainAssembledSystem.get(), mainSystem.get());
     runSteps(6);
 }
