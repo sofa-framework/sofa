@@ -68,7 +68,13 @@ void PreconditionedMatrixFreeSystem<TMatrix, TVector>::buildSystemMatrix(
         if (++m_assemblyCounter >= d_assemblingRate.getValue() || l_preconditionerSystem->haveDofsChanged())
         {
             l_preconditionerSystem->buildSystemMatrix(mparams);
-            m_assemblyCounter = 0;
+
+            // The assembly may be disabled by the preconditioner, for example during an asynchronous
+            // factorization. In this case, it is tried again the next time.
+            if (l_preconditionerSystem->d_enableAssembly.getValue())
+            {
+                m_assemblyCounter = 0;
+            }
         }
     }
 }

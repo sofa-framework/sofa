@@ -495,6 +495,37 @@ TEST_F(WarpPreconditioner_test, severalAssembledSystems)
     runSteps(6);
 }
 
+/// If the matrix of the preconditioner cannot be assembled when it is due, it is tried again the next
+/// time instead of waiting for assemblingRate steps
+TEST_F(WarpPreconditioner_test, assemblyOfThePreconditionerIsDisabledWhenItIsDue)
+{
+    createScene({false, 1});
+    using MatrixFreeSystem = iterative::PreconditionedMatrixFreeSystem<GraphScatteredMatrix, GraphScatteredVector>;
+    const auto matrixFreeSystem = core::objectmodel::New<MatrixFreeSystem>();
+    matrixFreeSystem->d_assemblingRate.setValue(3);
+    root->addObject(matrixFreeSystem);
+    initScene();
+    if (HasFatalFailure()) return;
+    matrixFreeSystem->l_preconditionerSystem.set(mainSystem.get());
+
+    core::MechanicalParams mparams;
+    const auto runSteps = [&](const int nbSteps)
+    {
+        for (int i = 0; i < nbSteps; ++i)
+        {
+            matrixFreeSystem->buildSystemMatrix(&mparams);
+        }
+        return mainSystem->nbAssemblies;
+    };
+    EXPECT_EQ(runSteps(3), 1);
+    mainSystem->d_enableAssembly.setValue(false);
+    EXPECT_EQ(runSteps(1), 1);
+    mainSystem->d_enableAssembly.setValue(true);
+    EXPECT_EQ(runSteps(1), 2);
+    EXPECT_EQ(runSteps(2), 2);
+    EXPECT_EQ(runSteps(1), 3);
+}
+
 /// The preconditioner matrix is not assembled at each time step, but it must follow the size of the
 /// system
 TEST_F(WarpPreconditioner_test, dofsChangeBetweenAssembliesOfThePreconditioner)
