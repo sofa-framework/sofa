@@ -93,6 +93,9 @@ public :
     /// can be used to solve. False if the last factorization failed (e.g. singular pivot).
     bool isFactorized { false };
 
+    /// Index of the pivot which made the last factorization fail, or -1.
+    int singularPivot { -1 };
+
     /// If the last factorization failed, the reason of the failure. Empty otherwise.
     std::string failureReason;
 };
@@ -133,13 +136,14 @@ inline void CSPARSE_symbolic (int n,int * M_colptr,int * M_rowind,int * colptr,i
  * interpreted as column k.
  * On output, D contains the diagonal factors (see SparseLDLBlockOperations): they must be
  * finalized with SparseLDLBlockOperations::finalizeDiagonal to obtain D^{-1}.
- * Return false if a pivot is singular.
+ * Return -1 if the factorization succeeded, or the index of the first singular pivot.
+ * This function may be called from another thread than the main thread: it must not emit any message.
  */
 template<class Block>
-inline bool CSPARSE_numeric(int n, const int * M_colptr, const int * M_rowind, const Block * M_values,
-                            const int * colptr, int * rowind, Block * values, Block * D,
-                            const int * perm, const int * invperm, const int * Parent,
-                            int * Flag, int * Lnz, int * Pattern, Block * Y)
+inline int CSPARSE_numeric(int n, const int * M_colptr, const int * M_rowind, const Block * M_values,
+                           const int * colptr, int * rowind, Block * values, Block * D,
+                           const int * perm, const int * invperm, const int * Parent,
+                           int * Flag, int * Lnz, int * Pattern, Block * Y)
 {
     using Ops = SparseLDLBlockOperations<Block>;
 
@@ -199,11 +203,10 @@ inline bool CSPARSE_numeric(int n, const int * M_colptr, const int * M_rowind, c
 
         if (!Ops::setDiagonalFactor(D[k], Dk))
         {
-            msg_error("SparseLDLSolver") << "Failed to factorize, D(" << k << "," << k << ") is singular" ;
-            return false;
+            return k;
         }
     }
-    return true;
+    return -1;
 }
 
 template<class TMatrix, class TVector, class TThreadManager>
@@ -335,7 +338,7 @@ protected :
         CSPARSE_symbolic(n,M_colptr,M_rowind,colptr,perm,invperm,Parent,Flag.data(),Lnz.data());
     }
 
-    bool LDL_numeric(int n,
+    int LDL_numeric(int n,
                      const int* M_colptr, const int* M_rowind, const Block* M_values,
                      const int* colptr, int* rowind, Block* values,
                      Block* D, const int* perm, const int* invperm, const int* Parent)
@@ -415,8 +418,9 @@ protected :
         //Numeric Factorization
         {
             SCOPED_TIMER_VARNAME(factorizationTimer, "numeric_factorization");
-            if (!LDL_numeric(data->n, M_colptr, M_rowind, M_values, colptr, rowind, values, D,
-                        data->perm.data(), data->invperm.data(), data->Parent.data()))
+            data->singularPivot = LDL_numeric(data->n, M_colptr, M_rowind, M_values, colptr, rowind, values, D,
+                        data->perm.data(), data->invperm.data(), data->Parent.data());
+            if (data->singularPivot >= 0)
             {
                 // The factorization stopped before the transpose of L (and its pattern, when it
                 // is recomputed) was built: the data are incomplete. The stored pattern of the

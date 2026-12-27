@@ -28,9 +28,10 @@
 #include <sofa/component/statecontainer/MechanicalObject.h>
 #include <sofa/core/ExecParams.h>
 #include <sofa/core/MechanicalParams.h>
-#include <sofa/core/logging/PerComponentLoggingMessageHandler.h>
 #include <sofa/core/objectmodel/DataCallback.h>
+#include <sofa/helper/logging/Message.h>
 #include <sofa/helper/logging/MessageDispatcher.h>
+#include <sofa/helper/logging/MessageHandler.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/linearalgebra/FullVector.h>
@@ -92,7 +93,6 @@ public:
     using Inherit1::d_enableAssembly;
     using Inherit1::d_factorizationInvalidation;
     using Inherit1::d_L_nnz;
-    using Inherit1::d_messageLogCount;
 
 private:
     std::promise<void> m_openGate;
@@ -222,36 +222,64 @@ TEST_F(AsyncSparseLDLSolver_test, assemblyIsNotDisabledForeverIfTheFactorization
     EXPECT_TRUE(isAssemblyEnabled());
 }
 
-/// Data are not thread-safe: they must be modified only from the main thread
-TEST_F(AsyncSparseLDLSolver_test, dataAreModifiedOnlyInTheMainThread)
+/// Data are not thread-safe: they must be modified only from the main thread. The messages of a
+/// component are counted in a Data: they are also concerned, in particular when the factorization fails.
+TEST_F(AsyncSparseLDLSolver_test, noDataNorMessageInAnotherThread)
 {
-    std::atomic<int> nbChanges { 0 };
-    std::atomic<int> nbChangesInAnotherThread { 0 };
+    struct ThreadHandler : helper::logging::MessageHandler
+    {
+        std::thread::id mainThread { std::this_thread::get_id() };
+        std::atomic<int> nbMessages { 0 }, nbMessagesInAnotherThread { 0 };
+        std::string getName() const override { return "ThreadHandler"; }
+        void doProcess(helper::logging::Message& m) override
+        {
+            if (m.type() == helper::logging::Message::Error || m.type() == helper::logging::Message::Warning)
+            {
+                ++nbMessages;
+                nbMessagesInAnotherThread += std::this_thread::get_id() != mainThread;
+            }
+        }
+    } handler;
+    helper::logging::MessageDispatcher::addHandler(&handler);
 
+    std::atomic<int> nbChanges { 0 }, nbChangesInAnotherThread { 0 };
     core::objectmodel::DataCallback callback;
     callback.addInputs({&solver->d_enableAssembly, &solver->d_L_nnz});
     callback.addCallback([&, mainThread = std::this_thread::get_id()]()
     {
         ++nbChanges;
-        if (std::this_thread::get_id() != mainThread)
-        {
-            ++nbChangesInAnotherThread;
-        }
+        nbChangesInAnotherThread += std::this_thread::get_id() != mainThread;
         // the callback is notified again only if the Data are up to date
         solver->d_enableAssembly.getValue();
         solver->d_L_nnz.getValue();
     });
 
-    for (const SReal diagonal : {2, 4, 8})
+    const auto runStep = [this](const SReal diagonal, const SReal offDiagonal)
     {
         beginTimeStep();
         assemble(diagonal);
+        linearSystem->getSystemMatrix()->add(0, 1, offDiagonal);
+        linearSystem->getSystemMatrix()->add(1, 0, offDiagonal);
+        linearSystem->getSystemMatrix()->compress();
         solveAndGetDiagonal();
         solver->waitForFactorization();
-    }
+    };
+    runStep(2, 0);
+    runStep(4, 0);
+    EXPECT_EQ(handler.nbMessages.load(), 0);
+
+    EXPECT_MSG_EMIT(Error, Warning);
+    runStep(0, 0); // empty rows
+    runStep(1, 1); // singular pivot
+    beginTimeStep();
+
+    helper::logging::MessageDispatcher::rmHandler(&handler);
 
     EXPECT_GT(nbChanges.load(), 0);
     EXPECT_EQ(nbChangesInAnotherThread.load(), 0);
+    // a warning for each failure, and an error for the singular pivot
+    EXPECT_EQ(handler.nbMessages.load(), 3);
+    EXPECT_EQ(handler.nbMessagesInAnotherThread.load(), 0);
 }
 
 /// The matrix is read by the asynchronous factorization: it must not be assembled meanwhile
@@ -389,41 +417,6 @@ TEST_F(AsyncSparseLDLSolver_test, invertSystem)
 
     beginTimeStep();
     EXPECT_NEAR(solveAndGetDiagonal(), 4, 1e-12);
-}
-
-/// The messages of a component are counted in a Data: they must be emitted from the main thread
-TEST_F(AsyncSparseLDLSolver_test, messagesAreEmittedInTheMainThread)
-{
-    auto* handler = &helper::logging::MainPerComponentLoggingMessageHandler::getInstance();
-    helper::logging::MessageDispatcher::addHandler(handler);
-
-    beginTimeStep();
-    assemble(2);
-    solveAndGetDiagonal();
-    solver->clearLoggedMessages();
-
-    std::atomic<int> nbChangesInAnotherThread { 0 };
-    core::objectmodel::DataCallback callback;
-    callback.addInputs({&solver->d_messageLogCount});
-    callback.addCallback([&, mainThread = std::this_thread::get_id()]()
-    {
-        if (std::this_thread::get_id() != mainThread)
-        {
-            ++nbChangesInAnotherThread;
-        }
-    });
-
-    // the matrix has empty rows: the factorization fails
-    beginTimeStep();
-    assemble(0);
-    solveAndGetDiagonal();
-    solver->waitForFactorization();
-    EXPECT_EQ(nbChangesInAnotherThread.load(), 0);
-
-    beginTimeStep();
-    EXPECT_EQ(solver->d_messageLogCount.getValue(), 1);
-
-    helper::logging::MessageDispatcher::rmHandler(handler);
 }
 
 /// The matrix must not be assembled during its factorization, even if it is assembled through a

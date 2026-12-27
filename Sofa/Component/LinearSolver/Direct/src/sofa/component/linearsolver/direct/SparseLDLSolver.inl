@@ -185,6 +185,7 @@ bool SparseLDLSolver<TMatrix, TVector, TThreadManager>::factorize(
     // until the factorization succeeds, the data cannot be used to solve the current system
     invertData->isFactorized = false;
     invertData->failureReason.clear();
+    invertData->singularPivot = -1;
 
     if (n == 0)
     {
@@ -215,6 +216,9 @@ template <class TMatrix, class TVector, class TThreadManager>
 void SparseLDLSolver<TMatrix, TVector, TThreadManager>::reportFactorization(const InvertData& invertData)
 {
     this->updateFactorizationInfo(invertData);
+
+    msg_error_when(invertData.singularPivot >= 0) << "Failed to factorize, D("
+        << invertData.singularPivot << "," << invertData.singularPivot << ") is singular";
 
     if (!invertData.failureReason.empty())
     {
