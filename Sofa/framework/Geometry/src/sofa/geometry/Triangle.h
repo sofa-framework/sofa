@@ -289,22 +289,23 @@ struct Triangle
 
         // Work in triangle size unit (the only sqrt): all tolerances below are then relative and compared squared
         const TReal size2 = std::max({ (n1 - n0).norm2(), (n2 - n1).norm2(), (n0 - n2).norm2() });
-        if (size2 <= 0)
+        if (size2 <= 0) // all nodes at the same position: no triangle
             return false;
+
         const TReal invSize = static_cast<TReal>(1) / std::sqrt(size2);
         const sofa::type::fixed_array<Vec3, 3> p = { Vec3(0, 0, 0), (n1 - n0) * invSize, (n2 - n0) * invSize };
         const Vec3 a = (pA - n0) * invSize;
 
         const Vec3 normal = sofa::type::cross(p[1], p[2]);
         const TReal normal2 = sofa::type::dot(normal, normal);
-        if (normal2 <= tol2) // degenerated triangle, thinner than tol: rounding alone exceeds epsilon
-            return false;
+        if (normal2 <= tol2) // flat triangle (height < tol * longest edge): no reliable normal, so no plane to cut in
+            return false; 
 
         // [AB] projected on the triangle plane
         Vec3 ab = (pB - pA) * invSize;
         ab -= normal * (sofa::type::dot(ab, normal) / normal2);
         const TReal ab2 = sofa::type::dot(ab, ab);
-        if (ab2 <= tol2)
+        if (ab2 <= tol2) // AB too short or perpendicular to the plane once projected: no cut direction in the triangle
             return false;
 
         // Side of each node regarding line (AB): triple product = signed distance * |normal| * |AB|, A does not need to be projected.
