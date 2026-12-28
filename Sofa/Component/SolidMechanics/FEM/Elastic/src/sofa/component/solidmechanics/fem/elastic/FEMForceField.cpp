@@ -36,6 +36,11 @@ using sofa::geometry::Tetrahedron;
 using sofa::geometry::Hexahedron;
 using sofa::geometry::Prism;
 using sofa::geometry::Pyramid;
+using sofa::geometry::QuadraticEdge;
+using sofa::geometry::QuadraticTriangle;
+using sofa::geometry::QuadraticQuad;
+using sofa::geometry::QuadraticTetrahedron;
+using sofa::geometry::QuadraticHexahedron;
 
 template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec1Types, Vec1Types, Edge>;
 template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec2Types, Vec1Types, Edge>;
@@ -80,5 +85,15 @@ template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3T
 template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec1Types, Vec3Types, Pyramid>;
 template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec2Types, Vec3Types, Pyramid>;
 template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3Types, Vec3Types, Pyramid>;
+
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec1Types, Vec1Types, QuadraticEdge>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec2Types, Vec2Types, QuadraticEdge>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3Types, Vec3Types, QuadraticEdge>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec2Types, Vec2Types, QuadraticTriangle>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3Types, Vec3Types, QuadraticTriangle>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec2Types, Vec2Types, QuadraticQuad>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3Types, Vec3Types, QuadraticQuad>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3Types, Vec3Types, QuadraticTetrahedron>;
+template class SOFA_COMPONENT_SOLIDMECHANICS_FEM_ELASTIC_API FEMForceField<Vec3Types, Vec3Types, QuadraticHexahedron>;
 
 }

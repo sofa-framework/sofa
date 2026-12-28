@@ -227,6 +227,9 @@ template <class DataTypes, class ElementType>
 void CorotationalFEMForceField<DataTypes, ElementType>::buildStiffnessMatrix(
     sofa::core::behavior::StiffnessMatrix* matrix)
 {
+    if (this->isComponentStateInvalid())
+        return;
+
     auto dfdx = matrix->getForceDerivativeIn(this->sofa::core::behavior::ForceField<DataTypes>::mstate)
         .withRespectToPositionsIn(this->sofa::core::behavior::ForceField<DataTypes>::mstate);
 

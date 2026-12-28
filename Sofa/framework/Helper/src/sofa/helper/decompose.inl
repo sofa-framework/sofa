@@ -1866,48 +1866,16 @@ bool Decompose<Real>::SVD_stable( const type::Mat<2,2,Real> &F, type::Mat<2,2,Re
     case 0: // no null value -> eventually inverted but not degenerate
         U = F * V.multDiagonal( S_1 );
         break;
-    case 1: // 1 null value -> collapsed to an edge -> keeps the valid edge and build 2 orthogonal vectors
+    case 1: // 1 null value -> collapsed to an edge -> keeps the valid edge and build the orthogonal vector
     {
         U = F * V.multDiagonal( S_1 );
-        int min, max; if( S[0] > S[1] ) { min=1; max=0; }
-        else { min=0; max=1; }   // eigen values order
+        const int max = S[0] > S[1] ? 0 : 1; // eigen values order
+        const int min = 1 - max;
 
-        Vec<3,Real> edge0, edge1( U(0,max), U(1,max), U(2,max) ), edge2;
-
-        // check the main direction of edge2 to try to take a not too close arbitrary vector
-        Real abs0 = helper::rabs( edge1[0] );
-        Real abs1 = helper::rabs( edge1[1] );
-        Real abs2 = helper::rabs( edge1[2] );
-        if( abs0 > abs1 )
-        {
-            if( abs0 > abs2 )
-            {
-                edge0[0] = 0; edge0[1] = 1; edge0[2] = 0;
-            }
-            else
-            {
-                edge0[0] = 1; edge0[1] = 0; edge0[2] = 0;
-            }
-        }
-        else
-        {
-            if( abs1 > abs2 )
-            {
-                edge0[0] = 0; edge0[1] = 0; edge0[2] = 1;
-            }
-            else
-            {
-                edge0[0] = 1; edge0[1] = 0; edge0[2] = 0;
-            }
-        }
-
-        edge2 = cross( edge0, edge1 );
-        edge2.normalize();
-        edge0 = cross( edge1, edge2 );
-
-        U(0,min) = edge0[0];
-        U(1,min) = edge0[1];
-        U(2,min) = edge0[2];
+        // rotate the valid edge by 90 degrees, with the sign such that U is a rotation (det(U) = 1)
+        const Real sign = max == 0 ? (Real)1 : (Real)-1;
+        U(0,min) = -sign * U(1,max);
+        U(1,min) =  sign * U(0,max);
 
         break;
     }
