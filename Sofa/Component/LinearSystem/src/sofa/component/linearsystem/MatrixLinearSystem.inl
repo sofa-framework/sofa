@@ -706,6 +706,9 @@ void MatrixLinearSystem<TMatrix, TVector>::cleanLocalMatrices()
     m_geometricStiffness.clear();
     m_mass.clear();
     m_independentContributors.clear();
+
+    // the observers refer to the mass accumulators, which have just been removed
+    m_mappedMassMatrixObservers.clear();
 }
 
 template <class TMatrix, class TVector>
