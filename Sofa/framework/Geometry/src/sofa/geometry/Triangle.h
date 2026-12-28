@@ -281,7 +281,6 @@ struct Triangle
         sofa::type::fixed_array<bool, 3>& crossedEdges, sofa::type::Vec<3, TReal>& edgeCoefs)
     {
         using Vec3 = sofa::type::Vec<3, TReal>;
-        constexpr TReal epsilon = std::numeric_limits<TReal>::epsilon();
         constexpr TReal tol = static_cast<TReal>(EQUALITY_THRESHOLD);
         constexpr TReal tol2 = tol * tol;
 
@@ -298,7 +297,7 @@ struct Triangle
 
         const Vec3 normal = sofa::type::cross(p[1], p[2]);
         const TReal normal2 = sofa::type::dot(normal, normal);
-        if (normal2 <= epsilon * epsilon) // degenerated triangle
+        if (normal2 <= tol2) // degenerated triangle, thinner than tol: rounding alone exceeds epsilon
             return false;
 
         // [AB] projected on the triangle plane

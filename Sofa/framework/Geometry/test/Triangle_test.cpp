@@ -499,4 +499,30 @@ TEST(GeometryTriangle_test, segmentIntersectionInPlane)
     }
 }
 
+TEST(GeometryTriangle_test, segmentIntersectionInPlane_degeneratedAwayFromOrigin)
+{
+    // Collinear nodes in a general direction away from the origin: rounding makes the triangle look slightly thick
+    const sofa::type::Vec3 d(0.3, -0.7, 0.5);
+    const sofa::type::Vec3 side = sofa::type::cross(d, sofa::type::Vec3(0., 0., 1.)).normalized(); // in a plane containing d
+    sofa::type::fixed_array<bool, 3> crossed;
+    sofa::type::Vec3 coefs;
+
+    for (const sofa::type::Vec3& origin : { sofa::type::Vec3(10.3, -7.1, 4.9), sofa::type::Vec3(1000.3, -701.7, 433.9), sofa::type::Vec3(-523.1, 1234.5, -87.3) })
+    {
+        for (const SReal t : { 0.1, 0.3, 0.37, 0.5, 0.61, 0.9 })
+        {
+            SCOPED_TRACE(::testing::Message() << "origin " << origin << ", t " << t);
+            const sofa::type::Vec3 a = origin;
+            const sofa::type::Vec3 b = origin + d;
+            const sofa::type::Vec3 mid = (a + b) * 0.5;
+
+            // flat: rejected
+            EXPECT_FALSE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, origin + d * t, mid - side, mid + side, crossed, coefs));
+
+            // thin but real, height 1e-3 of the size: still accepted
+            EXPECT_TRUE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, origin + d * t + side * (1e-3 * d.norm()), mid - side, mid + side, crossed, coefs));
+        }
+    }
+}
+
 }// namespace sofa
