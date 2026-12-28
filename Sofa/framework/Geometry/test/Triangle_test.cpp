@@ -489,7 +489,12 @@ TEST(GeometryTriangle_test, segmentIntersectionInPlane)
 
         // along edge 2: not considered as crossing it, only its nodes on edges 0 and 1
         EXPECT_TRUE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(-1., 0., 0.) * scale, sofa::type::Vec3(2., 0., 0.) * scale, crossed, coefs));
+        EXPECT_TRUE(crossed[0]);
+        EXPECT_TRUE(crossed[1]);
         EXPECT_FALSE(crossed[2]);
+        EXPECT_EQ(coefs[0], 1.); // node b
+        EXPECT_EQ(coefs[1], 0.); // node a
+        EXPECT_EQ(coefs[2], 0.); // default value
 
         // segment not reaching the triangle
         EXPECT_FALSE(sofa::geometry::Triangle::segmentIntersectionInPlane(a, b, c, sofa::type::Vec3(2., 2., 0.) * scale, sofa::type::Vec3(3., 3., 0.) * scale, crossed, coefs));
