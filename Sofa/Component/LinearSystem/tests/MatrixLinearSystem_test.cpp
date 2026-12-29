@@ -755,3 +755,78 @@ TYPED_TEST(LinearSystemAnimatedMappedMass, precomputedOnceInSimulation)
     sofa::simulation::node::animate(root.get(), 0.01_sreal);
     EXPECT_GT(MappedMassMatrixObserversAccess::nbComputations(*linearSystem), nbComputationsAfterFirstStep);
 }
+
+namespace
+{
+
+/// A component linked to a topology, to be used as a slave
+struct ComponentWithTopologyLink : public sofa::core::objectmodel::BaseComponent
+{
+    SOFA_CLASS(ComponentWithTopologyLink, sofa::core::objectmodel::BaseComponent);
+
+    sofa::Data<int> d_value { initData(&d_value, 0, "value", "a value") };
+    sofa::SingleLink<ComponentWithTopologyLink, sofa::core::topology::BaseMeshTopology,
+        sofa::core::objectmodel::BaseLink::FLAG_STRONGLINK> l_topology { initLink("topology", "a topology") };
+};
+
+}
+
+/**
+ * The slaves of the mass and of the mappings, and the topologies they link to, are cached.
+ * The pre-computed mapped mass matrix must follow the modifications of the links between them.
+ */
+TEST(LinearSystem, MappedMassMatrixObserver_linksModification)
+{
+    using Vec3Types = sofa::defaulttype::Vec3Types;
+    using MechanicalObject = sofa::component::statecontainer::MechanicalObject<Vec3Types>;
+    using MeshTopology = sofa::component::topology::container::constant::MeshTopology;
+
+    const sofa::simulation::Node::SPtr root = sofa::core::objectmodel::New<sofa::simulation::Node>("root");
+    const auto parent = sofa::core::objectmodel::New<MechanicalObject>();
+    root->addObject(parent);
+    const auto child = root->createChild("mapped");
+    const auto mapped = sofa::core::objectmodel::New<MechanicalObject>();
+    child->addObject(mapped);
+    const auto mapping = sofa::core::objectmodel::New<sofa::component::mapping::linear::IdentityMapping<Vec3Types, Vec3Types> >();
+    mapping->setModels(parent.get(), mapped.get());
+    child->addObject(mapping);
+    const auto mass = sofa::core::objectmodel::New<sofa::component::mass::UniformMass<Vec3Types> >();
+    child->addObject(mass);
+
+    sofa::component::linearsystem::MappedMassMatrixObserver<SReal> observer;
+    observer.observe(mass.get());
+    observer.observe(mapped.get());
+    observer.observe(mapping.get());
+
+    // a change is reported once
+    const auto expectChange = [&observer](const std::string& description)
+    {
+        EXPECT_TRUE(observer.hasObservableChanged()) << description;
+        EXPECT_FALSE(observer.hasObservableChanged()) << description;
+    };
+    expectChange("first call");
+
+    auto slave = sofa::core::objectmodel::New<ComponentWithTopologyLink>();
+    mapping->addSlave(slave);
+    expectChange("slave added");
+
+    slave->d_value.setValue(1);
+    expectChange("Data of the slave modified");
+
+    auto topology = sofa::core::objectmodel::New<MeshTopology>();
+    slave->l_topology.set(topology);
+    expectChange("topology linked");
+
+    topology->invalidate(); // increments the revision
+    expectChange("topology modified");
+
+    auto otherTopology = sofa::core::objectmodel::New<MeshTopology>();
+    slave->l_topology.set(otherTopology);
+    topology.reset(); // the previous topology is destroyed
+    expectChange("other topology linked");
+
+    // the slave is destroyed
+    mapping->removeSlave(slave);
+    slave.reset();
+    expectChange("slave removed");
+}

@@ -26,7 +26,6 @@
 #include <sofa/core/behavior/BaseMechanicalState.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <algorithm>
-#include <set>
 
 
 namespace sofa::component::linearsystem
@@ -71,8 +70,15 @@ core::behavior::BaseMechanicalState* MappedMassMatrixObserver<Real>::getObservab
 template <class Real>
 bool MappedMassMatrixObserver<Real>::hasObservableChanged()
 {
+    // searching for the components requires many dynamic_cast: it is done only if a link changed
+    bool hasChanged = false;
+    if (m_newObservables || haveLinksChanged())
+    {
+        hasChanged = updateObservedComponents();
+    }
+
     auto signature = computeSignature();
-    const bool hasChanged = signature != m_signature;
+    hasChanged |= signature != m_signature;
     const bool newObservables = m_newObservables;
     m_signature = std::move(signature);
     m_newObservables = false;
@@ -80,12 +86,82 @@ bool MappedMassMatrixObserver<Real>::hasObservableChanged()
 }
 
 template <class Real>
+bool MappedMassMatrixObserver<Real>::haveLinksChanged() const
+{
+    // The components are visited in the order of m_observedComponents: a slave which has been
+    // removed is never accessed, because the change is detected on its master first.
+    std::size_t linkId = 0;
+    for (const auto* component : m_observedComponents)
+    {
+        for (const auto* link : component->getLinks())
+        {
+            // the size is also compared because the counter is not incremented when a link is cleared
+            if (linkId >= m_linkStates.size()
+                || m_linkStates[linkId] != std::make_pair(link->getCounter(), link->getSize()))
+            {
+                return true;
+            }
+            ++linkId;
+        }
+    }
+    return linkId != m_linkStates.size();
+}
+
+template <class Real>
+bool MappedMassMatrixObserver<Real>::updateObservedComponents()
+{
+    std::vector<core::objectmodel::BaseComponent*> components;
+    std::vector<core::topology::BaseMeshTopology*> topologies;
+    m_linkStates.clear();
+
+    const auto addComponent = [&](const auto& self, core::objectmodel::BaseComponent* component) -> void
+    {
+        components.push_back(component);
+        for (const auto* link : component->getLinks())
+        {
+            m_linkStates.emplace_back(link->getCounter(), link->getSize());
+            for (std::size_t i = 0; i < link->getSize(); ++i)
+            {
+                if (auto* topology = dynamic_cast<core::topology::BaseMeshTopology*>(link->getLinkedBase(i)))
+                {
+                    topologies.push_back(topology);
+                }
+            }
+        }
+        // the slaves (e.g. the mapper of a BarycentricMapping)
+        for (const auto& slave : component->getSlaves())
+        {
+            // the matrix accumulators associated to the components by the linear system are
+            // modified at every assembly, and do not take part in the mapped mass matrix
+            if (!dynamic_cast<core::MatrixAccumulatorInterface*>(slave.get()))
+            {
+                self(self, slave.get());
+            }
+        }
+    };
+
+    if (m_observedMass)
+    {
+        addComponent(addComponent, m_observedMass);
+    }
+    for (auto* mapping : m_mappings)
+    {
+        addComponent(addComponent, mapping);
+    }
+
+    const bool hasChanged = components != m_observedComponents || topologies != m_linkedTopologies;
+    m_observedComponents = std::move(components);
+    m_linkedTopologies = std::move(topologies);
+    return hasChanged;
+}
+
+template <class Real>
 std::vector<std::int64_t> MappedMassMatrixObserver<Real>::computeSignature() const
 {
     std::vector<std::int64_t> signature;
-    std::set<core::topology::BaseMeshTopology*> topologies;
+    signature.reserve(m_signature.size());
 
-    const auto addState = [&signature, &topologies](core::behavior::BaseMechanicalState* state)
+    const auto addState = [&signature](const core::behavior::BaseMechanicalState* state)
     {
         if (!state)
         {
@@ -93,15 +169,26 @@ std::vector<std::int64_t> MappedMassMatrixObserver<Real>::computeSignature() con
         }
         signature.push_back(state->getSize());
         signature.push_back(state->getMatrixSize());
-        if (auto* topology = state->getContext()->getMeshTopology())
+        if (const auto* topology = state->getContext()->getMeshTopology())
         {
-            topologies.insert(topology);
+            signature.push_back(topology->getRevision());
         }
     };
 
-    // the Data of the component and of its slaves (e.g. the mapper of a BarycentricMapping), and
-    // the topologies they link to
-    const auto addComponent = [&signature, &topologies](const auto& self, core::objectmodel::BaseComponent* component) -> void
+    addState(m_mstate);
+    for (auto* mapping : m_mappings)
+    {
+        for (const auto* state : mapping->getMechFrom())
+        {
+            addState(state);
+        }
+        for (const auto* state : mapping->getMechTo())
+        {
+            addState(state);
+        }
+    }
+
+    for (const auto* component : m_observedComponents)
     {
         for (const auto* data : component->getDataFields())
         {
@@ -126,46 +213,9 @@ std::vector<std::int64_t> MappedMassMatrixObserver<Real>::computeSignature() con
             data->updateIfDirty();
             signature.push_back(data->getCounter());
         }
-        for (const auto* link : component->getLinks())
-        {
-            for (std::size_t i = 0; i < link->getSize(); ++i)
-            {
-                if (auto* topology = dynamic_cast<core::topology::BaseMeshTopology*>(link->getLinkedBase(i)))
-                {
-                    topologies.insert(topology);
-                }
-            }
-        }
-        for (const auto& slave : component->getSlaves())
-        {
-            // the matrix accumulators associated to the components by the linear system are
-            // modified at every assembly, and do not take part in the mapped mass matrix
-            if (!dynamic_cast<core::MatrixAccumulatorInterface*>(slave.get()))
-            {
-                self(self, slave.get());
-            }
-        }
-    };
-
-    addState(m_mstate);
-    if (m_observedMass)
-    {
-        addComponent(addComponent, m_observedMass);
-    }
-    for (auto* mapping : m_mappings)
-    {
-        addComponent(addComponent, mapping);
-        for (auto* state : mapping->getMechFrom())
-        {
-            addState(state);
-        }
-        for (auto* state : mapping->getMechTo())
-        {
-            addState(state);
-        }
     }
 
-    for (const auto* topology : topologies)
+    for (const auto* topology : m_linkedTopologies)
     {
         signature.push_back(topology->getRevision());
     }

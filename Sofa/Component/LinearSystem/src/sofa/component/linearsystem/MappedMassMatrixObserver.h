@@ -24,8 +24,10 @@
 #include <sofa/component/linearsystem/config.h>
 #include <sofa/component/linearsystem/MappedMatrix.h>
 #include <sofa/component/linearsystem/matrixaccumulators/BaseAssemblingMatrixAccumulator.h>
+#include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 
@@ -77,6 +79,23 @@ protected:
     std::vector<std::int64_t> computeSignature() const;
 
     std::vector<std::int64_t> m_signature;
+
+    /// Return true if a link of the observed components changed since the last call to
+    /// updateObservedComponents()
+    bool haveLinksChanged() const;
+
+    /// Search for the slaves of the mass and of the mappings, and for the topologies they link to.
+    /// Return true if they are not the same as before.
+    bool updateObservedComponents();
+
+    /// The mass, the mappings and their slaves. A component is always before its slaves.
+    std::vector<core::objectmodel::BaseComponent*> m_observedComponents;
+
+    /// The topologies linked by the observed components
+    std::vector<core::topology::BaseMeshTopology*> m_linkedTopologies;
+
+    /// Counter and size of all the links of the observed components
+    std::vector<std::pair<int, std::size_t> > m_linkStates;
 
     core::behavior::BaseMass* m_observedMass { nullptr };
 
