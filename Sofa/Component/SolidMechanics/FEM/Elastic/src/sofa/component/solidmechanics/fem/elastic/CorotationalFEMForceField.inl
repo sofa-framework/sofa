@@ -294,7 +294,6 @@ SReal CorotationalFEMForceField<DataTypes, ElementType>::getPotentialEnergy(
 
     for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
     {
-        // The rotation is computed for the given positions, which may differ from the positions
         // of the last call to addForce (e.g. in a line search)
         RotationMatrix elementRotation = RotationMatrix::Identity();
         const auto displacement = computeElementDisplacement(elementId, elements[elementId], positionAccessor.ref(), restPositionAccessor.ref(),
