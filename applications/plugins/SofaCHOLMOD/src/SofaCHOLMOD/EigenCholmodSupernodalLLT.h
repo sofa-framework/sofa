@@ -119,6 +119,5 @@ extern template class SOFACHOLMOD_API EigenCholmodSupernodalLLT< sofa::type::Mat
 } // namespace sofacholmod
 
 #ifndef SOFACHOLMOD_EIGENCHOLMODSUPERNODALLLT_CPP
-// The factory singleton is owned by this plugin, see BaseMainEigenSolverFactory.
 extern template class SOFACHOLMOD_API sofa::component::linearsolver::direct::BaseMainEigenSolverFactory<sofacholmod::MainCholmodSupernodalLLTFactory>;
 #endif
