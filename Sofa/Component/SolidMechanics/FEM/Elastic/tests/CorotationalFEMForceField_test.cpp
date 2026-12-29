@@ -304,7 +304,7 @@ using TetrahedronCorotationalFEM = component::solidmechanics::fem::elastic::Coro
 struct CorotationalFEMForceField_test : public BaseSimulationTest
 {
     /// Largest |f + dE/dx| over the degrees of freedom, relative to the largest force
-    double relativeGradientError(const std::string& rotationMethod)
+    SReal relativeGradientError(const std::string& rotationMethod)
     {
         const Vec3Types::VecCoord rest {{0, 0, 0}, {1, 0, 0}, {0, 2, 0}, {0.3, 0.4, 1.5}};
 
@@ -341,7 +341,7 @@ struct CorotationalFEMForceField_test : public BaseSimulationTest
         auto* fem = dynamic_cast<TetrahedronCorotationalFEM*>(instance.root->getObject("fem"));
         EXPECT_NE(fem, nullptr);
         if (!fem)
-            return std::numeric_limits<double>::max();
+            return std::numeric_limits<SReal>::max();
 
         core::MechanicalParams mparams;
         Data<Vec3Types::VecCoord> x;
@@ -351,8 +351,9 @@ struct CorotationalFEMForceField_test : public BaseSimulationTest
         v.setValue(Vec3Types::VecDeriv(deformed.size()));
         fem->addForce(&mparams, f, x, v);
 
-        double maxForce = 0, maxError = 0;
-        const double h = 1e-6;
+        SReal maxForce = 0, maxError = 0;
+        const SReal h = 1e-6_sreal;
+        const auto& forces = f.getValue();
         for (std::size_t i = 0; i < deformed.size(); ++i)
         {
             for (int c = 0; c < 3; ++c)
@@ -361,15 +362,15 @@ struct CorotationalFEMForceField_test : public BaseSimulationTest
                 xp[i][c] += h;
                 xm[i][c] -= h;
                 x.setValue(xp);
-                const double ep = fem->getPotentialEnergy(&mparams, x);
+                const auto ep = fem->getPotentialEnergy(&mparams, x);
                 x.setValue(xm);
-                const double em = fem->getPotentialEnergy(&mparams, x);
-                const double force = f.getValue()[i][c];
+                const auto em = fem->getPotentialEnergy(&mparams, x);
+                const auto force = forces[i][c];
                 maxForce = std::max(maxForce, std::abs(force));
                 maxError = std::max(maxError, std::abs(force + (ep - em) / (2 * h)));
             }
         }
-        EXPECT_GT(maxForce, 1.0); // the tetrahedron is deformed
+        EXPECT_GT(maxForce, 1.0_sreal); // the tetrahedron is deformed
         return maxError / maxForce;
     }
 };
@@ -378,7 +379,7 @@ struct CorotationalFEMForceField_test : public BaseSimulationTest
 /// of the energy with respect to the rotation vanishes: the forces are exactly -dE/dx.
 TEST_F(CorotationalFEMForceField_test, deformationGradientPolarForcesAreTheGradientOfTheEnergy)
 {
-    EXPECT_LT(relativeGradientError("stable_polar_affine"), 1e-6);
+    EXPECT_LT(relativeGradientError("stable_polar_affine"), 1e-6_sreal);
 }
 
 /// The polar decomposition of P^T Q (shape matching) is not the rotation of the deformation
@@ -386,7 +387,7 @@ TEST_F(CorotationalFEMForceField_test, deformationGradientPolarForcesAreTheGradi
 /// also checks that the test above is able to detect an inconsistency.
 TEST_F(CorotationalFEMForceField_test, shapeMatchingPolarForcesAreNotTheGradientOfTheEnergy)
 {
-    EXPECT_GT(relativeGradientError("polar"), 1e-3);
+    EXPECT_GT(relativeGradientError("polar"), 1e-3_sreal);
 }
 
 } // namespace sofa
