@@ -72,6 +72,10 @@ public:
     explicit TriangleSubdivider(TriangleID triangleId, const Triangle& triangle);
     ~TriangleSubdivider();
 
+    /// Owns raw TriangleToAdd pointers, copying would double delete them
+    TriangleSubdivider(const TriangleSubdivider&) = delete;
+    TriangleSubdivider& operator=(const TriangleSubdivider&) = delete;
+
     virtual bool subdivide(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords);
 
     /// Method to add a new @sa PointToAdd into this Triangle Subdivider
@@ -88,6 +92,9 @@ public:
 
 protected:
     PointID localVertexId(PointID vertexIndex);
+
+    /// Check that every point to add is defined by 2 or 3 distinct vertices of this triangle, and that the triangle is not degenerated
+    bool checkInputs(const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords);
 
     sofa::type::Vec3 computePointCoordinates(const PointToAdd* PTA, const sofa::type::fixed_array<sofa::type::Vec3, 3>& triCoords);
 
