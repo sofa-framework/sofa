@@ -28,6 +28,7 @@
 #include <numeric>
 #include <iterator>
 #include <algorithm>
+#include <limits>
 #include <type_traits>
 
 namespace sofa::geometry
@@ -40,6 +41,13 @@ struct Edge
     static constexpr ElementType Element_type = ElementType::EDGE;
 
     Edge() = delete;
+
+    /// sin^2 of the angle below which 2 edges are parallel: EQUALITY_THRESHOLD, raised above the rounding error of T for float
+    template<typename T>
+    static constexpr T parallelThreshold2()
+    {
+        return std::max(static_cast<T>(EQUALITY_THRESHOLD * EQUALITY_THRESHOLD), 100 * std::numeric_limits<T>::epsilon());
+    }
 
     /**
     * @brief	Compute the squared length (or norm) of an edge
@@ -255,7 +263,8 @@ struct Edge
         const T alphaNom = (dCACD * dABCD - dCAAB * dCDCD);
         const T alphaDenom = (dABAB * dCDCD - dABCD * dABCD);
 
-        if (alphaDenom < std::numeric_limits<T>::epsilon()) // alpha == inf, not sure what it means geometrically, colinear?
+        // alphaDenom = |AB|^2 |CD|^2 sin^2(theta): relative test, also catches null edges
+        if (alphaDenom <= parallelThreshold2<T>() * dABAB * dCDCD) // parallel or degenerate
         {
             intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
             return ;
@@ -308,7 +317,8 @@ struct Edge
             const T alphaNom = AC[1] * CD[0] - AC[0] * CD[1];
             const T alphaDenom = AB[1] * CD[0] - AB[0] * CD[1];
 
-            if (std::abs(alphaDenom) < std::numeric_limits<T>::epsilon()) // collinear
+            // alphaDenom = |AB| |CD| sin(theta): relative test compared squared to avoid a sqrt, also catches null edges
+            if (alphaDenom * alphaDenom <= parallelThreshold2<T>() * sofa::type::dot(AB, AB) * sofa::type::dot(CD, CD)) // collinear
             {
                 intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
                 return false;
@@ -340,7 +350,7 @@ struct Edge
 
             if (intersectionBaryCoord[0] < 0 || intersectionBaryCoord[1] < 0 // if alpha or beta < 0 means on the exact same line but no overlap.
                 || intersectionBaryCoord[0] > 1 || intersectionBaryCoord[1] > 1 // if alpha > 1 means intersection but after outside from [AB]
-                || (pY - pX).norm2() > EQUALITY_THRESHOLD ) // if pY and pX are not se same means no intersection.
+                || (pY - pX).norm2() > EQUALITY_THRESHOLD * std::min(sofa::type::dot(AB, AB), sofa::type::dot(CD, CD))) // gap relative to the shorter edge
             {
                 intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
                 return false;
