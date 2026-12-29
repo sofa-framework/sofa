@@ -28,6 +28,7 @@
 #include <numeric>
 #include <iterator>
 #include <algorithm>
+#include <limits>
 #include <type_traits>
 
 namespace sofa::geometry
@@ -40,6 +41,13 @@ struct Edge
     static constexpr ElementType Element_type = ElementType::EDGE;
 
     Edge() = delete;
+
+    /// sin^2 of the angle below which 2 edges are parallel: EQUALITY_THRESHOLD, raised above the rounding error of T for float
+    template<typename T>
+    static constexpr T parallelThreshold2()
+    {
+        return std::max(static_cast<T>(EQUALITY_THRESHOLD * EQUALITY_THRESHOLD), 100 * std::numeric_limits<T>::epsilon());
+    }
 
     /**
     * @brief	Compute the squared length (or norm) of an edge
@@ -256,7 +264,7 @@ struct Edge
         const T alphaDenom = (dABAB * dCDCD - dABCD * dABCD);
 
         // alphaDenom = |AB|^2 |CD|^2 sin^2(theta): relative test, also catches null edges
-        if (alphaDenom <= std::numeric_limits<T>::epsilon() * dABAB * dCDCD) // parallel or degenerate
+        if (alphaDenom <= parallelThreshold2<T>() * dABAB * dCDCD) // parallel or degenerate
         {
             intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
             return ;
@@ -310,8 +318,7 @@ struct Edge
             const T alphaDenom = AB[1] * CD[0] - AB[0] * CD[1];
 
             // alphaDenom = |AB| |CD| sin(theta): relative test compared squared to avoid a sqrt, also catches null edges
-            constexpr T eps = std::numeric_limits<T>::epsilon();
-            if (alphaDenom * alphaDenom <= eps * eps * sofa::type::dot(AB, AB) * sofa::type::dot(CD, CD)) // collinear
+            if (alphaDenom * alphaDenom <= parallelThreshold2<T>() * sofa::type::dot(AB, AB) * sofa::type::dot(CD, CD)) // collinear
             {
                 intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
                 return false;

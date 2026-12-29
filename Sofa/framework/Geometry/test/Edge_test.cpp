@@ -645,4 +645,45 @@ TEST(GeometryEdge_test, closestPointWithEdge3d_scaleInvariant)
     }
 }
 
+// Edges exactly parallel before rounding, in a general direction away from the origin: rounding must not make them crossing.
+TEST(GeometryEdge_test, intersectionWithEdge_parallelWithRounding)
+{
+    const std::array<sofa::type::Vec3d, 3> origins{ { { 0.3, -0.7, 0.1 }, { 1.37, 2.11, -0.53 }, { -12.3, 7.9, 4.1 } } };
+    const std::array<sofa::type::Vec3d, 3> dirs{ { { 0.3, 0.7, 0.2 }, { 1.1, -0.37, 0.83 }, { -0.61, 0.29, 1.3 } } };
+    unsigned int nbrCases = 0;
+    for (const auto& origin : origins)
+    {
+        for (const auto& dir3 : dirs)
+        {
+            const sofa::type::Vec3d d3 = dir3.normalized();
+            const sofa::type::Vec3d side3 = sofa::type::cross(d3, sofa::type::Vec3d(0.2, 0.9, -0.4)).normalized();
+            const sofa::type::Vec2d d2 = sofa::type::Vec2d(dir3[0], dir3[1]).normalized();
+            const sofa::type::Vec2d side2(-d2[1], d2[0]);
+            for (const double length : { 1e-3, 1e-2, 1e-1 })
+            {
+                for (const double offset : { 0.0, 0.3 }) // collinear, or parallel lines
+                {
+                    for (const double shift : { -0.6, 0.1, 0.45, 0.8 })
+                    {
+                        SCOPED_TRACE(::testing::Message() << "origin " << origin << ", dir " << dir3 << ", length " << length << ", offset " << offset << ", shift " << shift);
+                        ++nbrCases;
+
+                        const sofa::type::Vec3d a3 = origin;
+                        const sofa::type::Vec3d c3 = origin + side3 * (offset * length) + d3 * (shift * length);
+                        sofa::type::Vec2d bary(sofa::type::NOINIT);
+                        sofa::geometry::Edge::closestPointWithEdge(a3, a3 + d3 * length, c3, c3 + d3 * (1.3 * length), bary);
+                        EXPECT_EQ(bary[0], 0.);
+                        EXPECT_EQ(bary[1], 0.);
+
+                        const sofa::type::Vec2d a2(origin[0], origin[1]);
+                        const sofa::type::Vec2d c2 = a2 + side2 * (offset * length) + d2 * (shift * length);
+                        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(a2, a2 + d2 * length, c2, c2 + d2 * (1.3 * length), bary));
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(nbrCases, 216u);
+}
+
 }// namespace sofa
