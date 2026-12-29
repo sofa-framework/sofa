@@ -37,6 +37,17 @@
 #include <sofa/core/behavior/MultiVec.h>
 #include <sofa/testing/NumericTest.h>
 
+#include <sofa/component/mapping/linear/IdentityMapping.h>
+#include <sofa/component/mass/UniformMass.h>
+
+#include <sofa/component/integrationscheme/backward/EulerImplicitIntegrationScheme.h>
+#include <sofa/component/linearsolver/direct/SparseLDLSolver.h>
+#include <sofa/component/mass/DiagonalMass.h>
+#include <sofa/component/mass/MeshMatrixMass.h>
+#include <sofa/component/topology/container/constant/MeshTopology.h>
+#include <sofa/simulation/DefaultAnimationLoop.h>
+#include <sofa/simulation/Simulation.h>
+
 TEST(LinearSystem, MatrixSystem_noContext)
 {
     using MatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<SReal>;
@@ -554,4 +565,182 @@ TEST(LinearSystem, MatrixSystem_componentsReplacedBetweenAssemblies)
 
         root->removeObject(forceField);
     }
+}
+
+/**
+ * The mapped mass matrix is pre-computed for a chain of linear mappings.
+ * It must be recomputed when the mass is modified.
+ */
+TEST(LinearSystem, MatrixSystem_precomputedMappedMassFollowsMassModification)
+{
+    using MatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<SReal>;
+    using MatrixSystem = sofa::component::linearsystem::MatrixLinearSystem<MatrixType, sofa::linearalgebra::FullVector<SReal> >;
+
+    const sofa::simulation::Node::SPtr root = sofa::core::objectmodel::New<sofa::simulation::Node>("root");
+
+    const auto linearSystem = sofa::core::objectmodel::New<MatrixSystem>();
+    root->addObject(linearSystem);
+
+    const auto parent = sofa::core::objectmodel::New<sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types> >();
+    root->addObject(parent);
+    parent->resize(2);
+
+    const auto child = root->createChild("mapped");
+
+    const auto mapped = sofa::core::objectmodel::New<sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types> >();
+    child->addObject(mapped);
+    mapped->resize(2);
+
+    const auto mapping = sofa::core::objectmodel::New<sofa::component::mapping::linear::IdentityMapping<sofa::defaulttype::Vec3Types, sofa::defaulttype::Vec3Types> >();
+    mapping->setModels(parent.get(), mapped.get());
+    child->addObject(mapping);
+
+    const auto mass = sofa::core::objectmodel::New<sofa::component::mass::UniformMass<sofa::defaulttype::Vec3Types> >();
+    mass->d_vertexMass.setValue(1_sreal);
+    child->addObject(mass);
+
+    auto mparams = *sofa::core::MechanicalParams::defaultInstance();
+    mparams.setMFactor(1_sreal);
+    mparams.setBFactor(0_sreal);
+    mparams.setKFactor(0_sreal);
+
+    root->init(&mparams);
+
+    const auto checkDiagonal = [&linearSystem](SReal expected)
+    {
+        const MatrixType* matrix = linearSystem->getSystemMatrix();
+        ASSERT_EQ(matrix->rowSize(), 6);
+        ASSERT_EQ(matrix->colSize(), 6);
+        for (sofa::Index i = 0; i < 6; ++i)
+        {
+            for (sofa::Index j = 0; j < 6; ++j)
+            {
+                EXPECT_NEAR(matrix->element(i, j), (i == j) * expected, 1e-12_sreal)
+                    << "with i = " << i << " and j = " << j;
+            }
+        }
+    };
+
+    // assembled several times, as in a simulation, so that any pre-computation has settled
+    for (unsigned int i = 0; i < 3; ++i)
+    {
+        linearSystem->buildSystemMatrix(&mparams);
+        checkDiagonal(1_sreal);
+    }
+
+    mass->d_vertexMass.setValue(3_sreal);
+
+    linearSystem->buildSystemMatrix(&mparams);
+    checkDiagonal(3_sreal);
+}
+
+namespace
+{
+
+using AnimatedMatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<SReal>;
+using AnimatedMatrixSystem = sofa::component::linearsystem::MatrixLinearSystem<AnimatedMatrixType, sofa::linearalgebra::FullVector<SReal> >;
+
+/// Gives access to the observers of the pre-computed mapped mass matrices of a linear system
+struct MappedMassMatrixObserversAccess : public AnimatedMatrixSystem
+{
+    static const auto& get(const AnimatedMatrixSystem& linearSystem)
+    {
+        return linearSystem.*(&MappedMassMatrixObserversAccess::m_mappedMassMatrixObservers);
+    }
+
+    /// The number of times the pre-computed mapped mass matrices have been computed
+    static int nbComputations(const AnimatedMatrixSystem& linearSystem)
+    {
+        int nbComputations = 0;
+        for (const auto& observer : get(linearSystem))
+        {
+            nbComputations += observer->m_invariantProjectedMassMatrix.getCounter();
+        }
+        return nbComputations;
+    }
+};
+
+template<class TMass>
+struct LinearSystemAnimatedMappedMass : public sofa::testing::BaseTest {};
+
+using MappedMasses = ::testing::Types<
+    sofa::component::mass::UniformMass<sofa::defaulttype::Vec3Types>,
+    sofa::component::mass::DiagonalMass<sofa::defaulttype::Vec3Types>,
+    sofa::component::mass::MeshMatrixMass<sofa::defaulttype::Vec3Types>
+>;
+TYPED_TEST_SUITE(LinearSystemAnimatedMappedMass, MappedMasses);
+
+}
+
+/**
+ * The mapped mass matrix is pre-computed for a chain of linear mappings.
+ * In a simulation, it must not be recomputed at each time step (the time steps modify some Data
+ * of the mass, e.g. its bounding box), but it must be when the mass is modified.
+ */
+TYPED_TEST(LinearSystemAnimatedMappedMass, precomputedOnceInSimulation)
+{
+    using Vec3Types = sofa::defaulttype::Vec3Types;
+    using MechanicalObject = sofa::component::statecontainer::MechanicalObject<Vec3Types>;
+
+    const sofa::type::vector<sofa::type::Vec3> positions { {0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1} };
+
+    const sofa::simulation::Node::SPtr root = sofa::core::objectmodel::New<sofa::simulation::Node>("root");
+    root->addObject(sofa::core::objectmodel::New<sofa::simulation::DefaultAnimationLoop>());
+    root->addObject(sofa::core::objectmodel::New<sofa::component::integrationscheme::backward::EulerImplicitIntegrationScheme>());
+
+    const auto linearSystem = sofa::core::objectmodel::New<AnimatedMatrixSystem>();
+    root->addObject(linearSystem);
+    root->addObject(sofa::core::objectmodel::New<sofa::component::linearsolver::direct::SparseLDLSolver<AnimatedMatrixType, sofa::linearalgebra::FullVector<SReal> > >());
+
+    const auto setPositions = [&positions](MechanicalObject& state)
+    {
+        state.resize(positions.size());
+        auto x = state.writePositions();
+        for (std::size_t i = 0; i < positions.size(); ++i)
+        {
+            x[i] = positions[i];
+        }
+    };
+
+    const auto parent = sofa::core::objectmodel::New<MechanicalObject>();
+    root->addObject(parent);
+    setPositions(*parent);
+
+    const auto child = root->createChild("mapped");
+
+    const auto topology = sofa::core::objectmodel::New<sofa::component::topology::container::constant::MeshTopology>();
+    child->addObject(topology);
+    for (const auto& p : positions)
+    {
+        topology->addPoint(p[0], p[1], p[2]);
+    }
+    topology->addTetra(0, 1, 2, 3);
+
+    const auto mapped = sofa::core::objectmodel::New<MechanicalObject>();
+    child->addObject(mapped);
+    setPositions(*mapped);
+
+    const auto mapping = sofa::core::objectmodel::New<sofa::component::mapping::linear::IdentityMapping<Vec3Types, Vec3Types> >();
+    mapping->setModels(parent.get(), mapped.get());
+    child->addObject(mapping);
+
+    const auto mass = sofa::core::objectmodel::New<TypeParam>();
+    mass->d_totalMass.setValue(1_sreal);
+    child->addObject(mass);
+
+    sofa::simulation::node::initRoot(root.get());
+
+    sofa::simulation::node::animate(root.get(), 0.01_sreal);
+    ASSERT_EQ(MappedMassMatrixObserversAccess::get(*linearSystem).size(), 1u);
+    const int nbComputationsAfterFirstStep = MappedMassMatrixObserversAccess::nbComputations(*linearSystem);
+
+    for (unsigned int i = 0; i < 5; ++i)
+    {
+        sofa::simulation::node::animate(root.get(), 0.01_sreal);
+    }
+    EXPECT_EQ(MappedMassMatrixObserversAccess::nbComputations(*linearSystem), nbComputationsAfterFirstStep);
+
+    mass->d_totalMass.setValue(2_sreal);
+    sofa::simulation::node::animate(root.get(), 0.01_sreal);
+    EXPECT_GT(MappedMassMatrixObserversAccess::nbComputations(*linearSystem), nbComputationsAfterFirstStep);
 }

@@ -25,6 +25,8 @@
 #include <sofa/component/linearsystem/MappedMatrix.h>
 #include <sofa/component/linearsystem/matrixaccumulators/BaseAssemblingMatrixAccumulator.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <cstdint>
+#include <vector>
 
 
 namespace sofa::component::linearsystem
@@ -32,7 +34,12 @@ namespace sofa::component::linearsystem
 
 /**
  * Pre-compute the mapped mass matrix assuming it is constant and store it.
- * Support cache invalidation
+ * Support cache invalidation: the mapped mass matrix is recomputed when the size of a state of the
+ * mapping chain changes, when the revision of a topology of a state of the chain, or of a topology
+ * linked by the mass or a mapping, changes (BaseMeshTopology::getRevision()), or when a Data of the
+ * mass or of a mapping (or of one of their slaves, e.g. the mapper of a BarycentricMapping), other
+ * than their bounding box, is modified: a component writing one of its Data at each time step
+ * has its mapped mass matrix recomputed at each time step.
  */
 template<class Real>
 struct MappedMassMatrixObserver
@@ -64,9 +71,16 @@ struct MappedMassMatrixObserver
 
 protected:
 
-    core::DataTracker m_dataTracker;
+    /// Everything the mapped mass matrix depends on, except the positions: sizes of the states,
+    /// revisions of the topologies and counters of the Data of the mass and of the mappings
+    std::vector<std::int64_t> computeSignature() const;
+
+    std::vector<std::int64_t> m_signature;
 
     core::behavior::BaseMass* m_observedMass { nullptr };
+
+    /// The mappings from the state associated to the observable mass, to the top most states
+    std::vector<core::BaseMapping*> m_mappings;
 
     /// The state associated to the observable mass
     core::behavior::BaseMechanicalState* m_mstate { nullptr };
