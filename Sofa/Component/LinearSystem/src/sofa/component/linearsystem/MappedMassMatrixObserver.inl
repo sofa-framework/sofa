@@ -105,10 +105,21 @@ std::vector<std::int64_t> MappedMassMatrixObserver<Real>::computeSignature() con
     {
         for (const auto* data : component->getDataFields())
         {
-            // the bounding box is an output of the component, written at each time step
-            // (UpdateBoundingBoxVisitor)
-            if (data == &component->f_bbox)
+            // the generic Data of a component do not take part in the mapped mass matrix. Moreover,
+            // the bounding box is written at each time step (UpdateBoundingBoxVisitor).
+            if (data == &component->name
+                || data == &component->f_printLog
+                || data == &component->f_tags
+                || data == &component->f_bbox
+                || data == &component->f_listening)
             {
+                continue;
+            }
+            // the component state is compared by value: its counter is also incremented when the
+            // component is renamed (see the constructor of Base)
+            if (data == &component->d_componentState)
+            {
+                signature.push_back(static_cast<std::int64_t>(component->d_componentState.getValue()));
                 continue;
             }
             // a dirty Data has a counter which does not reflect its pending modification

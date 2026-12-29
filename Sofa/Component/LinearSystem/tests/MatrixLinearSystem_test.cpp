@@ -740,6 +740,17 @@ TYPED_TEST(LinearSystemAnimatedMappedMass, precomputedOnceInSimulation)
     }
     EXPECT_EQ(MappedMassMatrixObserversAccess::nbComputations(*linearSystem), nbComputationsAfterFirstStep);
 
+    // the generic Data of the components do not take part in the mapped mass matrix
+    for (sofa::core::objectmodel::BaseComponent* component : std::initializer_list<sofa::core::objectmodel::BaseComponent*>{mass.get(), mapping.get()})
+    {
+        component->setName("renamed_" + component->getName());
+        component->f_printLog.setValue(!component->f_printLog.getValue());
+        component->addTag(sofa::core::objectmodel::Tag("aTag"));
+        component->f_listening.setValue(!component->f_listening.getValue());
+    }
+    sofa::simulation::node::animate(root.get(), 0.01_sreal);
+    EXPECT_EQ(MappedMassMatrixObserversAccess::nbComputations(*linearSystem), nbComputationsAfterFirstStep);
+
     mass->d_totalMass.setValue(2_sreal);
     sofa::simulation::node::animate(root.get(), 0.01_sreal);
     EXPECT_GT(MappedMassMatrixObserversAccess::nbComputations(*linearSystem), nbComputationsAfterFirstStep);

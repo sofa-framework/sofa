@@ -37,9 +37,10 @@ namespace sofa::component::linearsystem
  * Support cache invalidation: the mapped mass matrix is recomputed when the size of a state of the
  * mapping chain changes, when the revision of a topology of a state of the chain, or of a topology
  * linked by the mass or a mapping, changes (BaseMeshTopology::getRevision()), or when a Data of the
- * mass or of a mapping (or of one of their slaves, e.g. the mapper of a BarycentricMapping), other
- * than their bounding box, is modified: a component writing one of its Data at each time step
- * has its mapped mass matrix recomputed at each time step.
+ * mass or of a mapping (or of one of their slaves, e.g. the mapper of a BarycentricMapping) is
+ * modified, other than their generic Data (name, printLog, tags, bbox, listening): a component
+ * writing one of its other Data at each time step has its mapped mass matrix recomputed at each
+ * time step. The component state is compared by value.
  */
 template<class Real>
 struct MappedMassMatrixObserver
