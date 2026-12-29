@@ -21,103 +21,56 @@
 ******************************************************************************/
 #pragma once
 
+#include <sofa/component/linearsystem/MappedMatrix.h>
 #include <sofa/component/linearsystem/matrixaccumulators/AssemblingMatrixAccumulator.h>
-#include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
 
 namespace sofa::component::linearsystem
 {
 
-template<class TReal>
-using LocalMappedMatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<TReal>;
-
 /**
  * Similar to AssemblingMatrixAccumulator but dedicated for mapped components.
- * Instead of writing directly into the global matrix, AssemblingMappedMatrixAccumulator builds explicitly
+ * Instead of writing directly into the global matrix, AssemblingMappedMatrixAccumulator writes into
  * a local matrix, so it can be transformed from the mapped
  * space to the global space, using matrix product with the Jacobian matrix of the mapping.
+ *
+ * The type of the local matrix is unknown from the accumulator.
  */
-template<sofa::core::matrixaccumulator::Contribution c, class TBlockType>
+template<sofa::core::matrixaccumulator::Contribution c>
 class AssemblingMappedMatrixAccumulator : public virtual AssemblingMatrixAccumulator<c>
 {
 public:
     SOFA_CLASS(AssemblingMappedMatrixAccumulator, AssemblingMatrixAccumulator<c>);
     using ComponentType = typename Inherit1::ComponentType;
 
-    using Inherit1::add;
+    void shareMatrix(const std::shared_ptr<MappedMatrix>& m);
 
-    void clear() override;
-
-    void shareMatrix(const std::shared_ptr<LocalMappedMatrixType<TBlockType> >& m);
-
-    const std::shared_ptr<LocalMappedMatrixType<TBlockType> >& getMatrix() const;
+    const std::shared_ptr<MappedMatrix>& getMatrix() const;
 
 protected:
 
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, float value) override;
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, double value) override;
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, const sofa::type::Mat<3, 3, float>& value) override;
-    void add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col, const sofa::type::Mat<3, 3, double>& value) override;
-
-    std::shared_ptr<LocalMappedMatrixType<TBlockType> > m_mappedMatrix;
+    std::shared_ptr<MappedMatrix> m_mappedMatrix;
 
     AssemblingMappedMatrixAccumulator();
 };
 
-
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-void AssemblingMappedMatrixAccumulator<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    float value)
-{
-    m_mappedMatrix->add(row, col, value * this->m_cachedFactor);
-}
-
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-void AssemblingMappedMatrixAccumulator<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    double value)
-{
-    m_mappedMatrix->add(row, col, value * this->m_cachedFactor);
-}
-
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-void AssemblingMappedMatrixAccumulator<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    const sofa::type::Mat<3, 3, float>& value)
-{
-    m_mappedMatrix->add(row, col, value * this->m_cachedFactor);
-}
-
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-void AssemblingMappedMatrixAccumulator<c, TBlockType>::add(const core::matrixaccumulator::no_check_policy&, sofa::SignedIndex row, sofa::SignedIndex col,
-    const sofa::type::Mat<3, 3, double>& value)
-{
-    m_mappedMatrix->add(row, col, value * this->m_cachedFactor);
-}
-
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-void AssemblingMappedMatrixAccumulator<c, TBlockType>::clear()
-{}
-
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-void AssemblingMappedMatrixAccumulator<c, TBlockType>::shareMatrix(
-    const std::shared_ptr<LocalMappedMatrixType<TBlockType>>& m)
+template <sofa::core::matrixaccumulator::Contribution c>
+void AssemblingMappedMatrixAccumulator<c>::shareMatrix(const std::shared_ptr<MappedMatrix>& m)
 {
     m_mappedMatrix = m;
-    this->m_globalMatrix = m_mappedMatrix.get();
+    this->m_globalMatrix = m_mappedMatrix ? m_mappedMatrix->getAssemblyTarget() : nullptr;
 }
 
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-const std::shared_ptr<LocalMappedMatrixType<TBlockType>>& AssemblingMappedMatrixAccumulator<c, TBlockType>::
-getMatrix() const
+template <sofa::core::matrixaccumulator::Contribution c>
+const std::shared_ptr<MappedMatrix>& AssemblingMappedMatrixAccumulator<c>::getMatrix() const
 {
     return m_mappedMatrix;
 }
 
-template <sofa::core::matrixaccumulator::Contribution c, class TBlockType>
-AssemblingMappedMatrixAccumulator<c, TBlockType>::AssemblingMappedMatrixAccumulator()
+template <sofa::core::matrixaccumulator::Contribution c>
+AssemblingMappedMatrixAccumulator<c>::AssemblingMappedMatrixAccumulator()
 : Inherit1()
 {
     this->d_positionInGlobalMatrix.setDisplayed(false); //this inherited Data does not make sense for mapped local matrix
-    this->m_globalMatrix = m_mappedMatrix.get();
 }
-
 
 }

@@ -320,15 +320,12 @@ public:
             traits::vset(*b, bi, bj, 0);
     }
 
-    void add(Index i, Index j, const type::Mat3x3d& _M) override
-    {
-        BaseMatrix::add(i, j, _M);
-    }
-
-    void add(Index i, Index j, const type::Mat3x3f& _M) override
-    {
-        BaseMatrix::add(i, j, _M);
-    }
+    void add(Index i, Index j, const type::Mat2x2d& _M) override { addMatrix(i, j, _M); }
+    void add(Index i, Index j, const type::Mat2x2f& _M) override { addMatrix(i, j, _M); }
+    void add(Index i, Index j, const type::Mat3x3d& _M) override { addMatrix(i, j, _M); }
+    void add(Index i, Index j, const type::Mat3x3f& _M) override { addMatrix(i, j, _M); }
+    void add(Index i, Index j, const type::Mat6x6d& _M) override { addMatrix(i, j, _M); }
+    void add(Index i, Index j, const type::Mat6x6f& _M) override { addMatrix(i, j, _M); }
 
     /**
     * \brief Clear row scalar method. Clear all col of this line.
@@ -1342,6 +1339,47 @@ protected:
 
 
 
+    /**
+    * \brief add a matrix M, its first element being added at the scalar element i, j
+    *
+    * If M is aligned with the blocks, each block is searched only once. Otherwise, all the scalars
+    * are added individually.
+    **/
+    template<sofa::Size L, sofa::Size C, class Real2>
+    void addMatrix(const Index i, const Index j, const type::Mat<L, C, Real2>& M)
+    {
+        if constexpr (NL > 1 && NC > 1 && L % NL == 0 && C % NC == 0)
+        {
+            if (i % NL == 0 && j % NC == 0)
+            {
+                for (sofa::Size blockRow = 0; blockRow < L / NL; ++blockRow)
+                {
+                    for (sofa::Size blockCol = 0; blockCol < C / NC; ++blockCol)
+                    {
+                        const Index bi = i / NL + blockRow;
+                        const Index bj = j / NC + blockCol;
+                        if constexpr (!Policy::StoreLowerTriangularBlock)
+                        {
+                            if (bi > bj)
+                                continue;
+                        }
+
+                        Block& block = *this->wblock(bi, bj, true);
+                        for (sofa::Size r = 0; r < NL; ++r)
+                        {
+                            for (sofa::Size c = 0; c < NC; ++c)
+                            {
+                                traits::vadd(block, r, c, static_cast<Real>(M(blockRow * NL + r, blockCol * NC + c)));
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+        }
+        BaseMatrix::add(i, j, M);
+    }
+
 public:
 
     template<class TBlock2, class TPolicy2>
@@ -1409,12 +1447,6 @@ public:
         // return name.c_str();
     }
 };
-
-
-template<> void SOFA_LINEARALGEBRA_API CompressedRowSparseMatrixMechanical<type::Mat3x3d >::add(Index row, Index col, const type::Mat3x3d& _M);
-template<> void SOFA_LINEARALGEBRA_API CompressedRowSparseMatrixMechanical<type::Mat3x3d >::add(Index row, Index col, const type::Mat3x3f& _M);
-template<> void SOFA_LINEARALGEBRA_API CompressedRowSparseMatrixMechanical<type::Mat3x3f >::add(Index row, Index col, const type::Mat3x3d& _M);
-template<> void SOFA_LINEARALGEBRA_API CompressedRowSparseMatrixMechanical<type::Mat3x3f >::add(Index row, Index col, const type::Mat3x3f& _M);
 
 #if !defined(SOFA_COMPONENT_LINEARSOLVER_COMPRESSEDROWSPARSEMATRIXMECHANICAL_CPP) 
 extern template class SOFA_LINEARALGEBRA_API CompressedRowSparseMatrixMechanical<float>;
