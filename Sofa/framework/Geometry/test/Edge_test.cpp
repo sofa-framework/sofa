@@ -645,6 +645,24 @@ TEST(GeometryEdge_test, closestPointWithEdge3d_scaleInvariant)
     }
 }
 
+TEST(GeometryEdge_test, intersectionWithEdge3d_shortEdgeLongSegment)
+{
+    using V = sofa::type::Vec3d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        type::Vec2d bary(type::NOINIT);
+
+        // edge of length 0.01 passing 0.05 away from a segment of length 100: the gap is 5 times the short edge
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(-50, 0, 0) * s, V(50, 0, 0) * s, V(0, -0.005, 0.05) * s, V(0, 0.005, 0.05) * s, bary));
+
+        // same edge 1e-6 away: 1e-4 of the short edge, in contact
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(-50, 0, 0) * s, V(50, 0, 0) * s, V(0, -0.005, 1e-6) * s, V(0, 0.005, 1e-6) * s, bary));
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+    }
+}
+
 // Edges exactly parallel before rounding, in a general direction away from the origin: rounding must not make them crossing.
 TEST(GeometryEdge_test, intersectionWithEdge_parallelWithRounding)
 {

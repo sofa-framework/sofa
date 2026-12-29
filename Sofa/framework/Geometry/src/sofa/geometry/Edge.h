@@ -350,7 +350,7 @@ struct Edge
 
             if (intersectionBaryCoord[0] < 0 || intersectionBaryCoord[1] < 0 // if alpha or beta < 0 means on the exact same line but no overlap.
                 || intersectionBaryCoord[0] > 1 || intersectionBaryCoord[1] > 1 // if alpha > 1 means intersection but after outside from [AB]
-                || (pY - pX).norm2() > EQUALITY_THRESHOLD * std::max(sofa::type::dot(AB, AB), sofa::type::dot(CD, CD))) // gap relative to the edge size
+                || (pY - pX).norm2() > EQUALITY_THRESHOLD * std::min(sofa::type::dot(AB, AB), sofa::type::dot(CD, CD))) // gap relative to the shorter edge
             {
                 intersectionBaryCoord = sofa::type::Vec<2, T>(0, 0);
                 return false;
