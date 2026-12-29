@@ -21,7 +21,6 @@
 ******************************************************************************/
 #include <sofa/component/topology/container/dynamic/TriangleSubdividers.h>
 #include <algorithm>
-#include <limits>
 
 namespace sofa::component::topology::container::dynamic
 {
@@ -50,8 +49,9 @@ bool TriangleSubdivider::checkInputs(const sofa::type::fixed_array<sofa::type::V
     if (!m_points.empty())
     {
         const SReal areaFull = geometry::Triangle::area(triCoords[0], triCoords[1], triCoords[2]);
-        const SReal maxLength = std::max({ (triCoords[1] - triCoords[0]).norm(), (triCoords[2] - triCoords[1]).norm(), (triCoords[0] - triCoords[2]).norm() });
-        if (areaFull <= std::numeric_limits<SReal>::epsilon() * maxLength * maxLength)
+        const SReal maxLength2 = std::max({ (triCoords[1] - triCoords[0]).norm2(), (triCoords[2] - triCoords[1]).norm2(), (triCoords[0] - triCoords[2]).norm2() });
+        // Flat if its height (2*area/maxLength) is below EQUALITY_THRESHOLD relative to its longest edge
+        if (2 * areaFull <= EQUALITY_THRESHOLD * maxLength2)
         {
             msg_error("TriangleSubdivider") << "Triangle " << m_triangleId << " is degenerated, it can't be subdivided.";
             return false;

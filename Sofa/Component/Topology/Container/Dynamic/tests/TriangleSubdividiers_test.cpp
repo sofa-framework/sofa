@@ -508,6 +508,29 @@ bool TriangleSubdividers_test::testSubdivider_invalidInputs()
         EXPECT_FALSE(subdivider0.subdivide({ triToTest.triCoords[0], triToTest.triCoords[0], triToTest.triCoords[2] }));
     }
 
+    // Flat triangles away from the origin are degenerated, thin but valid ones are still subdivided
+    const sofa::type::Vec3 origins[] = { { 10.3, 9.7, 10.1 }, { 1000.3, 999.1, 1001.7 }, { -523.0, 1234.0, -87.0 } };
+    const sofa::type::Vec3 dirs[] = { { 0.3, 0.7, 0.2 }, { 1.1, -0.37, 0.83 }, { -0.61, 0.29, 1.3 } };
+    for (const auto& origin : origins)
+    {
+        for (const auto& dir : dirs)
+        {
+            for (const SReal t : { 0.1_sreal, 0.3_sreal, 0.37_sreal, 0.5_sreal, 0.61_sreal, 0.9_sreal })
+            {
+                EXPECT_MSG_EMIT(Error);
+                TriangleSubdivider subdivider0(triToTest.triId, triToTest.tri);
+                subdivider0.addPoint(std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1] }, coefs));
+                EXPECT_FALSE(subdivider0.subdivide({ origin, origin + dir, origin + dir * t })) << "origin " << origin << ", dir " << dir << ", t " << t;
+            }
+
+            const sofa::type::Vec3 normal = dir.cross(sofa::type::Vec3(0.2, 0.9, -0.4)).normalized();
+            TriangleSubdivider subdividerThin(triToTest.triId, triToTest.tri);
+            subdividerThin.addPoint(std::make_shared<PointToAdd>(nbrP, sofa::type::vector<PointID>{ triToTest.tri[0], triToTest.tri[1] }, coefs));
+            EXPECT_TRUE(subdividerThin.subdivide({ origin, origin + dir, origin + dir * 0.37_sreal + normal * (1e-3_sreal * dir.norm()) })) << "origin " << origin << ", dir " << dir;
+            EXPECT_EQ(subdividerThin.getTrianglesToAdd().size(), 2);
+        }
+    }
+
     // Point snapped on a vertex which is not part of the triangle
     {
         EXPECT_MSG_EMIT(Error);
