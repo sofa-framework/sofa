@@ -893,6 +893,67 @@ TEST_F(TriangleIncisionPath_test, incision_endSnapping)
     }
 }
 
+/// Cut close to a column of vertices, snapped on it: it runs along the mesh edges and must stop at its start and end points,
+/// snapped in the middle of the first and last edges
+TEST_F(TriangleIncisionPath_test, incision_snappedAlongEdges)
+{
+    Failures f;
+    for (const Real offset : { 0.03, -0.03 })
+    {
+        for (const bool reversed : { false, true })
+        {
+            ASSERT_TRUE(load("mesh/plane_128_triangles.obj"));
+            m_topo->d_checkTopology.setValue(true);
+            // the mesh is a grid of step 0.5 in the plane y=0, moved to z=0
+            auto* mstate = m_scene->getNode()->get<sofa::core::behavior::MechanicalState<sofa::defaulttype::Vec3Types>>(sofa::core::objectmodel::BaseContext::SearchDown);
+            auto* data = mstate->write(sofa::core::vec_id::write_access::position);
+            for (auto& p : *data->beginEdit())
+                p = Vec3(p[2], p[0], p[1]);
+            data->endEdit();
+
+            const Vec3 A(reversed ? 1.83 : -1.66, offset, 0), B(reversed ? -1.66 : 1.83, offset, 0);
+            const Index ta = locate(A), tb = locate(B);
+            ASSERT_NE(ta, sofa::InvalidID);
+            ASSERT_NE(tb, sofa::InvalidID);
+            const Index nbrPoints = m_topo->getNbPoints();
+            Real area = 0;
+            for (Index t = 0; t < m_topo->getNbTriangles(); ++t)
+                area += m_geo->computeTriangleArea(t);
+
+            const std::string context = "offset " + std::to_string(offset) + (reversed ? ", reversed" : "");
+            const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, 0.9, 0.75);
+            // start, 7 vertices, end
+            if (ptas.size() != 9) { f.add("nbr path points " + std::to_string(ptas.size()), context); continue; }
+
+            std::string err;
+            for (std::size_t i = 0; i < ptas.size(); ++i)
+            {
+                const bool isEnd = (i == 0 || i + 1 == ptas.size());
+                if ((ptas[i]->getIdClone() == sofa::InvalidID) != isEnd)
+                    err = "path point " + std::to_string(i) + (isEnd ? " split" : " not split");
+            }
+            for (const bool start : { true, false })
+            {
+                const auto& pta = start ? ptas.front() : ptas.back();
+                Vec3 P;
+                for (std::size_t k = 0; k < pta->getAncestors().size(); ++k)
+                    P += pos(pta->getAncestors()[k]) * pta->getCoefs()[k];
+                // on the edge y=0, moved by the snapping by less than the offset along it
+                if (std::abs(P[1]) > 1e-9 || std::abs(P[0] - (start ? A : B)[0]) > std::abs(offset))
+                    err = std::string(start ? "start" : "end") + " point at the wrong place";
+            }
+            if (!err.empty()) { f.add(err, context); continue; }
+
+            m_geo->InciseAlongPath(A, B, ta, tb, ptas);
+            err = checkIncision(*this, A, B, ptas, nbrPoints, area, false);
+            if (!err.empty()) f.add(err, context);
+            EXPECT_EQ(m_topo->getNbPoints(), 90u) << context;
+            EXPECT_EQ(m_topo->getNbTriangles(), 132u) << context;
+        }
+    }
+    EXPECT_EQ(f.count, 0) << "over 4 cuts";
+}
+
 /// One benchmark cut between the centers of 2 triangles of plane_128_triangles, and the mesh expected after the cut
 struct CutScenario
 {
