@@ -192,14 +192,20 @@ struct CompressedMappedMatrixTraits
         return matrix.colsValue.empty() && matrix.btemp.empty();
     }
 
-    // after compression, rowIndex and colsIndex list every non-empty row and column
+    // After compression, rowIndex and colsIndex list every non-empty row and column. But rowIndex
+    // also lists the empty rows once the matrix has been projected (see
+    // CompressedRowSparseMatrix::fullRows). They are skipped: the visited rows must depend only on the
+    // contributions.
 
     template<class Visitor>
     static void visitRows(const Storage& matrix, const Visitor& visitor)
     {
-        for (const auto row : matrix.rowIndex)
+        for (std::size_t rowId = 0; rowId < matrix.rowIndex.size(); ++rowId)
         {
-            visitor(row * static_cast<sofa::SignedIndex>(BlockSize));
+            if (matrix.rowBegin[rowId] != matrix.rowBegin[rowId + 1])
+            {
+                visitor(matrix.rowIndex[rowId] * static_cast<sofa::SignedIndex>(BlockSize));
+            }
         }
     }
 

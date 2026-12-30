@@ -22,12 +22,19 @@
 #pragma once
 #include <sofa/component/linearsystem/MatrixProjectionMethod.h>
 #include <sofa/simulation/ParallelSparseMatrixProduct.h>
+#include <array>
 
 namespace sofa::component::linearsystem
 {
 
 /**
  * Matrix projection method computing the matrix projection taking advantage of the constant sparsity pattern
+ *
+ * The first projection records the positions of the values to multiply together. The next ones reuse them as long as the
+ * sparsity patterns of the matrix to project and of the Jacobian matrices do not change. Otherwise, they are recorded
+ * again, which is slower than a regular matrix product. @MatrixProjectionMethod is therefore more appropriate if the
+ * sparsity patterns change often, or if the mapped state has several top most parents: the matrix is projected on each
+ * pair of parents, and the sparsity patterns of their Jacobian matrices are different.
  */
 template<class TMatrix>
 class ConstantSparsityProjectionMethod : public MatrixProjectionMethod<TMatrix>
@@ -61,6 +68,18 @@ protected:
 
     std::unique_ptr<linearalgebra::SparseMatrixProduct< K_Type, J_Type, KJ_Type> > m_matrixProductKJ;
     std::unique_ptr<linearalgebra::SparseMatrixProduct< JT_Type, KJ_Type, JTKJ_Type> > m_matrixProductJTKJ;
+
+    /// Invalidate the products if they have been recorded for other sparsity patterns
+    void invalidateProductsIfPatternChanged(const Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1);
+
+    struct SparsityPattern
+    {
+        typename JacobianMatrix::VecIndex rowBegin;
+        typename JacobianMatrix::VecIndex colsIndex;
+    };
+
+    /// Sparsity patterns of K, J0 and J1 for which the products have been recorded
+    std::array<SparsityPattern, 3> m_sparsityPatterns;
 };
 
 #if !defined(SOFA_COMPONENT_LINEARSYSTEM_CONSTANTSPARSITYPROJECTIONMETHOD_CPP)
