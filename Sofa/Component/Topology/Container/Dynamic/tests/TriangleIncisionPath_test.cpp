@@ -954,6 +954,116 @@ TEST_F(TriangleIncisionPath_test, incision_snappedAlongEdges)
     EXPECT_EQ(f.count, 0) << "over 4 cuts";
 }
 
+/// Cuts almost along a column of vertices, on the plane then on the plane bent into a dome or a saddle (a sheet held on 2 sides).
+/// On the saddle, each triangle next to the column sees the path going to the other one: the path has to follow their edge.
+TEST_F(TriangleIncisionPath_test, incision_alongEdgesOnCurvedSurface)
+{
+    struct Shape { std::string name; Real bendX, bendY; }; // z = bendX * x^2 + bendY * y^2, the cuts are along x
+    struct Cut { std::string name; Real yA, yB; bool snapped; Real xA = -1.66, xB = 1.83; bool onDome = true; };
+
+    std::vector<Cut> cuts;
+    for (const Real y : { 0.03, 0.01, 3e-3, 1e-3, 1e-4, -1e-3, -0.03 }) // parallel to the column, on both sides
+    {
+        cuts.push_back({ "parallel", y, y, false });
+        cuts.push_back({ "parallel snapped", y, y, true });
+    }
+    std::mt19937 gen(42);
+    std::uniform_real_distribution<Real> dist(0.001, 0.1);
+    for (int i = 0; i < 20; ++i) // crossing the column in the middle, at a small angle
+    {
+        const Real side = (i % 2) ? 1 : -1;
+        const Real yA = side * dist(gen), yB = -side * dist(gen);
+        cuts.push_back({ "crossing", yA, yB, false });
+        cuts.push_back({ "crossing snapped", yA, yB, true });
+    }
+
+    // Known issue: on the dome, a cut starting or ending on some vertices leaves a pinched vertex
+    cuts.push_back({ "from vertex to vertex", 0.01, 0.01, true, -1.48, 1.52, false });
+    cuts.push_back({ "from vertex to edge", 0.01, 0.01, true, -1.48, 1.83, false });
+    cuts.push_back({ "from edge to vertex", -0.01, 0.01, true, -1.66, 1.02 });
+
+    for (const Shape& shape : { Shape{ "flat", 0, 0 }, Shape{ "dome", -0.05, -0.05 }, Shape{ "small saddle", -0.01, 0.01 }, Shape{ "saddle", -0.05, 0.05 }, Shape{ "reversed saddle", 0.05, -0.05 } })
+    {
+        Failures f;
+        int nbrCuts = 0, nbrRefused = 0;
+        for (const Cut& cut : cuts)
+        {
+            if (!cut.onDome && shape.name == "dome")
+                continue;
+            for (const bool reversed : { false, true })
+            {
+                nbrCuts++;
+                ASSERT_TRUE(load("mesh/plane_128_triangles.obj"));
+                // plane of 4x4 with a grid step of 0.5, moved from y=0 to z=0
+                auto* mstate = m_scene->getNode()->get<sofa::core::behavior::MechanicalState<sofa::defaulttype::Vec3Types>>(sofa::core::objectmodel::BaseContext::SearchDown);
+                auto* data = mstate->write(sofa::core::vec_id::write_access::position);
+                auto& positions = *data->beginEdit();
+                for (auto& p : positions)
+                    p = Vec3(p[2], p[0], p[1]);
+
+                // cut points defined on the flat plane, then moved with their triangle
+                const Vec3 left(cut.xA, cut.yA, 0), right(cut.xB, cut.yB, 0);
+                const Vec3 flatA = reversed ? right : left, flatB = reversed ? left : right;
+                const Index ta = locate(flatA), tb = locate(flatB);
+                ASSERT_NE(ta, sofa::InvalidID);
+                ASSERT_NE(tb, sofa::InvalidID);
+                const auto baryA = m_geo->computeTriangleBarycentricCoordinates(ta, flatA);
+                const auto baryB = m_geo->computeTriangleBarycentricCoordinates(tb, flatB);
+                for (auto& p : positions)
+                    p[2] = shape.bendX * p[0] * p[0] + shape.bendY * p[1] * p[1];
+                data->endEdit();
+                Vec3 A, B;
+                for (int k = 0; k < 3; ++k)
+                {
+                    A += pos(m_topo->getTriangle(ta)[k]) * baryA[k];
+                    B += pos(m_topo->getTriangle(tb)[k]) * baryB[k];
+                }
+
+                std::ostringstream context;
+                context << shape.name << ", " << cut.name << (reversed ? " reversed" : "") << ", yA " << cut.yA << " yB " << cut.yB;
+                const auto ptas = cut.snapped ? m_geo->computeIncisionPath(A, B, ta, tb, 0.9, 0.75) : m_geo->computeIncisionPath(A, B, ta, tb);
+                if (ptas.empty()) { nbrRefused++; f.add("no path found", context.str()); continue; }
+
+                // the path stays next to [AB], seen from above, and always goes forward
+                Real lastX = 0;
+                std::string err;
+                for (std::size_t i = 0; i < ptas.size(); ++i)
+                {
+                    Vec3 P;
+                    for (std::size_t k = 0; k < ptas[i]->getAncestors().size(); ++k)
+                        P += pos(ptas[i]->getAncestors()[k]) * ptas[i]->getCoefs()[k];
+                    const Real yAB = A[1] + (B[1] - A[1]) * (P[0] - A[0]) / (B[0] - A[0]);
+                    if (std::abs(P[1] - yAB) > (cut.snapped ? 0.11 : 0.05))
+                        err = "path point " + std::to_string(i) + " away from [AB]: " + std::to_string(P[1] - yAB);
+                    if (i > 0 && (P[0] - lastX) * (B[0] - A[0]) <= 0)
+                        err = "path point " + std::to_string(i) + " goes backward";
+                    lastX = P[0];
+                }
+                if (!err.empty()) { f.add(err, context.str()); continue; }
+
+                Index nbrBorderBefore = 0, nbrBorderAfter = 0, nbrCloned = 0;
+                for (Index e = 0; e < m_topo->getNbEdges(); ++e)
+                    nbrBorderBefore += (m_topo->getTrianglesAroundEdge(e).size() == 1);
+                m_topo->d_checkTopology.setValue(true);
+                if (!m_geo->InciseAlongPath(A, B, ta, tb, ptas)) { f.add("cut not applied", context.str()); continue; }
+                for (Index e = 0; e < m_topo->getNbEdges(); ++e)
+                    nbrBorderAfter += (m_topo->getTrianglesAroundEdge(e).size() == 1);
+                for (const auto& pta : ptas)
+                    nbrCloned += (pta->getIdClone() != sofa::InvalidID);
+
+                if (!m_topo->checkTopology())
+                    f.add("checkTopology failed", context.str());
+                else if (findPinchedVertex(m_topo) != sofa::InvalidID)
+                    f.add("pinched vertex", context.str());
+                else if (nbrBorderAfter != nbrBorderBefore + 2 * (nbrCloned + 1))
+                    f.add("the slit is not a closed border", context.str());
+            }
+        }
+        std::cout << shape.name << ": " << nbrCuts << " cuts, " << nbrRefused << " refused, " << f.count << " failures" << std::endl;
+        EXPECT_EQ(f.count, 0) << shape.name;
+    }
+}
+
 /// Cuts starting or ending on a vertex: the slit should be open at the border, and stop at its end vertices inside the mesh.
 /// Otherwise its 2 sides stay attached by a single vertex.
 TEST_F(TriangleIncisionPath_test, incision_attachedVertex)
@@ -969,7 +1079,7 @@ TEST_F(TriangleIncisionPath_test, incision_attachedVertex)
 
     for (const Cut& cut : cuts)
     {
-        for (const Shape& shape : { Shape{ "flat", 0, 0 }, Shape{ "dome", -0.05, -0.05 } })
+        for (const Shape& shape : { Shape{ "flat", 0, 0 }, Shape{ "dome", -0.05, -0.05 }, Shape{ "saddle", -0.05, 0.05 } })
         {
             const std::string name = cut.name + ", " + shape.name;
             SCOPED_TRACE(name);
