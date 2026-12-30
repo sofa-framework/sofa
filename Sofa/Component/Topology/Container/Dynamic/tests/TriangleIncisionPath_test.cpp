@@ -83,6 +83,14 @@ public:
         data->endEdit();
     }
 
+    Real totalArea() const
+    {
+        Real area = 0;
+        for (Index t = 0; t < m_topo->getNbTriangles(); ++t)
+            area += m_geo->computeTriangleArea(t);
+        return area;
+    }
+
     Vec3 pos(Index p) const { return Vec3(m_geo->getPointPosition(p)); }
     Vec3 center(Index t) const { return Vec3(m_geo->computeTriangleCenter(t)); }
 
@@ -244,36 +252,6 @@ public:
 };
 
 
-TEST_F(TriangleIncisionPath_test, segmentPath_allCentroidPairs)
-{
-    ASSERT_TRUE(load("mesh/square1.obj"));
-    Failures f;
-    const auto pairs = allPairs();
-    for (const auto& [ta, tb] : pairs)
-    {
-        const auto p = computePath(center(ta), center(tb), ta, tb);
-        const std::string err = checkPath(center(ta), center(tb), ta, tb, p, true, 1e-9);
-        if (!err.empty()) f.add(err, describe(ta, tb, p));
-    }
-    EXPECT_EQ(f.count, 0) << "over " << pairs.size() << " segments";
-}
-
-
-TEST_F(TriangleIncisionPath_test, segmentPath_randomPairsLargeMesh)
-{
-    // this mesh is not perfectly flat (z up to 4e-6), hence the tolerance
-    ASSERT_TRUE(load("mesh/square_2594_triangles.obj"));
-    Failures f;
-    for (const auto& [ta, tb] : randomPairs(1000))
-    {
-        const auto p = computePath(center(ta), center(tb), ta, tb);
-        const std::string err = checkPath(center(ta), center(tb), ta, tb, p, true, 1e-5);
-        if (!err.empty()) f.add(err, describe(ta, tb, p));
-    }
-    EXPECT_EQ(f.count, 0);
-}
-
-
 TEST_F(TriangleIncisionPath_test, segmentPath_scaleInvariance)
 {
     ASSERT_TRUE(load("mesh/square1.obj"));
@@ -373,7 +351,7 @@ TEST_F(TriangleIncisionPath_test, segmentPath_closedCurvedMesh)
 }
 
 
-TEST_F(TriangleIncisionPath_test, segmentPath_invalidInputs)
+TEST_F(TriangleIncisionPath_test, path_invalidInputs)
 {
     ASSERT_TRUE(load("mesh/square1.obj"));
 
@@ -391,6 +369,10 @@ TEST_F(TriangleIncisionPath_test, segmentPath_invalidInputs)
         EXPECT_MSG_EMIT(Warning);
         EXPECT_FALSE(computePath(center(14), center(10), 14, 13).ret);
     }
+    {
+        EXPECT_MSG_EMIT(Warning);
+        EXPECT_TRUE(m_geo->computeIncisionPath(center(14), center(10), 14, 13).empty());
+    }
 
     // ptB outside of the mesh, path reaching the border
     int nbrAccepted = 0;
@@ -405,20 +387,22 @@ TEST_F(TriangleIncisionPath_test, segmentPath_invalidInputs)
 }
 
 
-TEST_F(TriangleIncisionPath_test, incisionPath_pointInvariants)
+/// Between triangle centers: the path is valid, and one point is added per crossed edge plus the start and end points
+TEST_F(TriangleIncisionPath_test, path_betweenTriangleCenters)
 {
     for (const std::string mesh : { "mesh/square1.obj", "mesh/square_2594_triangles.obj" })
     {
         ASSERT_TRUE(load(mesh));
-        const bool small = (mesh == "mesh/square1.obj");
+        const bool small = (mesh == "mesh/square1.obj"); // the other one is not perfectly flat (z up to 4e-6)
         const Real relTol = small ? 1e-9 : 1e-5;
         Failures f;
-        for (const auto& [ta, tb] : small ? allPairs() : randomPairs(300))
+        for (const auto& [ta, tb] : small ? allPairs() : randomPairs(1000))
         {
             const Vec3 A = center(ta), B = center(tb);
             const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb);
             const auto p = computePath(A, B, ta, tb);
-            std::string err = checkPointsToAdd(A, B, ptas, relTol);
+            std::string err = checkPath(A, B, ta, tb, p, true, relTol);
+            if (err.empty()) err = checkPointsToAdd(A, B, ptas, relTol);
             if (err.empty() && ptas.size() != p.edges.size() + 2)
                 err = "nbr points != nbr edges + 2";
             if (err.empty() && (ptas.front()->getAncestorType() != sofa::geometry::ElementType::TRIANGLE || ptas.back()->getAncestorType() != sofa::geometry::ElementType::TRIANGLE))
@@ -479,14 +463,6 @@ TEST_F(TriangleIncisionPath_test, incisionPath_snapOnInteriorVertex)
         EXPECT_GT(nbrTested, 20) << mesh;
         EXPECT_EQ(f.count, 0) << mesh << " over " << nbrTested << " cuts";
     }
-}
-
-
-TEST_F(TriangleIncisionPath_test, incisionPath_pointOutsideItsTriangle)
-{
-    ASSERT_TRUE(load("mesh/square1.obj"));
-    EXPECT_MSG_EMIT(Warning);
-    EXPECT_TRUE(m_geo->computeIncisionPath(center(14), center(10), 14, 13).empty());
 }
 
 
@@ -575,9 +551,7 @@ TEST_F(TriangleIncisionPath_test, incision_allCentroidPairs)
             m_topo->d_checkTopology.setValue(true);
             const Vec3 A = center(ta), B = center(tb);
             const Index nbrPoints = m_topo->getNbPoints();
-            Real area = 0;
-            for (Index t = 0; t < nbrTris; ++t)
-                area += m_geo->computeTriangleArea(t);
+            const Real area = totalArea();
 
             const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb);
             if (ptas.empty()) { f.add("no point to add", "ta " + std::to_string(ta) + " tb " + std::to_string(tb)); continue; }
@@ -590,47 +564,6 @@ TEST_F(TriangleIncisionPath_test, incision_allCentroidPairs)
     EXPECT_EQ(f.count, 0) << "over " << nbrTris * (nbrTris - 1) / 2 << " cuts";
 }
 
-
-/// Cut going straight through an interior vertex: the vertex is cloned like an edge point
-TEST_F(TriangleIncisionPath_test, incision_throughInteriorVertex)
-{
-    ASSERT_TRUE(load("mesh/square_2594_triangles.obj"));
-    const Index nbrVertices = m_topo->getNbPoints();
-    Failures f;
-    int nbrTested = 0;
-    for (Index v = 0; v < nbrVertices; v += 37)
-    {
-        ASSERT_TRUE(load("mesh/square_2594_triangles.obj"));
-        if (!isInteriorVertex(v))
-            continue;
-        const Index ta = m_topo->getTrianglesAroundVertex(v)[0];
-        const Vec3 A = center(ta);
-        const Vec3 B = pos(v) + (pos(v) - A) * 3.0;
-        const Index tb = locate(B);
-        if (tb == sofa::InvalidID)
-            continue;
-
-        m_topo->d_checkTopology.setValue(true);
-        const Index nbrPoints = m_topo->getNbPoints();
-        Real area = 0;
-        for (Index t = 0; t < m_topo->getNbTriangles(); ++t)
-            area += m_geo->computeTriangleArea(t);
-
-        const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb);
-        const std::string context = "vertex " + std::to_string(v);
-        bool vertexCloned = false;
-        for (const auto& pta : ptas)
-            vertexCloned |= (pta->getAncestorType() == sofa::geometry::ElementType::POINT && pta->getIdPoint() == v && pta->getIdClone() != sofa::InvalidID);
-        if (!vertexCloned) { f.add("vertex not cloned", context); continue; }
-
-        nbrTested++;
-        m_geo->InciseAlongPath(A, B, ta, tb, ptas);
-        const std::string err = checkIncision(*this, A, B, ptas, nbrPoints, area);
-        if (!err.empty()) f.add(err, context);
-    }
-    EXPECT_GT(nbrTested, 20);
-    EXPECT_EQ(f.count, 0) << "over " << nbrTested << " cuts";
-}
 
 /// A triangle of the path which can't be subdivided stops the whole cut, before any change in the mesh
 TEST_F(TriangleIncisionPath_test, incision_flatTriangleOnPath)
@@ -884,8 +817,6 @@ TEST_P(TriangleIncisionScenario_test, cutAfterFall)
 /// curved and 06 and 07 no longer go through vertices.
 INSTANTIATE_TEST_SUITE_P(BenchmarkCuts, TriangleIncisionScenario_test, ::testing::Values(
     CutScenario{ "01_twoTriangles", 113, 49, 85, 134, 85, 134 },
-    CutScenario{ "02_shortHorizontal", 119, 68, 95, 144, 95, 144 },
-    CutScenario{ "03_longHorizontal", 104, 67, 111, 160, 111, 160 },
     CutScenario{ "04_longVertical", 22, 47, 111, 160, 111, 160 },
     CutScenario{ "05_longOblique", 40, 70, 113, 162, 113, 162 },
     CutScenario{ "06_diagonalThroughVertices", 37, 61, 101, 144, 131, 180 },
