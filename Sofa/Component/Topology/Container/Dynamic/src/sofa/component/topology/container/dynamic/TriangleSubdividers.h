@@ -88,6 +88,9 @@ public:
     /// Getter to the list of new @sa PointToAdd* created by this Triangle subdivider
     const type::vector< std::shared_ptr<PointToAdd> >& getPointsToAdd() { return m_points; }
 
+    /// Getter to the list of existing vertices of this Triangle snapped on the cut path
+    const type::vector< std::shared_ptr<PointToAdd> >& getSnappedPoints() { return m_snappedPoints; }
+
 protected:
     PointID localVertexId(PointID vertexIndex);
 

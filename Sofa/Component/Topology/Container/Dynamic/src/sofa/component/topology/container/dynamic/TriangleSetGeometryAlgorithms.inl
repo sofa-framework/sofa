@@ -2569,7 +2569,10 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
         sofa::type::Vec3 entryPoint, exitPoint;
         std::size_t entryRank = 0; // position of entryPoint in the path, which goes from A to B
         sofa::Size nbrPathPoints = 0;
-        for (const auto& PTA : triSub->getPointsToAdd())
+        // snapped vertices are path points too, a triangle touched only by them must not fall back to the global cut
+        type::vector< std::shared_ptr<PointToAdd> > pathPoints = triSub->getPointsToAdd();
+        pathPoints.insert(pathPoints.end(), triSub->getSnappedPoints().begin(), triSub->getSnappedPoints().end());
+        for (const auto& PTA : pathPoints)
         {
             const auto itP = std::find(_pointsToAdd.begin(), _pointsToAdd.end(), PTA);
             if (itP == _pointsToAdd.end())
