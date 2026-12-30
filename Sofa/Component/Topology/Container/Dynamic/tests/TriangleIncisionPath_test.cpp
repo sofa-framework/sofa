@@ -490,12 +490,40 @@ TEST_F(TriangleIncisionPath_test, incisionPath_pointOutsideItsTriangle)
 }
 
 
+/// Vertex whose triangles do not form one fan connected through edges, i.e. the 2 sides of a cut still joined by this vertex
+Index findPinchedVertex(TriangleSetTopologyContainer* topo)
+{
+    for (Index v = 0; v < topo->getNbPoints(); ++v)
+    {
+        const auto& tav = topo->getTrianglesAroundVertex(v);
+        if (tav.empty())
+            continue;
+        std::set<Index> fan = { tav[0] };
+        for (bool grown = true; grown;)
+        {
+            grown = false;
+            for (const auto t : tav)
+            {
+                if (fan.count(t))
+                    continue;
+                for (const auto e : topo->getEdgesInTriangle(t))
+                    for (const auto n : topo->getTrianglesAroundEdge(e))
+                        if (n != t && fan.count(n)) { fan.insert(t); grown = true; }
+            }
+        }
+        if (fan.size() != tav.size())
+            return v;
+    }
+    return sofa::InvalidID;
+}
+
+
 /** Returns an empty string if the mesh after the cut [A, B] described by @param ptas is valid: topology consistent, nbr of
  * points matching the PointToAdd, area kept, no flipped or flat triangle, each cloned point and its clone at the same place
  * and used on opposite sides of (AB), and the mesh still in one piece (both ends are inside the mesh).
  */
 std::string checkIncision(const TriangleIncisionPath_test& t, const Vec3& A, const Vec3& B,
-    const sofa::type::vector<std::shared_ptr<PointToAdd>>& ptas, Index nbrPointsBefore, Real areaBefore)
+    const sofa::type::vector<std::shared_ptr<PointToAdd>>& ptas, Index nbrPointsBefore, Real areaBefore, bool checkSides = true)
 {
     auto* topo = t.m_topo;
     if (!topo->checkTopology())
@@ -518,11 +546,15 @@ std::string checkIncision(const TriangleIncisionPath_test& t, const Vec3& A, con
     if (std::abs(area - areaBefore) > 1e-9 * areaBefore)
         return "area changed";
 
+    const Index pinched = findPinchedVertex(topo);
+    if (pinched != sofa::InvalidID)
+        return "pinched vertex " + std::to_string(pinched);
+
     const Vec3 AB = B - A;
     for (const auto& pta : ptas)
     {
         const Index id = pta->getIdPoint(), clone = pta->getIdClone();
-        if (clone == sofa::InvalidID)
+        if (clone == sofa::InvalidID || !checkSides)
             continue;
         if ((t.pos(id) - t.pos(clone)).norm() > 1e-9 * AB.norm())
             return "clone not at the same position as point " + std::to_string(id);
@@ -707,6 +739,160 @@ TEST_F(TriangleIncisionPath_test, incision_scaleInvariance)
     }
 }
 
+/// Shape quality of triangle @param tri: 4*sqrt(3)*area / sum of squared edge lengths, 1 if equilateral, 0 if flat
+Real triangleQuality(const TriangleIncisionPath_test& t, Index tri)
+{
+    const auto& tr = t.m_topo->getTriangle(tri);
+    const Vec3 p0 = t.pos(tr[0]), p1 = t.pos(tr[1]), p2 = t.pos(tr[2]);
+    const Real sum2 = (p1 - p0).norm2() + (p2 - p1).norm2() + (p0 - p2).norm2();
+    return sum2 > 0 ? 4 * std::sqrt(Real(3)) * t.m_geo->computeTriangleArea(tri) / sum2 : 0;
+}
+
+Real minTriangleQuality(const TriangleIncisionPath_test& t)
+{
+    Real q = 1;
+    for (Index tri = 0; tri < t.m_topo->getNbTriangles(); ++tri)
+        q = std::min(q, triangleQuality(t, tri));
+    return q;
+}
+
+/// Cuts with the path snapping on: crossings close to an interior vertex are moved onto it. Same checks as without snapping.
+TEST_F(TriangleIncisionPath_test, incision_pathSnapping)
+{
+    for (const Real snap : { 0.9, 0.75 })
+    {
+        for (const std::string mesh : { "mesh/square1.obj", "mesh/square_2594_triangles.obj" })
+        {
+            ASSERT_TRUE(load(mesh));
+            const auto pairs = m_topo->getNbTriangles() > 100 ? randomPairs(100) : allPairs();
+            Failures f;
+            int nbrCuts = 0, nbrSnappedCuts = 0, nbrBetter = 0, nbrWorse = 0;
+            Real worstQualityNoSnap = 1, worstQualitySnap = 1;
+            for (const auto& [ta, tb] : pairs)
+            {
+                if (ta > tb && m_topo->getNbTriangles() <= 100)
+                    continue; // each pair once on the small mesh
+                const std::string context = "snap " + std::to_string(snap) + " " + mesh + " ta " + std::to_string(ta) + " tb " + std::to_string(tb);
+
+                // reference without snapping, for the quality comparison
+                ASSERT_TRUE(load(mesh));
+                const Vec3 A = center(ta), B = center(tb);
+                m_geo->ComputeIncision(A, B, ta, tb);
+                const Real qNoSnap = minTriangleQuality(*this);
+
+                ASSERT_TRUE(load(mesh));
+                m_topo->d_checkTopology.setValue(true);
+                const Index nbrPoints = m_topo->getNbPoints();
+                Real area = 0;
+                for (Index t = 0; t < m_topo->getNbTriangles(); ++t)
+                    area += m_geo->computeTriangleArea(t);
+
+                const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, snap, 1.0);
+                if (ptas.empty()) { f.add("no point to add", context); continue; }
+                nbrCuts++;
+                bool snapped = false;
+                for (const auto& pta : ptas)
+                    snapped |= (pta->getAncestorType() == sofa::geometry::ElementType::POINT);
+                nbrSnappedCuts += snapped;
+
+                // no side check: the slit bends at the snapped vertices, away from [AB]
+                m_geo->InciseAlongPath(A, B, ta, tb, ptas);
+                const std::string err = checkIncision(*this, A, B, ptas, nbrPoints, area, false);
+                if (!err.empty()) { f.add(err, context); continue; }
+
+                const Real qSnap = minTriangleQuality(*this);
+                worstQualityNoSnap = std::min(worstQualityNoSnap, qNoSnap);
+                worstQualitySnap = std::min(worstQualitySnap, qSnap);
+                nbrBetter += (qSnap > qNoSnap * 1.01);
+                nbrWorse += (qSnap < qNoSnap * 0.99);
+            }
+            std::cout << "path snapping " << snap << " on " << mesh << ": " << nbrCuts << " cuts, " << nbrSnappedCuts
+                << " with a snapped vertex; min quality better in " << nbrBetter << ", worse in " << nbrWorse
+                << "; worst quality " << worstQualityNoSnap << " without snapping, " << worstQualitySnap << " with" << std::endl;
+            EXPECT_EQ(f.count, 0) << mesh << " snap " << snap << " over " << nbrCuts << " cuts";
+            EXPECT_GT(nbrSnappedCuts, 0) << mesh << " snap " << snap << ": snapping never happened, the test checks nothing";
+        }
+    }
+}
+
+/// Start or end of the cut close to a vertex or an edge, inside the mesh or on its border: snapped on it, split only on the border
+TEST_F(TriangleIncisionPath_test, incision_endSnapping)
+{
+    const std::string mesh = "mesh/square_2594_triangles.obj";
+    ASSERT_TRUE(load(mesh));
+    Vec3 meshCenter;
+    for (Index p = 0; p < m_topo->getNbPoints(); ++p)
+        meshCenter += pos(p);
+    meshCenter /= Real(m_topo->getNbPoints());
+
+    enum class Kind { interiorVertex, borderVertex, interiorEdge, borderEdge };
+    const char* names[] = { "interior vertex", "border vertex", "interior edge", "border edge" };
+    for (const Kind kind : { Kind::interiorVertex, Kind::borderVertex, Kind::interiorEdge, Kind::borderEdge })
+    {
+        const bool onVertex = (kind == Kind::interiorVertex || kind == Kind::borderVertex);
+        const bool onBorder = (kind == Kind::borderVertex || kind == Kind::borderEdge);
+        Failures f;
+        int nbrTested = 0;
+        const Index nbrElems = onVertex ? m_topo->getNbPoints() : m_topo->getNbEdges();
+        for (Index elem = 0; elem < nbrElems && nbrTested < 40; elem += 7)
+        {
+            ASSERT_TRUE(load(mesh));
+            Index t = sofa::InvalidID;
+            Vec3 snapTarget;
+            if (onVertex)
+            {
+                if (isInteriorVertex(elem) == onBorder)
+                    continue;
+                t = m_topo->getTrianglesAroundVertex(elem)[0];
+                snapTarget = pos(elem);
+            }
+            else
+            {
+                const auto& tae = m_topo->getTrianglesAroundEdge(elem);
+                if ((tae.size() == 1) != onBorder)
+                    continue;
+                t = tae[0];
+                const auto& e = m_topo->getEdge(elem);
+                snapTarget = (pos(e[0]) + pos(e[1])) * 0.5;
+            }
+            // 10% of the way from the target to the triangle center: snapped with a border threshold of 0.75
+            const Vec3 nearPoint = snapTarget * 0.9 + center(t) * 0.1;
+            const Vec3 farPoint = snapTarget + (meshCenter - snapTarget) * 0.5;
+            const Index farTri = locate(farPoint);
+            if (farTri == sofa::InvalidID || farTri == t)
+                continue;
+
+            for (const bool atStart : { true, false })
+            {
+                ASSERT_TRUE(load(mesh));
+                m_topo->d_checkTopology.setValue(true);
+                const Index nbrPoints = m_topo->getNbPoints();
+                Real area = 0;
+                for (Index tri = 0; tri < m_topo->getNbTriangles(); ++tri)
+                    area += m_geo->computeTriangleArea(tri);
+
+                const Vec3 A = atStart ? nearPoint : farPoint, B = atStart ? farPoint : nearPoint;
+                const Index ta = atStart ? t : farTri, tb = atStart ? farTri : t;
+                const std::string context = std::string(names[int(kind)]) + " " + std::to_string(elem) + (atStart ? " at start" : " at end");
+                const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, 1.0, 0.75);
+                if (ptas.empty()) { f.add("no point to add", context); continue; }
+                nbrTested++;
+
+                const auto expectedType = onVertex ? sofa::geometry::ElementType::POINT : sofa::geometry::ElementType::EDGE;
+                const auto& end = atStart ? ptas.front() : ptas.back();
+                if (end->getAncestorType() != expectedType || end->getOwnerId() != elem) { f.add("end point not snapped on the element", context); continue; }
+                if ((end->getIdClone() != sofa::InvalidID) != onBorder) { f.add(onBorder ? "border element not split" : "interior element split", context); continue; }
+
+                m_geo->InciseAlongPath(A, B, ta, tb, ptas);
+                const std::string err = checkIncision(*this, A, B, ptas, nbrPoints, area, false);
+                if (!err.empty()) f.add(err, context);
+            }
+        }
+        EXPECT_GT(nbrTested, 10) << names[int(kind)];
+        EXPECT_EQ(f.count, 0) << names[int(kind)] << " over " << nbrTested << " cuts";
+    }
+}
+
 /// One benchmark cut between the centers of 2 triangles of plane_128_triangles, and the mesh expected after the cut
 struct CutScenario
 {
@@ -714,6 +900,8 @@ struct CutScenario
     Index triA, triB;
     Index nbrPointsFlat, nbrTrianglesFlat; ///< expected when cutting the flat plane
     Index nbrPointsFallen, nbrTrianglesFallen; ///< expected when cutting after the plane has fallen
+    Index nbrPointsFlatSnapped, nbrTrianglesFlatSnapped; ///< same with snapping
+    Index nbrPointsFallenSnapped, nbrTrianglesFallenSnapped;
 };
 
 /// Name only, instead of the raw bytes gtest prints for an unknown parameter type
@@ -780,41 +968,14 @@ public:
         return n;
     }
 
-    /// Vertex whose triangles do not form one fan connected through edges, i.e. the 2 sides of a cut still joined by this vertex
-    Index findPinchedVertex() const
-    {
-        for (Index v = 0; v < m_topo->getNbPoints(); ++v)
-        {
-            const auto& tav = m_topo->getTrianglesAroundVertex(v);
-            if (tav.empty())
-                continue;
-            std::set<Index> fan = { tav[0] };
-            for (bool grown = true; grown;)
-            {
-                grown = false;
-                for (const auto t : tav)
-                {
-                    if (fan.count(t))
-                        continue;
-                    for (const auto e : m_topo->getEdgesInTriangle(t))
-                        for (const auto n : m_topo->getTrianglesAroundEdge(e))
-                            if (n != t && fan.count(n)) { fan.insert(t); grown = true; }
-                }
-            }
-            if (fan.size() != tav.size())
-                return v;
-        }
-        return sofa::InvalidID;
-    }
-
     /// Cuts between the current centers of the scenario triangles and checks the resulting topology
-    void cutAndCheck(const CutScenario& s, Index expectedNbrPoints, Index expectedNbrTriangles)
+    void cutAndCheck(const CutScenario& s, Index expectedNbrPoints, Index expectedNbrTriangles, Real snap = 1, Real snapBorder = 1)
     {
         const Index ta = s.triA, tb = s.triB;
         const Vec3 A(m_geo->computeTriangleCenter(ta)), B(m_geo->computeTriangleCenter(tb));
         const Index nbrBorderBefore = nbrBorderEdges();
 
-        const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb);
+        const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, snap, snapBorder);
         ASSERT_FALSE(ptas.empty());
         m_geo->InciseAlongPath(A, B, ta, tb, ptas);
 
@@ -835,7 +996,7 @@ public:
         EXPECT_EQ(m_topo->getNbTriangles(), expectedNbrTriangles);
         // the slit is a closed border: A, the cloned points, B, then the clones back to A
         EXPECT_EQ(nbrBorderEdges(), nbrBorderBefore + 2 * (nbrCloned + 1));
-        EXPECT_EQ(findPinchedVertex(), sofa::InvalidID);
+        EXPECT_EQ(findPinchedVertex(m_topo), sofa::InvalidID);
     }
 
     void checkFinitePositions() const
@@ -880,16 +1041,39 @@ TEST_P(TriangleIncisionScenario_test, cutAfterFall)
     m_root.reset();
 }
 
+/// Same cuts with the default snapping of TopologicalChangeProcessor (epsilonSnapPath 0.1, epsilonSnapBorder 0.25)
+TEST_P(TriangleIncisionScenario_test, cutFlatSnapped)
+{
+    const CutScenario& s = GetParam();
+    createScene();
+    cutAndCheck(s, s.nbrPointsFlatSnapped, s.nbrTrianglesFlatSnapped, 0.9, 0.75);
+    animate(s_nbrStepsAfterCut);
+    checkFinitePositions();
+    m_root.reset();
+}
+
+TEST_P(TriangleIncisionScenario_test, cutAfterFallSnapped)
+{
+    const CutScenario& s = GetParam();
+    createScene();
+    animate(s_nbrStepsFall);
+    cutAndCheck(s, s.nbrPointsFallenSnapped, s.nbrTrianglesFallenSnapped, 0.9, 0.75);
+    animate(s_nbrStepsAfterCut);
+    checkFinitePositions();
+    m_root.reset();
+}
+
 /// 06 goes through 6 grid vertices, 07 through 1 vertex, the others through no vertex. After the fall the surface is
-/// curved and 06 and 07 no longer go through vertices.
+/// curved and 06 and 07 no longer go through vertices, unless snapped. Columns: flat, fallen, flat snapped, fallen snapped.
 INSTANTIATE_TEST_SUITE_P(BenchmarkCuts, TriangleIncisionScenario_test, ::testing::Values(
-    CutScenario{ "01_twoTriangles", 113, 49, 85, 134, 85, 134 },
-    CutScenario{ "02_shortHorizontal", 119, 68, 95, 144, 95, 144 },
-    CutScenario{ "03_longHorizontal", 104, 67, 111, 160, 111, 160 },
-    CutScenario{ "04_longVertical", 22, 47, 111, 160, 111, 160 },
-    CutScenario{ "05_longOblique", 40, 70, 113, 162, 113, 162 },
-    CutScenario{ "06_diagonalThroughVertices", 37, 61, 101, 144, 131, 180 },
-    CutScenario{ "07_obliqueThroughOneVertex", 96, 6, 104, 152, 109, 158 }),
+    CutScenario{ "01_twoTriangles", 113, 49, 85, 134, 85, 134, 85, 134, 85, 134 },
+    CutScenario{ "02_shortHorizontal", 119, 68, 95, 144, 95, 144, 95, 144, 95, 144 },
+    CutScenario{ "03_longHorizontal", 104, 67, 111, 160, 111, 160, 111, 160, 111, 160 },
+    CutScenario{ "04_longVertical", 22, 47, 111, 160, 111, 160, 111, 160, 111, 160 },
+    CutScenario{ "05_longOblique", 40, 70, 113, 162, 113, 162, 103, 150, 108, 156 },
+    CutScenario{ "06_diagonalThroughVertices", 37, 61, 101, 144, 131, 180, 101, 144, 101, 144 },
+    CutScenario{ "07_obliqueThroughOneVertex", 96, 6, 104, 152, 109, 158, 104, 152, 104, 152 }),
     [](const ::testing::TestParamInfo<CutScenario>& info) { return info.param.name; });
 
 } // namespace
+
