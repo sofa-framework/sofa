@@ -954,6 +954,77 @@ TEST_F(TriangleIncisionPath_test, incision_snappedAlongEdges)
     EXPECT_EQ(f.count, 0) << "over 4 cuts";
 }
 
+/// Cuts starting or ending on a vertex: the slit should be open at the border, and stop at its end vertices inside the mesh.
+/// Otherwise its 2 sides stay attached by a single vertex.
+TEST_F(TriangleIncisionPath_test, incision_attachedVertex)
+{
+    struct Cut { std::string name; Vec3 flatA, flatB; bool isStartOpen, isEndOpen; }; // open: snapped on a border vertex, to be split
+    struct Shape { std::string name; Real bendX, bendY; }; // z = bendX * x^2 + bendY * y^2
+    const std::vector<Cut> cuts = {
+        { "start on a border vertex", Vec3(-1.92, 0.11, 0), Vec3(-0.08, -0.19, 0), true, false },
+        { "both ends on vertices inside the mesh", Vec3(-1.48, -0.09, 0), Vec3(1.02, -0.09, 0), false, false },
+        { "end on a border vertex", Vec3(-1.3, -0.014, 0), Vec3(1.94, 0.01, 0), false, true },
+        { "ends snapped left then right", Vec3(-0.96, 0.47, 0), Vec3(-1.04, -0.47, 0), false, false },
+        { "ends snapped right then left", Vec3(-1.04, 0.47, 0), Vec3(-0.96, -0.47, 0), false, false } };
+
+    for (const Cut& cut : cuts)
+    {
+        for (const Shape& shape : { Shape{ "flat", 0, 0 }, Shape{ "dome", -0.05, -0.05 } })
+        {
+            const std::string name = cut.name + ", " + shape.name;
+            SCOPED_TRACE(name);
+            ASSERT_TRUE(load("mesh/plane_128_triangles.obj"));
+            // plane of 4x4 with a grid step of 0.5, moved from y=0 to z=0
+            auto* mstate = m_scene->getNode()->get<sofa::core::behavior::MechanicalState<sofa::defaulttype::Vec3Types>>(sofa::core::objectmodel::BaseContext::SearchDown);
+            auto* data = mstate->write(sofa::core::vec_id::write_access::position);
+            auto& positions = *data->beginEdit();
+            for (auto& p : positions)
+                p = Vec3(p[2], p[0], p[1]);
+            const Index ta = locate(cut.flatA), tb = locate(cut.flatB);
+            ASSERT_NE(ta, sofa::InvalidID);
+            ASSERT_NE(tb, sofa::InvalidID);
+            const auto baryA = m_geo->computeTriangleBarycentricCoordinates(ta, cut.flatA);
+            const auto baryB = m_geo->computeTriangleBarycentricCoordinates(tb, cut.flatB);
+            for (auto& p : positions)
+                p[2] = shape.bendX * p[0] * p[0] + shape.bendY * p[1] * p[1];
+            data->endEdit();
+            Vec3 A, B;
+            for (int k = 0; k < 3; ++k)
+            {
+                A += pos(m_topo->getTriangle(ta)[k]) * baryA[k];
+                B += pos(m_topo->getTriangle(tb)[k]) * baryB[k];
+            }
+
+            const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, 0.9, 0.75);
+            ASSERT_FALSE(ptas.empty());
+
+            // the path should go from the vertex closest to A to the one closest to B
+            const auto position = [&](const std::shared_ptr<PointToAdd>& pta)
+            {
+                Vec3 p;
+                for (std::size_t k = 0; k < pta->getAncestors().size(); ++k)
+                    p += pos(pta->getAncestors()[k]) * pta->getCoefs()[k];
+                return p;
+            };
+            EXPECT_LT((position(ptas.front()) - A).norm(), 0.25) << "the path starts at " << position(ptas.front()) << ", far from A " << A;
+            EXPECT_LT((position(ptas.back()) - B).norm(), 0.25) << "the path ends at " << position(ptas.back()) << ", far from B " << B;
+
+            // only the ends on the border are split
+            EXPECT_EQ(ptas.front()->getIdClone() != sofa::InvalidID, cut.isStartOpen) << "start of the cut";
+            EXPECT_EQ(ptas.back()->getIdClone() != sofa::InvalidID, cut.isEndOpen) << "end of the cut";
+
+            ASSERT_TRUE(m_geo->InciseAlongPath(A, B, ta, tb, ptas));
+            const Index attached = findPinchedVertex(m_topo);
+            std::cout << name << ": ";
+            if (attached == sofa::InvalidID)
+                std::cout << "ok" << std::endl;
+            else
+                std::cout << "ATTACHED at vertex " << attached << " (" << pos(attached) << ")" << std::endl;
+            EXPECT_EQ(attached, sofa::InvalidID) << "the 2 sides of the cut are attached at vertex " << attached;
+        }
+    }
+}
+
 /// One benchmark cut between 2 triangles of plane_128_triangles, and the mesh expected after the cut
 struct CutScenario
 {
@@ -1053,7 +1124,23 @@ public:
 
         const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, snap, snapBorder);
         ASSERT_FALSE(ptas.empty());
-        m_geo->InciseAlongPath(A, B, ta, tb, ptas);
+
+        // Ends snapped on a border vertex, checked on the mesh before the cut
+        Index nbrEndsOnBorder = 0;
+        for (const auto& pta : { ptas.front(), ptas.back() })
+        {
+            if (pta->getAncestorType() != sofa::geometry::ElementType::POINT)
+                continue;
+            for (const auto e : m_topo->getEdgesAroundVertex(pta->getOwnerId()))
+            {
+                if (m_topo->getTrianglesAroundEdge(e).size() == 1)
+                {
+                    nbrEndsOnBorder++;
+                    break;
+                }
+            }
+        }
+        ASSERT_TRUE(m_geo->InciseAlongPath(A, B, ta, tb, ptas));
 
         Index nbrCloned = 0, nbrOnVertex = 0;
         for (const auto& pta : ptas)
@@ -1070,8 +1157,10 @@ public:
         EXPECT_TRUE(m_topo->checkTopology());
         EXPECT_EQ(m_topo->getNbPoints(), expectedNbrPoints);
         EXPECT_EQ(m_topo->getNbTriangles(), expectedNbrTriangles);
-        // the slit is a closed border: A, the cloned points, B, then the clones back to A
-        EXPECT_EQ(nbrBorderEdges(), nbrBorderBefore + 2 * (nbrCloned + 1));
+        // the slit is open: each segment of the path becomes 2 border edges
+        EXPECT_EQ(nbrBorderEdges(), nbrBorderBefore + 2 * (ptas.size() - 1));
+        // all the path points are split, except the ends inside the mesh
+        EXPECT_EQ(nbrCloned, ptas.size() - 2 + nbrEndsOnBorder);
         EXPECT_EQ(findPinchedVertex(m_topo), sofa::InvalidID);
     }
 
@@ -1141,7 +1230,8 @@ TEST_P(TriangleIncisionScenario_test, cutAfterFallSnapped)
 
 /// 06 goes through 6 grid vertices, 07 through 1 vertex, the others through no vertex. After the fall the surface is
 /// curved and 06 and 07 no longer go through vertices, unless snapped. 04 is close to 7 vertices: when snapped, it follows
-/// the mesh edges between them and its ends are on the first and last edges. Columns: flat, fallen, flat snapped, fallen snapped.
+/// the mesh edges between them and its ends are on the first and last edges. 08 is the same cut with its ends close to the border:
+/// when snapped, it cuts the plane in 2 parts. Columns: flat, fallen, flat snapped, fallen snapped.
 INSTANTIATE_TEST_SUITE_P(BenchmarkCuts, TriangleIncisionScenario_test, ::testing::Values(
     CutScenario{ "01_twoTriangles", 113, 49, 85, 134, 85, 134, 85, 134, 85, 134 },
     CutScenario{ "02_shortHorizontal", 119, 68, 95, 144, 95, 144, 95, 144, 95, 144 },
@@ -1149,7 +1239,8 @@ INSTANTIATE_TEST_SUITE_P(BenchmarkCuts, TriangleIncisionScenario_test, ::testing
     CutScenario{ "04_longVertical", 22, 47, 111, 160, 111, 160, 90, 132, 90, 132, { 0.3, 0, -16.6667 }, { 0.3, 0, 18.3333 } },
     CutScenario{ "05_longOblique", 40, 70, 113, 162, 113, 162, 103, 150, 108, 156 },
     CutScenario{ "06_diagonalThroughVertices", 37, 61, 101, 144, 131, 180, 101, 144, 101, 144 },
-    CutScenario{ "07_obliqueThroughOneVertex", 96, 6, 104, 152, 109, 158, 104, 152, 104, 152 }),
+    CutScenario{ "07_obliqueThroughOneVertex", 96, 6, 104, 152, 109, 158, 104, 152, 104, 152 },
+    CutScenario{ "08_fullVertical", 22, 47, 111, 160, 111, 160, 90, 128, 90, 128, { 0.3, 0, -19.3333 }, { 0.3, 0, 19.3333 } }),
     [](const ::testing::TestParamInfo<CutScenario>& info) { return info.param.name; });
 
 } // namespace
