@@ -581,7 +581,7 @@ TEST_F(TriangleIncisionPath_test, incision_allCentroidPairs)
 
             const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb);
             if (ptas.empty()) { f.add("no point to add", "ta " + std::to_string(ta) + " tb " + std::to_string(tb)); continue; }
-            m_geo->InciseAlongPath(A, B, ta, tb, ptas);
+            if (!m_geo->InciseAlongPath(A, B, ta, tb, ptas)) { f.add("cut not applied", "ta " + std::to_string(ta) + " tb " + std::to_string(tb)); continue; }
 
             const std::string err = checkIncision(*this, A, B, ptas, nbrPoints, area);
             if (!err.empty()) f.add(err, "ta " + std::to_string(ta) + " tb " + std::to_string(tb));
@@ -632,6 +632,50 @@ TEST_F(TriangleIncisionPath_test, incision_throughInteriorVertex)
     EXPECT_EQ(f.count, 0) << "over " << nbrTested << " cuts";
 }
 
+/// A triangle of the path which can't be subdivided stops the whole cut, before any change in the mesh
+TEST_F(TriangleIncisionPath_test, incision_flatTriangleOnPath)
+{
+    ASSERT_TRUE(load("mesh/square_2594_triangles.obj"));
+    m_topo->d_checkTopology.setValue(true);
+    const Vec3 A = center(100), B = center(2000);
+    const auto ptas = m_geo->computeIncisionPath(A, B, 100, 2000);
+    ASSERT_GT(ptas.size(), 10u);
+
+    // flatten a triangle in the middle of the path: its vertex opposite to the crossed edge is moved on this edge
+    const auto& pta = ptas[ptas.size() / 2];
+    ASSERT_EQ(pta->getAncestorType(), sofa::geometry::ElementType::EDGE);
+    const auto edge = m_topo->getEdge(pta->getOwnerId());
+    const Index flatTri = m_topo->getTrianglesAroundEdge(pta->getOwnerId())[0];
+    auto* mstate = m_scene->getNode()->get<sofa::core::behavior::MechanicalState<sofa::defaulttype::Vec3Types>>(sofa::core::objectmodel::BaseContext::SearchDown);
+    auto* data = mstate->write(sofa::core::vec_id::write_access::position);
+    auto& positions = *data->beginEdit();
+    for (const Index v : m_topo->getTriangle(flatTri))
+    {
+        if (v != edge[0] && v != edge[1])
+            positions[v] = (pos(edge[0]) + pos(edge[1])) * 0.5;
+    }
+    data->endEdit();
+
+    const auto trianglesBefore = m_topo->getTriangles();
+    const Index nbrPoints = m_topo->getNbPoints(), nbrEdges = m_topo->getNbEdges();
+    {
+        EXPECT_MSG_EMIT(Error);
+        EXPECT_FALSE(m_geo->InciseAlongPath(A, B, 100, 2000, ptas));
+    }
+    EXPECT_EQ(m_topo->getNbPoints(), nbrPoints);
+    EXPECT_EQ(mstate->getSize(), nbrPoints);
+    EXPECT_EQ(m_topo->getNbEdges(), nbrEdges);
+    ASSERT_EQ(m_topo->getNbTriangles(), trianglesBefore.size());
+    for (Index t = 0; t < trianglesBefore.size(); ++t)
+    {
+        for (int k = 0; k < 3; ++k)
+            ASSERT_EQ(m_topo->getTriangle(t)[k], trianglesBefore[t][k]) << "triangle " << t;
+    }
+    EXPECT_TRUE(m_topo->checkTopology());
+
+    EXPECT_FALSE(m_geo->InciseAlongPath(A, B, 100, 2000, {})) << "empty path";
+}
+
 /// Same cut on scaled meshes gives the same mesh
 TEST_F(TriangleIncisionPath_test, incision_scaleInvariance)
 {
@@ -641,7 +685,7 @@ TEST_F(TriangleIncisionPath_test, incision_scaleInvariance)
         ASSERT_TRUE(load("mesh/square_2594_triangles.obj"));
         scaleMesh(s);
         const Vec3 A = center(100), B = center(2000);
-        m_geo->ComputeIncision(A, B, 100, 2000);
+        EXPECT_TRUE(m_geo->ComputeIncision(A, B, 100, 2000));
         const auto& tris = m_topo->getTriangles();
         if (s == 1.0)
         {

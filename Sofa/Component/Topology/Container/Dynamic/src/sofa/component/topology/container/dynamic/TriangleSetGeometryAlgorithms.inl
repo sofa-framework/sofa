@@ -2465,7 +2465,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
 
 
 template<class DataTypes>
-void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
+bool TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
     const TriangleID ind_ta, const TriangleID ind_tb, const type::vector< std::shared_ptr<PointToAdd> >& _pointsToAdd)
 {
     // Get points coordinates
@@ -2475,7 +2475,10 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     const auto& triAEdges = m_container->getTrianglesAroundEdgeArray();
     const auto& triAVertex = m_container->getTrianglesAroundVertexArray();
 
-    sofa::type::vector < TriangleSubdivider*> m_subviders;
+    if (_pointsToAdd.empty())
+        return false;
+
+    std::vector< std::unique_ptr<TriangleSubdivider> > m_subviders;
     for (auto PTA : _pointsToAdd)
     {
         sofa::type::vector<TriangleID> triIds;
@@ -2498,11 +2501,11 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
         for (int triId : triIds)
         {
             TriangleSubdivider* subdivider = nullptr;
-            for (auto triSub : m_subviders)
+            for (const auto& triSub : m_subviders)
             {
                 if (triSub->getTriangleIdToSplit() == triId) // already in subdivider
                 {
-                    subdivider = triSub;
+                    subdivider = triSub.get();
                     break;
                 }
             }
@@ -2510,9 +2513,8 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
             if (subdivider == nullptr) // new one to add
             {
                 const Triangle& theTri = triangles[triId];
-                subdivider = new TriangleSubdivider(triId, theTri);
-                subdivider->addPoint(PTA);
-                m_subviders.push_back(subdivider);
+                m_subviders.push_back(std::make_unique<TriangleSubdivider>(triId, theTri));
+                m_subviders.back()->addPoint(PTA);
             }
             else
             {
@@ -2532,7 +2534,7 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     const sofa::type::Vec3 triNorm = AB.cross(AC);
 
 
-    for (auto triSub : m_subviders)
+    for (const auto& triSub : m_subviders)
     {
         const TriangleID triId = triSub->getTriangleIdToSplit();
         const Triangle& theTri = triangles[triId];
@@ -2545,7 +2547,12 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
         points[1] = { p1[0], p1[1], p1[2] };
         points[2] = { p2[0], p2[1], p2[2] };
 
-        triSub->subdivide(points);
+        // nothing has been changed in the topology yet: stop here rather than leaving a hole in place of this triangle
+        if (!triSub->subdivide(points))
+        {
+            msg_error() << "InciseAlongPath: triangle " << triId << " can't be subdivided, the cut from " << ptA << " to " << ptB << " is not applied.";
+            return false;
+        }
 
         // Side of the cut decided locally, along the triangle's own entry and exit points and with its own normal:
         // the global segment AB and the first triangle normal are wrong on a deformed surface
@@ -2623,7 +2630,7 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     type::vector<TriangleID> trianglesToRemove;
     _ancestors.clear();
     _baryCoefs.clear();
-    for (auto triSub : m_subviders)
+    for (const auto& triSub : m_subviders)
     {
         const type::vector<TriangleToAdd*>& TTAS = triSub->getTrianglesToAdd();
 
@@ -2645,25 +2652,17 @@ void TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::typ
     // 4. Propagate change to the topology and remove all Triangles registered for removal to the container
     m_modifier->removeTriangles(trianglesToRemove, true, true);
 
-    // 5. clear all buffers for new cut
-    for (unsigned int i = 0; i < m_subviders.size(); ++i)
-    {
-        delete m_subviders[i];
-    }
-    m_subviders.clear();
+    return true;
 }
 
 
 template<class DataTypes>
-void TriangleSetGeometryAlgorithms< DataTypes >::ComputeIncision(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
+bool TriangleSetGeometryAlgorithms< DataTypes >::ComputeIncision(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
     const TriangleID ind_ta, const TriangleID ind_tb, Real snapThreshold, Real snapThresholdBorder)
 {
     type::vector< std::shared_ptr<PointToAdd> > _pointsToAdd = computeIncisionPath(ptA, ptB, ind_ta, ind_tb, snapThreshold, snapThresholdBorder);
 
-    if (_pointsToAdd.empty())
-        return;
-
-    InciseAlongPath(ptA, ptB, ind_ta, ind_tb, _pointsToAdd);
+    return InciseAlongPath(ptA, ptB, ind_ta, ind_tb, _pointsToAdd);
 }
 
 
