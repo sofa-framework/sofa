@@ -128,6 +128,7 @@ public:
      * @param components the array containing the optimal vertex permutation according to the Reverse CuthillMckee algorithm
      * @return The number of components connected together.
      */
+    SOFA_ATTRIBUTE_DEPRECATED__GETNUMBERCONNECTEDCOMPONENTS()
     virtual int getNumberConnectedComponents(sofa::type::vector<EdgeID>& components);
 
 
