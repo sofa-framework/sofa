@@ -160,6 +160,13 @@ FastTetrahedralCorotationalForceField<DataTypes>::FastTetrahedralCorotationalFor
     , d_drawColor4(initData(&d_drawColor4, sofa::type::RGBAColor(0.5f, 1.0f, 1.0f, 1.0f), "drawColor4", " draw color for faces 4"))
     , updateMatrix(true)
 {
+    this->addUpdateCallback("updateYoungModulus", {&this->d_youngModulus, &this->d_poissonRatio},
+                            [this](const core::DataTracker&)
+                            {
+                                this->updateTetrahedronRestInformation();
+                                return this->getComponentState();
+                            },
+                            {});
 }
 
 template <class DataTypes> 
@@ -244,6 +251,22 @@ void FastTetrahedralCorotationalForceField<DataTypes>::init()
 
 
 template <class DataTypes>
+void FastTetrahedralCorotationalForceField<DataTypes>::updateTetrahedronRestInformation()
+{
+    helper::WriteOnlyAccessor<Data<VecTetrahedronRestInformation> > tetrahedronInf = d_tetrahedronInfo;
+    if (tetrahedronInf.size() == 0 || tetrahedronInf.size() != this->l_topology->getNbTetrahedra())
+        return;
+
+    for (Index i = 0; i < this->l_topology->getNbTetrahedra(); ++i)
+    {
+        createTetrahedronRestInformation(i, tetrahedronInf[i], this->l_topology->getTetrahedron(i),
+                                         (const type::vector<Index>)0,
+                                         (const type::vector<SReal>)0);
+    }
+}
+
+
+template <class DataTypes>
 void FastTetrahedralCorotationalForceField<DataTypes>::updateTopologyInformation()
 {
     const sofa::Size nbTetrahedra=this->l_topology->getNbTetrahedra();
@@ -296,6 +319,12 @@ void FastTetrahedralCorotationalForceField<DataTypes>::computeQRRotation( Mat3x3
 template <class DataTypes>
 void FastTetrahedralCorotationalForceField<DataTypes>::addForce(const sofa::core::MechanicalParams* /*mparams*/, DataVecDeriv &  dataF, const DataVecCoord &  dataX , const DataVecDeriv & /*dataV*/ )
 {
+    /// Reading the component state also triggers the pending Data callbacks (e.g. on d_youngModulus)
+    if (this->isComponentStateInvalid())
+    {
+        return;
+    }
+
     VecDeriv& f        = *(dataF.beginEdit());
     const VecCoord& x  =   dataX.getValue()  ;
 

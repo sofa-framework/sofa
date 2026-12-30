@@ -181,6 +181,8 @@ public:
 
     void updateTopologyInformation();
 
+    void updateTetrahedronRestInformation();
+
     void setRotationDecompositionMethod( const RotationDecompositionMethod m)
     {
         m_decompositionMethod = m;
