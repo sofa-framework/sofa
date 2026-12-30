@@ -4,6 +4,7 @@ project(Sofa.Helper_test)
 
 set(SOURCE_FILES
     ColorMap_test.cpp
+    Decompose_test.cpp
     DiffLib_test.cpp
     Factory_test.cpp
     IotaView_test.cpp

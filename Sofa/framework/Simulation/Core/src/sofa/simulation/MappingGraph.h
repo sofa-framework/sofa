@@ -120,10 +120,11 @@ public:
      * @brief Recursively finds top-most mechanical states that are unmapped but serve as 
      * inputs to a mapping involving the provided state.
      * 
-     * This search is recursive, handling multiple levels of dependencies.
-     * 
+     * This search is recursive, handling multiple levels of dependencies. Each top-most state
+     * appears once, even if it is reachable through several paths (diamond).
+     *
      * @param state The starting mechanical state for dependency checking.
-     * @return A list of top-most unmapped mechanical states required by `state`.
+     * @return A list of top-most unmapped mechanical states required by `state`, in top-down order.
      */
     MappingInputs getTopMostMechanicalStates(core::behavior::BaseMechanicalState* state) const;
 
@@ -186,10 +187,16 @@ public:
                                               core::behavior::BaseMechanicalState* b) const;
 
     /**
-     * @brief Retrieves all mapping components that depend on (receive input from) 
-     * the provided mechanical state. This is used for bottom-up dependency checks.
-     * @param mstate The mechanical state acting as an input source.
-     * @return A vector of shared pointers to dependent BaseMapping nodes.
+     * @brief Retrieves all the mappings located above the provided mechanical state, i.e. the
+     * mappings the state depends on, directly or not.
+     *
+     * The mappings are sorted bottom-up: a mapping comes after every mapping that writes into one
+     * of its outputs. Each mapping appears once, even if it is reachable through several paths
+     * (diamond). Applying applyJT in this order pulls a quantity back from the state to its
+     * top-most states. Mappings that do not lead to the state are not included, neither the
+     * mappings in or below a cycle.
+     * @param mstate The mechanical state from which the search starts.
+     * @return The mappings, in bottom-up order.
      */
     sofa::type::vector<core::BaseMapping*> getBottomUpMappingsFrom(
         core::behavior::BaseMechanicalState*) const;
@@ -235,11 +242,21 @@ private:
 
     // Graph ownership structures:
     sofa::type::vector<BaseMappingGraphNode::SPtr> m_allNodes; ///< All nodes in the graph.
+
+    /// All nodes reachable from the roots, in top-down (topological) order: a node always comes
+    /// after all its parents. Computed once in build(). Nodes in or below a cycle are not included.
+    sofa::type::vector<BaseMappingGraphNode*> m_topologicalOrder;
     sofa::type::vector<core::behavior::BaseMechanicalState*> m_rootStates {}; ///< List of initial, unmapped mechanical states (graph roots).
     std::unordered_map<core::behavior::BaseMechanicalState*, BaseMappingGraphNode*> m_stateIndex; ///< Quick lookup for a state's node.
     std::vector<std::pair<
         std::vector<core::behavior::BaseMechanicalState::SPtr>,
         ComponentGroupMappingGraphNode::SPtr>> m_groupIndex; ///< Indexing mechanism for group nodes.
+    /// Quick lookup for a group node from the ordered list of its states (same keys as m_groupIndex).
+    std::map<std::vector<core::behavior::BaseMechanicalState*>, ComponentGroupMappingGraphNode::SPtr> m_groupLookup;
+    /// Quick lookup for a group node from the set of its states, whatever their order. When several
+    /// groups have the same set of states, the first created one is stored: the result does not
+    /// depend on the addresses of the states.
+    std::map<std::vector<core::behavior::BaseMechanicalState*>, ComponentGroupMappingGraphNode::SPtr> m_groupLookupBySet;
 
     // ------------------------------------------------------------------
 
@@ -251,11 +268,17 @@ private:
     ComponentGroupMappingGraphNode::SPtr findGroupNode(const std::vector<core::behavior::BaseMechanicalState::SPtr>& states);
 
     /**
-     * @brief Locates or creates a component group node for a single state's context.
-     * @param state The mechanical state defining the scope of the group.
-     * @return A shared pointer to the found/created ComponentGroupMappingGraphNode.
+     * @brief Finds an existing component group node whose states are the given states, whatever
+     * their order and multiplicity.
+     * If several groups have the same set of states, the first created one is returned.
+     * @param states The mechanical states to look for (e.g. the inputs of a mapping).
+     * @return The group node, or nullptr if no group has this set of states.
      */
-    ComponentGroupMappingGraphNode::SPtr findInGroupNodes(const std::set<core::behavior::BaseMechanicalState*>& states);
+    ComponentGroupMappingGraphNode::SPtr findInGroupNodes(const MappingInputs& states) const;
+
+    /// Sorted list of the states without duplicates: a key independent of the order of the states.
+    static std::vector<core::behavior::BaseMechanicalState*> makeStateSetKey(
+        std::vector<core::behavior::BaseMechanicalState*> states);
 
     /**
      * @brief Finds the graph node corresponding to a raw mechanical state pointer.
@@ -273,6 +296,20 @@ private:
      * @param to   The ending node.
      */
     static void addEdge(BaseMappingGraphNode* from, BaseMappingGraphNode* to);
+
+    /**
+     * @brief Computes m_topologicalOrder and the topological index of every node (Kahn's algorithm).
+     * Reports an error if the graph contains a cycle: the nodes in or below the cycle cannot be ordered.
+     */
+    void computeTopologicalOrder();
+
+    /**
+     * @brief Collects the given node and all its ancestors, each one exactly once, sorted by
+     * topological index (top-down order).
+     * In a diamond, a node reachable through several paths is still collected once.
+     * Nodes in or below a cycle are not included.
+     */
+    static sofa::type::vector<BaseMappingGraphNode*> collectAncestors(BaseMappingGraphNode* start);
 };
 
 

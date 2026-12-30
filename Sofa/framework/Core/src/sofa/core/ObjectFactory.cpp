@@ -279,7 +279,7 @@ objectmodel::BaseComponent::SPtr ObjectFactory::createObject(objectmodel::BaseCo
                     possibleNames.emplace_back(k.first);
                 }
 
-                const auto closestMatches = sofa::helper::getClosestMatch(classname, possibleNames, 5, 0.6);
+                const auto closestMatches = sofa::helper::getClosestMatch(classname, possibleNames, 5, 0.6_sreal);
                 if (!closestMatches.empty())
                 {
                     arg->logError("But the following object(s) exist:");

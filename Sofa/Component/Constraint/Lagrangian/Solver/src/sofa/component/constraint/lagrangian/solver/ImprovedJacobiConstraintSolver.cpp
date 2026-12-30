@@ -120,7 +120,7 @@ void ImprovedJacobiConstraintSolver::doSolve(GenericConstraintProblem * problem 
         bool constraintsAreVerified = true;
 
         error=0.0;
-        SReal beta = d_useConjugateResidual.getValue() * std::min(1.0, pow( ((float)i)/problem->maxIterations,d_conjugateResidualSpeedFactor.getValue()));
+        SReal beta = d_useConjugateResidual.getValue() * std::min(1_sreal, static_cast<SReal>(std::pow(static_cast<SReal>(i) / problem->maxIterations, d_conjugateResidualSpeedFactor.getValue())));
 
         for(int j=0; j<dimension; ) // increment of j realized at the end of the loop
         {

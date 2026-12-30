@@ -170,10 +170,5 @@ struct SOFA_SIMULATION_CORE_API MappingGraphAlgorithms
 
 private:
     MappingGraph* m_mappingGraph { nullptr };
-
-    std::queue<BaseMappingGraphNode*> prepareRootForTraversal() const;
-
-    template<class Callable>
-    static void processQueue(std::queue<BaseMappingGraphNode*>& ready, const Callable& f);
 };
 }

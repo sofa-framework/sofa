@@ -444,11 +444,14 @@ void FastTriangularBendingSprings<_DataTypes>::buildStiffnessMatrix(core::behavi
 
     for (const auto& spring : d_edgeSprings.getValue())
     {
+        if (!spring.is_activated) // edge not in the middle of 2 triangles
+            continue;
+
         typename EdgeSpring::StiffnessMatrix K;
         spring.getStiffness(K);
-        for (sofa::Index n1 = 0; n1 < spatialDimension; n1++)
+        for (sofa::Index n1 = 0; n1 < spring.vid.size(); n1++)
         {
-            for (sofa::Index n2 = 0; n2 < spatialDimension; n2++)
+            for (sofa::Index n2 = 0; n2 < spring.vid.size(); n2++)
             {
                 K.getsub(spatialDimension * n1, spatialDimension * n2, localMatrix);
                 dfdx(blockSize * spring.vid[n1], blockSize * spring.vid[n2]) += localMatrix;
@@ -538,6 +541,7 @@ typename FastTriangularBendingSprings<_DataTypes>::Real  FastTriangularBendingSp
 template<class _DataTypes>
 void FastTriangularBendingSprings<_DataTypes>::EdgeSpring::addStiffness( sofa::linearalgebra::BaseMatrix *bm, unsigned int offset, SReal scale, core::behavior::ForceField< _DataTypes>* ff ) const
 {
+    if( !is_activated ) return;
     StiffnessMatrix K;
     getStiffness( K );
     ff->addToMatrix(bm,offset,vid,K,scale);

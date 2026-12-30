@@ -216,7 +216,8 @@ TEST(MappingGraph, diamondMapping)
 
     EXPECT_EQ(graph.getTopMostMechanicalStates(left.get()), sofa::type::vector<sofa::core::behavior::BaseMechanicalState*>{top.get()});
     EXPECT_EQ(graph.getTopMostMechanicalStates(right.get()), sofa::type::vector<sofa::core::behavior::BaseMechanicalState*>{top.get()});
-    const sofa::type::vector<sofa::core::behavior::BaseMechanicalState*> expectedList {top.get(), top.get()};
+    // top is reached through 2 paths (diamond), but reported once
+    const sofa::type::vector<sofa::core::behavior::BaseMechanicalState*> expectedList {top.get()};
     EXPECT_EQ(graph.getTopMostMechanicalStates(bottom.get()), expectedList);
 
     EXPECT_TRUE(graph.hasAnyMapping());

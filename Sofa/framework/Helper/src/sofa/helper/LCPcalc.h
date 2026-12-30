@@ -61,7 +61,7 @@ public:
     inline SReal& getMu(void) { return mu;};
     inline SReal* getDfree(void) {return dfree;};
     inline SReal getTolerance(void) {return tol;};
-    inline SReal getMaxIter(void) {return numItMax;};
+    inline SReal getMaxIter(void) {return static_cast<SReal>(numItMax);};
     inline SReal* getF(void) {return f;};
     inline SReal* getF_1(void) {return f_1;};
     inline SReal* getD(void) {return d;};

@@ -39,7 +39,7 @@ namespace constraintset
 {
 
 template< class DataTypes >
-void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::init(int line, double** w, double* force)
+void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::init(int line, SReal** w, SReal* force)
 {
     _W[0] = w[line		][line		];
     _W[1] = w[line		][line + 1	];
@@ -55,10 +55,10 @@ void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::init(int
 }
 
 template< class DataTypes >
-void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::resolution(int line, double** /*w*/, double* d, double* force, double * /*dfree*/)
+void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::resolution(int line, SReal** /*w*/, SReal* d, SReal* force, SReal * /*dfree*/)
 {
-    double f[2];
-    double normFt;
+    SReal f[2];
+    SReal normFt;
 
     f[0] = force[line]; f[1] = force[line+1];
     force[line] -= d[line] / _W[0];
@@ -105,7 +105,7 @@ void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::resoluti
 }
 
 template< class DataTypes >
-void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::store(int line, double* force, bool /*convergence*/)
+void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::store(int line, SReal* force, bool /*convergence*/)
 {
     if (m_constraint)
     {
@@ -115,7 +115,7 @@ void PersistentUnilateralConstraintResolutionWithFriction< DataTypes >::store(in
         }
         else
         {
-            double normFt = sqrt(force[line+1]*force[line+1] + force[line+2]*force[line+2]);
+            SReal normFt = sqrt(force[line+1]*force[line+1] + force[line+2]*force[line+2]);
 
             if(normFt > _mu*force[line])
             {

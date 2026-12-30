@@ -555,4 +555,153 @@ TEST(GeometryEdge_test, closestPointWithEdge3f_skew)
     EXPECT_NEAR(pY[2], 0.f, 1e-4);
 }
 
+// Same configurations at several scales must give the same answer: thresholds are relative.
+static const std::array<double, 5> edgeTestScales{ 1e-9, 1e-5, 1e-4, 1., 1e4 };
+
+TEST(GeometryEdge_test, intersectionWithEdge2d_scaleInvariant)
+{
+    using V = sofa::type::Vec2d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        type::Vec2d bary(type::NOINIT);
+
+        // crossing at (1,1)
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(0, 2) * s, V(2, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // parallel
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(0, 2) * s, V(2, 4) * s, bary));
+
+        // non parallel, lines cross outside both segments
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(3, 0) * s, V(4, 2) * s, bary));
+
+        // touching at the end point B
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0) * s, V(2, 2) * s, V(2, 2) * s, V(4, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0., 1e-9);
+        EXPECT_NEAR(bary[1], 1., 1e-9);
+    }
+}
+
+TEST(GeometryEdge_test, intersectionWithEdge3d_scaleInvariant)
+{
+    using V = sofa::type::Vec3d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        type::Vec2d bary(type::NOINIT);
+
+        // crossing at (1,1,1)
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(0, 0, 2) * s, V(2, 2, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // parallel
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(0, 0, 1) * s, V(2, 0, 1) * s, bary));
+
+        // skew, closest points 1*s apart
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(1, 1, -1) * s, V(1, 1, 1) * s, bary));
+
+        // touching at the end point B
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(2, 2, 2) * s, V(4, 0, 0) * s, bary));
+        EXPECT_NEAR(bary[0], 0., 1e-9);
+        EXPECT_NEAR(bary[1], 1., 1e-9);
+    }
+}
+
+TEST(GeometryEdge_test, closestPointWithEdge3d_scaleInvariant)
+{
+    using V = sofa::type::Vec3d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        sofa::type::Vec<2, double> bary(sofa::type::NOINIT);
+
+        // crossing at (1,1,1)
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(0, 0, 2) * s, V(2, 2, 0) * s, bary);
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // parallel: (0,0)
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(0, 0, 1) * s, V(2, 0, 1) * s, bary);
+        EXPECT_EQ(bary[0], 0.);
+        EXPECT_EQ(bary[1], 0.);
+
+        // skew
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 0, 0) * s, V(1, 1, -1) * s, V(1, 1, 1) * s, bary);
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+
+        // touching at the end point B / C
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(2, 2, 2) * s, V(2, 2, 2) * s, V(4, 0, 0) * s, bary);
+        EXPECT_NEAR(bary[0], 1., 1e-9);
+        EXPECT_NEAR(bary[1], 0., 1e-9);
+
+        // null edge: (0,0), no division by zero
+        sofa::geometry::Edge::closestPointWithEdge(V(0, 0, 0) * s, V(0, 0, 0) * s, V(1, 1, -1) * s, V(1, 1, 1) * s, bary);
+        EXPECT_EQ(bary[0], 0.);
+        EXPECT_EQ(bary[1], 0.);
+    }
+}
+
+TEST(GeometryEdge_test, intersectionWithEdge3d_shortEdgeLongSegment)
+{
+    using V = sofa::type::Vec3d;
+    for (const double s : edgeTestScales)
+    {
+        SCOPED_TRACE(s);
+        type::Vec2d bary(type::NOINIT);
+
+        // edge of length 0.01 passing 0.05 away from a segment of length 100: the gap is 5 times the short edge
+        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(V(-50, 0, 0) * s, V(50, 0, 0) * s, V(0, -0.005, 0.05) * s, V(0, 0.005, 0.05) * s, bary));
+
+        // same edge 1e-6 away: 1e-4 of the short edge, in contact
+        EXPECT_TRUE(sofa::geometry::Edge::intersectionWithEdge(V(-50, 0, 0) * s, V(50, 0, 0) * s, V(0, -0.005, 1e-6) * s, V(0, 0.005, 1e-6) * s, bary));
+        EXPECT_NEAR(bary[0], 0.5, 1e-9);
+        EXPECT_NEAR(bary[1], 0.5, 1e-9);
+    }
+}
+
+// Edges exactly parallel before rounding, in a general direction away from the origin: rounding must not make them crossing.
+TEST(GeometryEdge_test, intersectionWithEdge_parallelWithRounding)
+{
+    const std::array<sofa::type::Vec3d, 3> origins{ { { 0.3, -0.7, 0.1 }, { 1.37, 2.11, -0.53 }, { -12.3, 7.9, 4.1 } } };
+    const std::array<sofa::type::Vec3d, 3> dirs{ { { 0.3, 0.7, 0.2 }, { 1.1, -0.37, 0.83 }, { -0.61, 0.29, 1.3 } } };
+    unsigned int nbrCases = 0;
+    for (const auto& origin : origins)
+    {
+        for (const auto& dir3 : dirs)
+        {
+            const sofa::type::Vec3d d3 = dir3.normalized();
+            const sofa::type::Vec3d side3 = sofa::type::cross(d3, sofa::type::Vec3d(0.2, 0.9, -0.4)).normalized();
+            const sofa::type::Vec2d d2 = sofa::type::Vec2d(dir3[0], dir3[1]).normalized();
+            const sofa::type::Vec2d side2(-d2[1], d2[0]);
+            for (const double length : { 1e-3, 1e-2, 1e-1 })
+            {
+                for (const double offset : { 0.0, 0.3 }) // collinear, or parallel lines
+                {
+                    for (const double shift : { -0.6, 0.1, 0.45, 0.8 })
+                    {
+                        SCOPED_TRACE(::testing::Message() << "origin " << origin << ", dir " << dir3 << ", length " << length << ", offset " << offset << ", shift " << shift);
+                        ++nbrCases;
+
+                        const sofa::type::Vec3d a3 = origin;
+                        const sofa::type::Vec3d c3 = origin + side3 * (offset * length) + d3 * (shift * length);
+                        sofa::type::Vec2d bary(sofa::type::NOINIT);
+                        sofa::geometry::Edge::closestPointWithEdge(a3, a3 + d3 * length, c3, c3 + d3 * (1.3 * length), bary);
+                        EXPECT_EQ(bary[0], 0.);
+                        EXPECT_EQ(bary[1], 0.);
+
+                        const sofa::type::Vec2d a2(origin[0], origin[1]);
+                        const sofa::type::Vec2d c2 = a2 + side2 * (offset * length) + d2 * (shift * length);
+                        EXPECT_FALSE(sofa::geometry::Edge::intersectionWithEdge(a2, a2 + d2 * length, c2, c2 + d2 * (1.3 * length), bary));
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(nbrCases, 216u);
+}
+
 }// namespace sofa

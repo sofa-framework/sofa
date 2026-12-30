@@ -141,7 +141,7 @@ public:
         VMultiOpEntry(MultiVecId v, ConstMultiVecId a, SReal af = 1.0) : Inherit(v, VecFact())
         { this->second.push_back(Fact(a, af)); }
         VMultiOpEntry(MultiVecId v, ConstMultiVecId a, ConstMultiVecId b, SReal bf = 1.0) : Inherit(v, VecFact())
-        { this->second.push_back(Fact(a,1.0));  this->second.push_back(Fact(b, bf)); }
+        { this->second.push_back(Fact(a, 1.0_sreal));  this->second.push_back(Fact(b, bf)); }
         VMultiOpEntry(MultiVecId v, ConstMultiVecId a, SReal af, ConstMultiVecId b, SReal bf = 1.0) : Inherit(v, VecFact())
         { this->second.push_back(Fact(a, af));  this->second.push_back(Fact(b, bf)); }
     };

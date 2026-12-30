@@ -39,68 +39,56 @@ using PointID = core::topology::BaseMeshTopology::PointID;
 class SOFA_COMPONENT_TOPOLOGY_CONTAINER_DYNAMIC_API PointToAdd
 {
 public:
-    PointToAdd(PointID uniqueID, PointID idPoint,
+    using ElemID = core::topology::BaseMeshTopology::ElemID;
+
+    /** Point interpolated from 2 (EDGE) or 3 (TRIANGLE) ancestors, the ancestor type is deduced from their number.
+    * @param idPoint future id of the point in the mesh
+    * @param ownerId id of the edge or triangle containing the point
+    */
+    PointToAdd(PointID idPoint,
         const sofa::type::vector<PointID>& ancestors,
-        const sofa::type::vector<SReal>& coefs, SReal snapValue = 1_sreal)
-        : m_uniqueID(uniqueID)
-        , m_idPoint(idPoint)
-        , m_ancestors(ancestors)
-        , m_coefs(coefs)
-        , m_snapValue(snapValue)
+        const sofa::type::vector<SReal>& coefs,
+        ElemID ownerId = sofa::InvalidID, SReal snapValue = 1_sreal);
+
+    /// Snap this point on the existing vertex @p vertexId, applied by @sa updatePointIDForDuplication
+    void snapOnVertex(PointID vertexId);
+
+    /// Set the final point ids: a snapped point reuses its vertex, a point on an edge gets a clone id if @p split is true
+    void updatePointIDForDuplication(bool split = true);
+
+    /// Number of points this point adds to the mesh: 0, 1 or 2
+    PointID getNbrNewPoint() const;
+
+    void printValue() const;
+
+    /// True if this point is on edge [a, b], in any order
+    bool isOnEdge(PointID a, PointID b) const
     {
-        if (ancestors.size() != coefs.size())
-        {
-            msg_error("PointToAdd") << "Not the same size of ancestors: " << ancestors.size() << " vs coefs: " << coefs.size() << " given for PointToAdd id: " << uniqueID;
-            m_ancestorType = sofa::geometry::ElementType::UNKNOWN;
-            return;
-        }
+        return m_ancestors.size() == 2 && ((m_ancestors[0] == a && m_ancestors[1] == b) || (m_ancestors[0] == b && m_ancestors[1] == a));
     }
 
-
-    // bool return true if point is snap
-    void updatePointIDForDuplication(bool split = true) 
-    {
-        if (m_ancestorType == sofa::geometry::ElementType::POINT)
-        {
-            m_idClone = m_idPoint;
-            m_idPoint = m_ownerId;
-            m_isSnapped = true;
-        }
-        else if (m_ancestorType == sofa::geometry::ElementType::EDGE)
-        {
-            m_idClone = m_idPoint + 1;
-        }
-        else if (m_ancestorType == sofa::geometry::ElementType::TRIANGLE)
-        {
-            // point in middle of a triangle. It should not be duplicated
-        }
-
-        if (split == false)
-            m_idClone = sofa::InvalidID;
-    }
-
-    PointID getNbrNewPoint()
-    {
-        PointID nbr = 2;
-        if (m_isSnapped)
-            nbr--;
-        if (m_idClone == sofa::InvalidID)
-            nbr--;
-
-        return nbr;
-    }
+    /// True if both points are defined by the same ancestors, in any order: the same point computed from 2 neighbor triangles
+    bool hasSameAncestors(const PointToAdd& other) const;
 
 
-    void printValue()
-    {
-        msg_info("PointToAdd") << "PTA: " << m_uniqueID << " | idPoint: " << m_idPoint << " | idClone: " << m_idClone << " | m_ancestorType: " << int(m_ancestorType);
-        msg_info("PointToAdd") << "PTA: " << m_uniqueID << " | ancestors: " << m_ancestors << " | coefs: " << m_coefs;
-    }
+    /// Future id of this point, or id of the vertex it is snapped on
+    PointID getIdPoint() const { return m_idPoint; }
+    /// Future id of the duplicated point if the cut splits this point, InvalidID otherwise
+    PointID getIdClone() const { return m_idClone; }
+    /// Type of the element containing this point: POINT if snapped on a vertex, EDGE or TRIANGLE
+    sofa::geometry::ElementType getAncestorType() const { return m_ancestorType; }
+    /// Id of the vertex, edge or triangle containing this point
+    ElemID getOwnerId() const { return m_ownerId; }
+    /// Ids of the existing vertices this point is interpolated from
+    const sofa::type::vector<PointID>& getAncestors() const { return m_ancestors; }
+    /// Barycentric coefficients of the ancestors
+    const sofa::type::vector<SReal>& getCoefs() const { return m_coefs; }
+    /// True if this point reuses an existing vertex
+    bool isSnapped() const { return m_isSnapped; }
+    /// Snapping value given at construction
+    SReal getSnapValue() const { return m_snapValue; }
 
-
-    /// Unique ID of this point structure. Will be a code combining ancestors ids
-    PointID m_uniqueID;
-
+private:
     /// Future pointID of this pointToAdd
     PointID m_idPoint = sofa::InvalidID;
     /// Future pointID of this pointToAdd if this point is duplicated due to a cut
@@ -108,57 +96,17 @@ public:
 
     sofa::geometry::ElementType m_ancestorType = sofa::geometry::ElementType::UNKNOWN;
 
-    core::topology::BaseMeshTopology::ElemID m_ownerId = sofa::InvalidID;
+    ElemID m_ownerId = sofa::InvalidID;
 
     /// List of ancestors (existing point ID of the mesh)
     sofa::type::vector<PointID> m_ancestors;
-    /// List of corresponding coefficients 
+    /// List of corresponding coefficients
     sofa::type::vector<SReal> m_coefs;
 
     bool m_isSnapped = false;
 
     SReal m_snapValue;
 };
-
-
-
-/// global function to compute and consistently generate a unique ID based on the IDs of its ancestors. The ID is determined by combining both ancestor IDs in ascending order, separated by a unit of 1e6.
-inline PointID getUniqueId(PointID ancestor0, PointID ancestor1)
-{
-    PointID uniqID;
-    if (ancestor0 > ancestor1)
-        uniqID = 1000000 * ancestor0 + ancestor1;
-    else
-        uniqID = 1000000 * ancestor1 + ancestor0;
-
-    return uniqID;
-}
-
-/// global function to compute and consistently generate a unique ID based on the IDs of its ancestors. The ID is determined by combining the 3 ancestor IDs in ascending order, separated by a unit of 1e6 and 1e12.
-inline PointID getUniqueId(PointID ancestor0, PointID ancestor1, PointID ancestor2)
-{
-    PointID uniqID;
-    if (ancestor0 > ancestor1) 
-    {
-        if (ancestor2 > ancestor0)
-            uniqID = 1e12 * ancestor2 + 1e6 * ancestor0 + ancestor1;
-        else if (ancestor2 < ancestor1)
-            uniqID = 1e12 * ancestor0 + 1e6 * ancestor1 + ancestor2;
-        else
-            uniqID = 1e12 * ancestor0 + 1e6 * ancestor2 + ancestor1;
-    }
-    else // ancestor1 > ancestor0
-    {
-        if (ancestor2 > ancestor1)
-            uniqID = 1e12 * ancestor2 + 1e6 * ancestor1 + ancestor0;
-        else if (ancestor2 < ancestor0)
-            uniqID = 1e12 * ancestor1 + 1e6 * ancestor0 + ancestor2;
-        else
-            uniqID = 1e12 * ancestor1 + 1e6 * ancestor2 + ancestor0;
-    }
-
-    return uniqID;
-}
 
 
 } //namespace sofa::component::topology::container::dynamic

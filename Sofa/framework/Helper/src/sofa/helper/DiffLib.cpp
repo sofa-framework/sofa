@@ -48,7 +48,7 @@ std::vector<std::tuple<std::string, SReal>> SOFA_HELPER_API getClosestMatch(cons
     for(auto& s : haystack)
     {
         auto foo = difflib::MakeSequenceMatcher(needle,s);
-        q3.emplace(foo.ratio(), s);
+        q3.emplace(static_cast<SReal>(foo.ratio()), s);
     }
     std::vector<std::tuple<std::string, SReal>> result;
     while (!q3.empty() && result.size() <= numEntries)

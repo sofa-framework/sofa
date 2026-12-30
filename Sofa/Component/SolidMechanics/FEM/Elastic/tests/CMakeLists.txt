@@ -6,6 +6,7 @@ set(SOURCE_FILES
     BaseTetrahedronFEMForceField_test.h
     BeamFEMForceField_test.cpp
     CorotationalFEMForceField_test.cpp
+    ElasticForceFieldsStiffness_test.cpp
     FastTetrahedralCorotationalForceField_test.cpp
     FEMSourceTermIntegrator_test.cpp
     HexahedralFEMForceField_test.cpp

@@ -19,6 +19,7 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
+#include <sofa/linearalgebra/FullMatrix.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrixMechanical.h>
 #include <sofa/linearalgebra/FullVector.h>
 #include <gtest/gtest.h>
@@ -701,4 +702,85 @@ TEST(CompressedRowSparseMatrixMechanical, CopyNonZerosDropsEmptyRowsByDefault)
 
     EXPECT_EQ(dst.getRowIndex().size(), 1u);
     EXPECT_NEAR(dst.element(1, 1), 2.0, kTol);
+}
+
+namespace
+{
+
+template<class TBlock>
+class CompressedRowSparseMatrixAddMatrix : public ::testing::Test
+{
+public:
+    using Matrix = sofa::linearalgebra::CompressedRowSparseMatrixMechanical<TBlock>;
+
+    /// Add a dense matrix at several locations, aligned or not with the blocks
+    template<sofa::Size N, class Real>
+    static void compareWithFullMatrix()
+    {
+        static constexpr sofa::SignedIndex size = 24;
+
+        Matrix crs;
+        crs.resize(size, size);
+        sofa::linearalgebra::FullMatrix<SReal> expected(size, size);
+        expected.clear();
+
+        const auto addEverywhere = [&]()
+        {
+            for (const sofa::SignedIndex i : {0, 1, 6, 12, 13, 18})
+            {
+                for (const sofa::SignedIndex j : {0, 2, 3, 6, 12, 18})
+                {
+                    sofa::type::Mat<N, N, Real> m;
+                    for (sofa::Size r = 0; r < N; ++r)
+                    {
+                        for (sofa::Size c = 0; c < N; ++c)
+                        {
+                            m(r, c) = static_cast<Real>(100 * i + 10 * j + r * N + c + 1);
+                            expected.add(i + r, j + c, static_cast<double>(m(r, c)));
+                        }
+                    }
+                    // the matrices are added through the interface, as the accumulators do
+                    static_cast<sofa::linearalgebra::BaseMatrix&>(crs).add(i, j, m);
+                }
+            }
+            crs.compress();
+        };
+
+        const auto compare = [&]()
+        {
+            for (sofa::SignedIndex i = 0; i < size; ++i)
+            {
+                for (sofa::SignedIndex j = 0; j < size; ++j)
+                {
+                    ASSERT_EQ(crs.element(i, j), expected.element(i, j)) << i << " " << j << " N = " << N;
+                }
+            }
+        };
+
+        addEverywhere(); // the blocks are created
+        compare();
+        addEverywhere(); // the blocks already exist
+        compare();
+    }
+};
+
+using BlockTypes = ::testing::Types<
+    SReal,
+    sofa::type::Mat<2, 2, SReal>,
+    sofa::type::Mat<3, 3, SReal>,
+    sofa::type::Mat<4, 4, SReal>,
+    sofa::type::Mat<6, 6, SReal>
+>;
+TYPED_TEST_SUITE(CompressedRowSparseMatrixAddMatrix, BlockTypes);
+
+TYPED_TEST(CompressedRowSparseMatrixAddMatrix, sameAsFullMatrix)
+{
+    this->template compareWithFullMatrix<2, double>();
+    this->template compareWithFullMatrix<2, float>();
+    this->template compareWithFullMatrix<3, double>();
+    this->template compareWithFullMatrix<3, float>();
+    this->template compareWithFullMatrix<6, double>();
+    this->template compareWithFullMatrix<6, float>();
+}
+
 }

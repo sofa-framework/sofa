@@ -101,6 +101,7 @@ public:
     /// @param J the matrix J to use
     /// @param fact integrator parameter
     /// @return false if the solver does not support this operation, of it the system matrix is not invertible
+    SOFA_CORE_DEPRECATED_ADDMINVJT()
     virtual bool addMInvJt(linearalgebra::BaseMatrix* result, linearalgebra::BaseMatrix* J, SReal fact)
     {
         SOFA_UNUSED(result);

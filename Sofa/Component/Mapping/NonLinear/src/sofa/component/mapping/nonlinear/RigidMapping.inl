@@ -224,6 +224,13 @@ void RigidMapping<TIn, TOut>::init()
 
     this->reinit();
 
+    const auto& rigidIndexPerPoint = d_rigidIndexPerPoint.getValue();
+    msg_warning_when(!rigidIndexPerPoint.empty() && rigidIndexPerPoint.size() != getPoints().size())
+        << "The size of '" << d_rigidIndexPerPoint.getName() << "' (" << rigidIndexPerPoint.size()
+        << ") differs from the number of mapped points (" << getPoints().size() << "): it is ignored and all the points are mapped from the rigid frame "
+        << getRigidIndex(0) << ". Note that '" << d_rigidIndexPerPoint.getName()
+        << "' contains one rigid frame index per mapped point, not a number of points per rigid frame.";
+
     this->Inherit::init();
 
 }

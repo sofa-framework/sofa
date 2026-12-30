@@ -37,14 +37,14 @@ template <class DiffusionFieldTypes, class SpatialTypes, class ElementType>
 DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::DiffusionFEMForceField()
     : d_elementDiffusionCoefficient(initData(
           &d_elementDiffusionCoefficient,
-          sofa::type::vector<Real>(defaultDiffusionCoefficient),
+          sofa::type::vector<Real>{defaultDiffusionCoefficient},
           "elementDiffusionCoefficient",
           "List of isotropic diffusion coefficient per element. The last coefficient is used if the list does not match the number of elements."))
     , d_elementHessian(initData(
           &d_elementHessian,
           "elementStiffness",
           "Precomputed diffusion stiffness matrix per element"))
-    , l_spatialState(initLink("spatialState", "Link to the state holding the spatial positions of the mesh"))
+    , l_spatialState(initLink("spatialState", "Link to the state holding the spatial positions of the mesh. If not set, the first compatible state found in the context is used, except the state of the diffused quantity"))
 {
     this->addUpdateCallback("precomputeDiffusionStiffness", {&d_elementDiffusionCoefficient},
                             [this](const sofa::core::DataTracker&)
@@ -56,12 +56,34 @@ DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::Diffusio
 }
 
 template <class DiffusionFieldTypes, class SpatialTypes, class ElementType>
+auto DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::findSpatialState() const
+    -> sofa::core::behavior::MechanicalState<SpatialTypes>*
+{
+    using SpatialState = sofa::core::behavior::MechanicalState<SpatialTypes>;
+    using sofa::core::objectmodel::BaseContext;
+
+    const auto isDiffusedField = [this](const sofa::core::behavior::BaseMechanicalState* state)
+    {
+        return state == this->mstate.get();
+    };
+
+    auto* context = const_cast<BaseContext*>(this->getContext());
+    for (auto* state : context->template getObjects<SpatialState>(BaseContext::Local))
+    {
+        if (!isDiffusedField(state))
+            return state;
+    }
+
+    auto* state = context->template get<SpatialState>(BaseContext::SearchParents);
+    return isDiffusedField(state) ? nullptr : state;
+}
+
+template <class DiffusionFieldTypes, class SpatialTypes, class ElementType>
 void DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::validateSpatialState()
 {
     if (!l_spatialState.get())
     {
-        l_spatialState.set(
-            this->getContext()->template get<sofa::core::behavior::MechanicalState<SpatialTypes> >());
+        l_spatialState.set(findSpatialState());
 
         if (!l_spatialState)
         {

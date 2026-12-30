@@ -85,7 +85,7 @@ public:
             return 0.0;
         }
 #endif
-        return eigenVector.coeff((IndexEigen)i);
+        return static_cast<SReal>(eigenVector.coeff((IndexEigen)i));
     }
 
     void set(Index i, SReal v) override

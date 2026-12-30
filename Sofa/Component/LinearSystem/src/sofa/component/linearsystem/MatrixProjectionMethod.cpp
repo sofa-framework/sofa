@@ -19,18 +19,23 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
-#define SOFA_COMPONENT_LINEARSYSTEM_EIGENMATRIXMAPPING_CPP
+#define SOFA_COMPONENT_LINEARSYSTEM_MATRIXPROJECTIONMETHOD_CPP
 #include <sofa/component/linearsystem/MatrixProjectionMethod.inl>
+#include <sofa/component/linearsystem/MappedMatrixTraits[FullMatrix].h>
 #include <sofa/core/ObjectFactory.h>
 
 namespace sofa::component::linearsystem
 {
 template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<SReal> >;
+template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<sofa::type::Mat<3, 3, SReal> > >;
+template class SOFA_COMPONENT_LINEARSYSTEM_API MatrixProjectionMethod<sofa::linearalgebra::FullMatrix<SReal> >;
 
 void registerMatrixProjectionMethod(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("Matrix mapping computing the matrix projection using the Eigen library.")
-        .add< MatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<SReal> > >(true));
+    factory->registerObjects(core::ObjectRegistrationData("Matrix mapping computing the matrix projection. The template defines the type of the mapped matrix.")
+        .add< MatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<SReal> > >(true)
+        .add< MatrixProjectionMethod<sofa::linearalgebra::CompressedRowSparseMatrix<sofa::type::Mat<3, 3, SReal> > > >()
+        .add< MatrixProjectionMethod<sofa::linearalgebra::FullMatrix<SReal> > >());
 }
 
 }

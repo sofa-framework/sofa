@@ -89,7 +89,7 @@ bool XspLoader::ReadXspContent(std::ifstream &file,
             int index;
             char location;
 
-            double px,py,pz,vx,vy,vz,mass=0.0,elastic=0.0;
+            SReal px,py,pz,vx,vy,vz,mass=0.0,elastic=0.0;
             file >> index >> location >> px >> py >> pz >> vx >> vy >> vz >> mass >> elastic;
             if( !file.good() )
             {
@@ -113,8 +113,8 @@ bool XspLoader::ReadXspContent(std::ifstream &file,
         {
             int	index;
             size_t m0,m1;
-            double ks=0.0, kd=0.0, initpos=-1;
-            double restx=0.0,resty=0.0,restz=0.0;
+            SReal ks=0.0, kd=0.0, initpos=-1;
+            SReal restx=0.0,resty=0.0,restz=0.0;
             if (hasVectorSpring)
             {
                 file >> index >> m0 >> m1 >> ks >> kd >> initpos >> restx >> resty >> restz;
@@ -138,7 +138,7 @@ bool XspLoader::ReadXspContent(std::ifstream &file,
                 return false;
             }
 
-            if (isEqual(initpos,-1.0))
+            if (isEqual(initpos,-1.0_sreal))
             {
                 initpos = (masses[m0]-masses[m1]).norm();
                 ks/=initpos;
@@ -149,13 +149,13 @@ bool XspLoader::ReadXspContent(std::ifstream &file,
         }
         else if (cmd == "grav")
         {
-            double gx,gy,gz;
+            SReal gx,gy,gz;
             file >> gx >> gy >> gz;
             data.setGravity(gx,gy,gz);
         }
         else if (cmd == "visc")
         {
-            double visc;
+            SReal visc;
             file >> visc;
             data.setViscosity(visc);
         }

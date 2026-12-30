@@ -34,8 +34,12 @@ class ConstantSparsityProjectionMethod : public MatrixProjectionMethod<TMatrix>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE(ConstantSparsityProjectionMethod, TMatrix), SOFA_TEMPLATE(MatrixProjectionMethod, TMatrix));
-    using PairMechanicalStates = typename BaseMatrixProjectionMethod<TMatrix>::PairMechanicalStates;
-    using Block = typename Inherit1::Block;
+    using PairMechanicalStates = typename Inherit1::PairMechanicalStates;
+    using Storage = typename Inherit1::Storage;
+    using JacobianMatrix = typename Inherit1::JacobianMatrix;
+    using Block = typename TMatrix::Block;
+
+    static_assert(std::is_floating_point_v<Block>, "The product with a constant sparsity pattern only supports scalar matrices");
 
     ConstantSparsityProjectionMethod();
     ~ConstantSparsityProjectionMethod() override;
@@ -46,10 +50,8 @@ public:
     void reinit() override;
 
 protected:
-    void computeProjection(
-        const Eigen::Map<Eigen::SparseMatrix<Block, Eigen::RowMajor> > KMap,
-        const sofa::type::fixed_array<std::shared_ptr<TMatrix>, 2> J,
-        Eigen::SparseMatrix<Block, Eigen::RowMajor>& JT_K_J) override;
+    void addProjection(Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1,
+        linearalgebra::BaseMatrix& globalMatrix, const type::Vec2u& positionInGlobalMatrix) override;
 
     using K_Type = Eigen::Map<Eigen::SparseMatrix<Block, Eigen::RowMajor> >;
     using J_Type = Eigen::Map<Eigen::SparseMatrix<Block, Eigen::RowMajor> >;

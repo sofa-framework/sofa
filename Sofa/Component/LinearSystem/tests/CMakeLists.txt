@@ -6,6 +6,7 @@ set(SOURCE_FILES
     AssemblyOverSteps_test.cpp
     AssemblyWithSceneChanges_test.cpp
     MappedTermsFiniteDifferences_test.cpp
+    MappedMatrixType_test.cpp
     MatrixLinearSystem_test.cpp
     MatrixProjectionMethod_test.cpp
     MultipleLinearSystems_test.cpp
@@ -18,6 +19,8 @@ target_link_libraries(${PROJECT_NAME} Sofa.Testing
     Sofa.Component.LinearSystem
     Sofa.Component.StateContainer
     Sofa.Component.Mapping.Linear
+    Sofa.Component.Mapping.NonLinear
+    Sofa.Component.Mass
     Sofa.Component.SolidMechanics.Spring
     Sofa.Simulation.Graph
 )

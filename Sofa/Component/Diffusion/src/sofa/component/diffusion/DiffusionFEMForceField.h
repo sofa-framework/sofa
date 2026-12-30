@@ -92,6 +92,10 @@ protected:
 
     void validateSpatialState();
 
+    /// Finds a spatial state in the current node, then in its parents. The state of the diffused
+    /// quantity is ignored: it has a compatible type if DiffusionFieldTypes and SpatialTypes are the same.
+    sofa::core::behavior::MechanicalState<SpatialTypes>* findSpatialState() const;
+
 private:
     void precomputeElementStiffness();
 

@@ -3,7 +3,9 @@ cmake_minimum_required(VERSION 3.22)
 project(Sofa.Component.Diffusion_test)
 
 set(SOURCE_FILES
+    DiffusionFEMForceField_test.cpp
     TetrahedronDiffusionFEMForceField_test.cpp
+    DiffusionFEMForceField_spatialState_test.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
