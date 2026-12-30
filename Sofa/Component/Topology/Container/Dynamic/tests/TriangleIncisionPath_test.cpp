@@ -954,7 +954,7 @@ TEST_F(TriangleIncisionPath_test, incision_snappedAlongEdges)
     EXPECT_EQ(f.count, 0) << "over 4 cuts";
 }
 
-/// One benchmark cut between the centers of 2 triangles of plane_128_triangles, and the mesh expected after the cut
+/// One benchmark cut between 2 triangles of plane_128_triangles, and the mesh expected after the cut
 struct CutScenario
 {
     std::string name;
@@ -963,16 +963,17 @@ struct CutScenario
     Index nbrPointsFallen, nbrTrianglesFallen; ///< expected when cutting after the plane has fallen
     Index nbrPointsFlatSnapped, nbrTrianglesFlatSnapped; ///< same with snapping
     Index nbrPointsFallenSnapped, nbrTrianglesFallenSnapped;
+    Vec3 restPointA {}, restPointB {}; ///< cut points in rest position, moved with triA and triB. Triangle centers if equal
 };
 
 /// Name only, instead of the raw bytes gtest prints for an unknown parameter type
 void PrintTo(const CutScenario& s, std::ostream* os) { *os << s.name; }
 
 /**
- * Benchmark cuts without snapping on a square plane fixed on its left and right sides and falling under gravity: the
- * scene and the cases of the Tearing TriangleCut_benchmark scenes. Each cut is done on the flat plane and after the
- * fall, between the current centers of the 2 triangles as the TriangleCuttingController does, then the simulation continues. Checked: topology, nbr of points and triangles, border of the slit, no pinched vertex, and
- * finite positions after the simulation.
+ * Benchmark cuts with and without snapping on a square plane fixed on its left and right sides and falling under gravity:
+ * the scene and the cases of the Tearing TriangleCut_benchmark-XX and TriangleCut_benchmark-XX-snap scenes. Each cut is
+ * done on the flat plane and after the fall, then the simulation continues. Checked: topology, nbr of points and
+ * triangles, border of the slit, no pinched vertex, and finite positions after the simulation.
  */
 class TriangleIncisionScenario_test : public BaseTest, public ::testing::WithParamInterface<CutScenario>
 {
@@ -1029,11 +1030,25 @@ public:
         return n;
     }
 
-    /// Cuts between the current centers of the scenario triangles and checks the resulting topology
+    /// Current position of @param restPoint, given in rest position in triangle @param t
+    Vec3 restToCurrentPosition(Index t, const Vec3& restPoint) const
+    {
+        const auto& tri = m_topo->getTriangle(t);
+        const auto x0 = m_state->readRestPositions();
+        const Vec3 a = x0[tri[0]], b = x0[tri[1]], c = x0[tri[2]];
+        const Vec3 n = (b - a).cross(c - a);
+        const Real v = sofa::type::dot((restPoint - a).cross(c - a), n) / n.norm2();
+        const Real w = sofa::type::dot((b - a).cross(restPoint - a), n) / n.norm2();
+        return Vec3(m_geo->getPointPosition(tri[0])) * (1 - v - w) + Vec3(m_geo->getPointPosition(tri[1])) * v + Vec3(m_geo->getPointPosition(tri[2])) * w;
+    }
+
+    /// Cuts between the current cut points of the scenario and checks the resulting topology
     void cutAndCheck(const CutScenario& s, Index expectedNbrPoints, Index expectedNbrTriangles, Real snap = 1, Real snapBorder = 1)
     {
         const Index ta = s.triA, tb = s.triB;
-        const Vec3 A(m_geo->computeTriangleCenter(ta)), B(m_geo->computeTriangleCenter(tb));
+        const bool useCenters = (s.restPointA == s.restPointB);
+        const Vec3 A = useCenters ? Vec3(m_geo->computeTriangleCenter(ta)) : restToCurrentPosition(ta, s.restPointA);
+        const Vec3 B = useCenters ? Vec3(m_geo->computeTriangleCenter(tb)) : restToCurrentPosition(tb, s.restPointB);
         const Index nbrBorderBefore = nbrBorderEdges();
 
         const auto ptas = m_geo->computeIncisionPath(A, B, ta, tb, snap, snapBorder);
@@ -1125,12 +1140,13 @@ TEST_P(TriangleIncisionScenario_test, cutAfterFallSnapped)
 }
 
 /// 06 goes through 6 grid vertices, 07 through 1 vertex, the others through no vertex. After the fall the surface is
-/// curved and 06 and 07 no longer go through vertices, unless snapped. Columns: flat, fallen, flat snapped, fallen snapped.
+/// curved and 06 and 07 no longer go through vertices, unless snapped. 04 is close to 7 vertices: when snapped, it follows
+/// the mesh edges between them and its ends are on the first and last edges. Columns: flat, fallen, flat snapped, fallen snapped.
 INSTANTIATE_TEST_SUITE_P(BenchmarkCuts, TriangleIncisionScenario_test, ::testing::Values(
     CutScenario{ "01_twoTriangles", 113, 49, 85, 134, 85, 134, 85, 134, 85, 134 },
     CutScenario{ "02_shortHorizontal", 119, 68, 95, 144, 95, 144, 95, 144, 95, 144 },
     CutScenario{ "03_longHorizontal", 104, 67, 111, 160, 111, 160, 111, 160, 111, 160 },
-    CutScenario{ "04_longVertical", 22, 47, 111, 160, 111, 160, 111, 160, 111, 160 },
+    CutScenario{ "04_longVertical", 22, 47, 111, 160, 111, 160, 90, 132, 90, 132, { 0.3, 0, -16.6667 }, { 0.3, 0, 18.3333 } },
     CutScenario{ "05_longOblique", 40, 70, 113, 162, 113, 162, 103, 150, 108, 156 },
     CutScenario{ "06_diagonalThroughVertices", 37, 61, 101, 144, 131, 180, 101, 144, 101, 144 },
     CutScenario{ "07_obliqueThroughOneVertex", 96, 6, 104, 152, 109, 158, 104, 152, 104, 152 }),
