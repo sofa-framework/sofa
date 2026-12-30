@@ -2352,13 +2352,23 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
         return _pointsToAdd;
 
     // 4. post processing the list of intersected edges if snapping is requested
+    // Border vertices are not snapped: the cut would touch the border there and pinch the vertex
+    const auto isBorderVertex = [this](PointID v)
+    {
+        for (const EdgeID e : m_container->getEdgesAroundVertex(v))
+        {
+            if (m_container->getTrianglesAroundEdge(e).size() < 2)
+                return true;
+        }
+        return false;
+    };
     std::set <PointID> psnap;
     for (unsigned int i = 0; i < edges_list.size(); ++i)
     {
         const Edge& edge = edges[edges_list[i]];
-        if (coords_list[i] > snapThreshold)
+        if (coords_list[i] > snapThreshold && !isBorderVertex(edge[0]))
             psnap.insert(edge[0]);
-        else if (1.0 - coords_list[i] > snapThreshold)
+        else if (1.0 - coords_list[i] > snapThreshold && !isBorderVertex(edge[1]))
             psnap.insert(edge[1]);
     }
 
