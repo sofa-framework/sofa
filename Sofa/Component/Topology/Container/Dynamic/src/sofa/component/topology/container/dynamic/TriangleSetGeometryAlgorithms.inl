@@ -28,6 +28,7 @@
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/component/topology/container/dynamic/CommonAlgorithms.h>
 #include <fstream>
+#include <algorithm>
 
 
 namespace sofa::component::topology::container::dynamic
@@ -1332,37 +1333,24 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangleIntersect
     const typename DataTypes::Coord& c2 = coords[tri[2]];
     type::fixed_array<Vec3, 3> triP = { Vec3(c0[0], c0[1], c0[2]), Vec3(c1[0], c1[1], c1[2]), Vec3(c2[0], c2[1], c2[2]) };
 
-    // Project A and B into triangle plan
-    Vec3 v_normal = (triP[2] - triP[0]).cross(triP[1] - triP[0]);
-    v_normal.normalize();
-    const Vec3 pa_proj = ptA - v_normal * dot(ptA - triP[0], v_normal);
-    const Vec3 pb_proj = ptB - v_normal * dot(ptB - triP[0], v_normal);
+    type::fixed_array<bool, 3> crossedEdges;
+    Vec3 edgeCoefs;
+    if (!sofa::geometry::Triangle::segmentIntersectionInPlane(triP[0], triP[1], triP[2], ptA, ptB, crossedEdges, edgeCoefs))
+        return false;
 
-    // check intersection between AB and each edge of the triangle
+    // Local edge i of the geometry is opposite to local vertex i, its coefficient is the one of vertex i+1
     const sofa::type::fixed_array<EdgeID, 3>& edgesInTri = this->m_topology->getEdgesInTriangle(triId);
     for (const EdgeID& edgeId : edgesInTri)
     {
         const Edge& edge = this->m_topology->getEdge(edgeId);
-        Edge localIds;
-        for (int i = 0; i < 2; i++)
-        {
-            for (int j = 0; j < 3; j++) 
-            {
-                if (edge[i] == tri[j])
-                {
-                    localIds[i] = j;
-                    break;
-                }
-            }
-        }
+        const int localV0 = this->m_topology->getVertexIndexInTriangle(tri, edge[0]);
+        const int localV1 = this->m_topology->getVertexIndexInTriangle(tri, edge[1]);
+        const int localEdge = 3 - localV0 - localV1;
+        if (!crossedEdges[localEdge])
+            continue;
 
-        type::Vec2 baryCoords(type::NOINIT);
-        bool res = geometry::Edge::intersectionWithEdge(triP[localIds[0]], triP[localIds[1]], pa_proj, pb_proj, baryCoords);
-        if (res)
-        {
-            intersectedEdges.push_back(edgeId);
-            baryCoefs.push_back(baryCoords[0]);
-        }
+        intersectedEdges.push_back(edgeId);
+        baryCoefs.push_back(localV0 == (localEdge + 1) % 3 ? edgeCoefs[localEdge] : 1 - edgeCoefs[localEdge]);
     }
 
     return !intersectedEdges.empty();
@@ -1949,14 +1937,45 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
     if (ind_ta == ind_tb)
         return false;
 
+    const sofa::Size nbrTriangles = this->m_topology->getNbTriangles();
+    if (ind_ta >= nbrTriangles || ind_tb >= nbrTriangles)
+    {
+        msg_error() << "computeSegmentTriangulationIntersections: invalid triangle indices ind_ta: " << ind_ta << " or ind_tb: " << ind_tb;
+        return false;
+    }
+
+    // ptA and ptB should be inside their triangle, otherwise the path could stop in ind_tb before reaching ptB
+    const auto isInTriangle = [this](const TriangleID triId, const Vec3& p, Vec3& bary)
+    {
+        Coord c[3];
+        getTriangleVertexCoordinates(triId, c);
+        return sofa::geometry::Triangle::isPointInTriangle(p, Vec3(type::toVec3(c[0])), Vec3(type::toVec3(c[1])), Vec3(type::toVec3(c[2])), bary, true, Real(EQUALITY_THRESHOLD));
+    };
+    Vec3 baryA, baryB;
+    const bool isAInside = isInTriangle(ind_ta, ptA, baryA);
+    const bool isBInside = isInTriangle(ind_tb, ptB, baryB);
+    if (!isAInside || !isBInside)
+    {
+        msg_warning() << "computeSegmentTriangulationIntersections: A: " << ptA << " should be inside triangle " << ind_ta << " and B: " << ptB << " inside triangle " << ind_tb
+            << " (barycentric coordinates: " << baryA << " and " << baryB << ").";
+        return false;
+    }
+
     const typename DataTypes::VecCoord& coords = (this->object->read(core::vec_id::read_access::position)->getValue());
     sofa::type::Vec<3, Real> current_point = ptA;
     TriangleID current_triID = ind_ta;
     EdgeID current_edgeID = sofa::InvalidID;
     Real current_bary = 0;
 
-    for (;;)
+    // A valid path goes through each triangle at most once
+    for (sofa::Size iter = 0; ; ++iter)
     {
+        if (iter > nbrTriangles)
+        {
+            msg_error() << "computeSegmentTriangulationIntersections: path between A: " << ptA << " - B: " << ptB << " does not converge after " << iter << " iterations.";
+            return false;
+        }
+
         // Get the edges of a the current_triID [AB] that are intersected by Segment [AB]
         sofa::type::vector<EdgeID> intersectedEdges;
         sofa::type::vector<Real> baryCoefs;
@@ -1968,11 +1987,18 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
             return false;
         }
 
-        // Handle start and end points       
+        bool startThroughVertex = false;
+
+        // Handle start and end points
         if (intersectedEdges.size() == 1) // Only one edge intersected, beginning or end
         {
             if (current_edgeID == intersectedEdges[0]) // reach end
             {
+                if (current_triID != ind_tb)
+                {
+                    msg_warning() << "computeSegmentTriangulationIntersections: segment end B: " << ptB << " is in triangle " << current_triID << " and not in the given triangle ind_tb: " << ind_tb;
+                    return false;
+                }
                 triangles_list.push_back(current_triID);
                 break;
             }
@@ -1981,41 +2007,89 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
             current_edgeID = intersectedEdges[0];
             current_bary = baryCoefs[0];
         }
-        else if (current_edgeID == sofa::InvalidID) // special case if cut start directly on an edge or a vertex, add it and init the loop with this edge
+        else if (current_edgeID == sofa::InvalidID)
         {
-            // To find the good direction at start, check intersection with middle of the triangle and ptB
-            sofa::type::vector<EdgeID> tmp_intersectedEdges;
-            sofa::type::vector<Real> tmp_baryCoefs;
-
-            const typename DataTypes::Coord cG = computeTriangleCenter(ind_ta);
-            const sofa::type::Vec<3, Real> pG = type::toVec3(cG);
-
-            computeSegmentTriangleIntersectionInPlane(pG, ptB, current_triID, tmp_intersectedEdges, tmp_baryCoefs);
-            if (tmp_intersectedEdges.size() != 1) // only one edge should be intersected to find the next edge in cut direction
+            // Check if the segment starts inside the triangle and leaves it through one of its vertices: all intersections are then on this vertex
+            PointID exitVertex = sofa::InvalidID;
+            bool onSameVertex = true;
+            for (sofa::Index j = 0; j < intersectedEdges.size() && onSameVertex; j++)
             {
-                msg_error() << "Impossible to determine cut direction at start due to snapping. Between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
-                return false;
-            }
-
-            sofa::Size nbrInter = intersectedEdges.size();
-            // find next edge in correct initial intersection
-            sofa::Index curLocalId = sofa::InvalidID;
-            for (sofa::Index j = 0; j < nbrInter; j++)
-            {
-                if (tmp_intersectedEdges[0] == intersectedEdges[j]) {
-                    curLocalId = j;
+                if (baryCoefs[j] != 0 && baryCoefs[j] != 1)
+                {
+                    onSameVertex = false;
                     break;
                 }
+                const Edge& edge = this->m_topology->getEdge(intersectedEdges[j]);
+                const PointID vId = (baryCoefs[j] == 1) ? edge[0] : edge[1];
+                if (exitVertex == sofa::InvalidID)
+                    exitVertex = vId;
+                else if (exitVertex != vId)
+                    onSameVertex = false;
             }
-            sofa::Index nextLocalId = (curLocalId + 1) % nbrInter;
 
-            edges_list.push_back(intersectedEdges[nextLocalId]);
-            coords_list.push_back(baryCoefs[nextLocalId]);
-            current_edgeID = intersectedEdges[nextLocalId];
+            bool startOnExitVertex = false;
+            if (onSameVertex)
+            {
+                const Triangle& triA = this->m_topology->getTriangle(ind_ta);
+                for (unsigned int j = 0; j < 3; j++)
+                {
+                    if (triA[j] == exitVertex && baryA[j] > 1 - EQUALITY_THRESHOLD)
+                        startOnExitVertex = true;
+                }
+            }
+
+            if (onSameVertex && !startOnExitVertex)
+            {
+                current_edgeID = intersectedEdges[0];
+                current_bary = baryCoefs[0];
+                startThroughVertex = true;
+            }
+            else // special case if cut start directly on an edge or a vertex, add it and init the loop with this edge
+            {
+                // To find the good direction at start, check intersection with middle of the triangle and ptB
+                sofa::type::vector<EdgeID> tmp_intersectedEdges;
+                sofa::type::vector<Real> tmp_baryCoefs;
+
+                const typename DataTypes::Coord cG = computeTriangleCenter(ind_ta);
+                const sofa::type::Vec<3, Real> pG = type::toVec3(cG);
+
+                computeSegmentTriangleIntersectionInPlane(pG, ptB, current_triID, tmp_intersectedEdges, tmp_baryCoefs);
+                if (tmp_intersectedEdges.size() != 1) // only one edge should be intersected to find the next edge in cut direction
+                {
+                    msg_error() << "Impossible to determine cut direction at start due to snapping. Between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
+                    return false;
+                }
+
+                sofa::Size nbrInter = intersectedEdges.size();
+                // find next edge in correct initial intersection
+                sofa::Index curLocalId = sofa::InvalidID;
+                for (sofa::Index j = 0; j < nbrInter; j++)
+                {
+                    if (tmp_intersectedEdges[0] == intersectedEdges[j]) {
+                        curLocalId = j;
+                        break;
+                    }
+                }
+
+                if (curLocalId == sofa::InvalidID)
+                {
+                    msg_error() << "Impossible to determine cut direction at start. Between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
+                    return false;
+                }
+                sofa::Index nextLocalId = (curLocalId + 1) % nbrInter;
+
+                edges_list.push_back(intersectedEdges[nextLocalId]);
+                coords_list.push_back(baryCoefs[nextLocalId]);
+                current_edgeID = intersectedEdges[nextLocalId];
+            }
         }
 
 
-        if (intersectedEdges.size() == 2) // triangle fully traversed, look for the next edge
+        if (startThroughVertex)
+        {
+            // exit edge already set, nothing else to check in the start triangle
+        }
+        else if (intersectedEdges.size() == 2) // triangle fully traversed, look for the next edge
         {
             if (current_edgeID == intersectedEdges[0])
             {
@@ -2108,7 +2182,8 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         sofa::type::vector< TriangleID > triAE = this->m_topology->getTrianglesAroundEdge(current_edgeID);
         if (triAE.size() == 1)
         {
-            break;
+            msg_warning() << "computeSegmentTriangulationIntersections: path between A: " << ptA << " - B: " << ptB << " reaches the mesh border at edge " << current_edgeID << " before triangle ind_tb: " << ind_tb;
+            return false;
         }
         else if (triAE.size() == 2)
         {
@@ -2146,9 +2221,19 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     type::fixed_array< TriangleID, 2> triIds = { ind_ta , ind_tb };
     type::fixed_array< Triangle, 2> theTris = { triangles[triIds[0]], triangles[triIds[1]] };
     type::fixed_array < Vec3, 2> _coefsTris;
-    _coefsTris[0] = computeTriangleBarycentricCoordinates(ind_ta, ptA);
-    _coefsTris[1] = computeTriangleBarycentricCoordinates(ind_tb, ptB);
     const sofa::type::Vec3 cutPath = ptB - ptA;
+
+    // ptA and ptB should be inside their triangle, otherwise the border snapping below would use meaningless coefficients
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        Coord c[3];
+        getTriangleVertexCoordinates(triIds[i], c);
+        if (!sofa::geometry::Triangle::isPointInTriangle(pathPts[i], Vec3(type::toVec3(c[0])), Vec3(type::toVec3(c[1])), Vec3(type::toVec3(c[2])), _coefsTris[i], true, Real(EQUALITY_THRESHOLD)))
+        {
+            msg_warning() << "computeIncisionPath: point " << pathPts[i] << " is not inside triangle " << triIds[i] << " (barycentric coordinates: " << _coefsTris[i] << ").";
+            return {};
+        }
+    }
 
     // 2. Check if snapping is needed at first and last points. Snapping on point is more important than snapping on edge   
     type::fixed_array< PointID, 2> snapVertexStatus = { InvalidID , InvalidID };
@@ -2164,9 +2249,11 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
                 snapVertexStatus[i] = j;
             }
 
-            if (_coefsTris[i][j] < (1_sreal - snapThresholdBorder)) // otherwise snap to edge at start
+            // otherwise snap to the closest edge, i.e. the one opposite to the smallest coefficient
+            if (_coefsTris[i][j] < (1_sreal - snapThresholdBorder)
+                && (snapEdgeStatus[i] == InvalidID || _coefsTris[i][j] < _coefsTris[i][snapEdgeStatus[i]]))
             {
-                snapEdgeStatus[i] = j;// edgesInTri[triIds[0]][(i + 3) % 3];
+                snapEdgeStatus[i] = j;
             }
         }
     }
@@ -2174,6 +2261,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     // Apply snapping and compute new start/end points
     type::fixed_array < sofa::geometry::ElementType, 2> _elemBorders;
     type::fixed_array < bool, 2> _borderSplit;
+    type::fixed_array < sofa::Index, 2> _borderElemIds = { InvalidID, InvalidID }; // snapped vertex or edge id
     for (unsigned int i = 0; i < 2; ++i)
     {
         if (snapVertexStatus[i] != InvalidID)
@@ -2184,6 +2272,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
 
             pathPts[i] = type::toVec3(vect_c[vId]);
             _elemBorders[i] = sofa::geometry::ElementType::POINT;
+            _borderElemIds[i] = vId;
 
             // check if point need to be subdivided at start: yes if on border of mesh, otherwise false.
             int nextTriId = -1;
@@ -2200,6 +2289,11 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
                 _borderSplit[i] = false;
             else // on the border or in middle of a T junction, need to split
                 _borderSplit[i] = true;
+
+            // start the path from the triangle around the vertex facing the cut, and end it in the one it arrives from
+            const int pathTriId = this->getTriangleInDirection(vId, (i == 0) ? cutPath : -cutPath);
+            if (pathTriId != -1)
+                triIds[i] = TriangleID(pathTriId);
 
             //std::cout << "Snap Vertex needed here: " << vId << " with split: " << _borderSplit[i] << std::endl;
         }
@@ -2227,6 +2321,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             pathPts[i] = type::toVec3(vect_c[edge[0]] * newCoefs[0] + vect_c[edge[1]] * newCoefs[1]);
 
             _elemBorders[i] = sofa::geometry::ElementType::EDGE;
+            _borderElemIds[i] = edgeId;
 
             // check if point need to be subdivided at start: yes if on border of mesh, otherwise false.
             if (triAEdges[edgeId].size() == 1) // only one edge. means on border
@@ -2252,7 +2347,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     sofa::type::vector< Real > coords_list;
     type::vector< std::shared_ptr<PointToAdd> > _pointsToAdd;
 
-    bool validPath = computeSegmentTriangulationIntersections(pathPts[0], pathPts[1], ind_ta, ind_tb, triangles_list, edges_list, coords_list);
+    bool validPath = computeSegmentTriangulationIntersections(pathPts[0], pathPts[1], triIds[0], triIds[1], triangles_list, edges_list, coords_list);
     if (!validPath)
         return _pointsToAdd;
 
@@ -2300,13 +2395,15 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
         else if (coords_list[i] < EQUALITY_THRESHOLD) // snap on the other point
             PTA->snapOnVertex(edge[1]);
 
-        // check if split on border is needed
-        if (i == 0 && _elemBorders[0] != sofa::geometry::ElementType::TRIANGLE && _borderSplit[0] == false)
-            PTA->updatePointIDForDuplication(false);
-        else if (i == edges_list.size()-1 && _elemBorders[1] != sofa::geometry::ElementType::TRIANGLE && _borderSplit[1] == false)
-            PTA->updatePointIDForDuplication(false);
-        else
-            PTA->updatePointIDForDuplication(true);
+        // The snapped start/end vertex or edge is not split if the mesh continues beyond it. Checked by element id as the path can
+        // reach the same vertex through several edges.
+        bool split = true;
+        for (unsigned int j = 0; j < 2; ++j)
+        {
+            if (!_borderSplit[j] && _elemBorders[j] == PTA->getAncestorType() && _borderElemIds[j] == PTA->getOwnerId())
+                split = false;
+        }
+        PTA->updatePointIDForDuplication(split);
         
         // Adding new PTA to the vector
         if (PTA->getAncestorType() == sofa::geometry::ElementType::POINT) // check to add it only once
@@ -2344,6 +2441,208 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     }
 
     return _pointsToAdd;
+}
+
+
+template<class DataTypes>
+bool TriangleSetGeometryAlgorithms< DataTypes >::InciseAlongPath(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
+    const TriangleID ind_ta, const TriangleID ind_tb, const type::vector< std::shared_ptr<PointToAdd> >& _pointsToAdd)
+{
+    // Get points coordinates
+    const typename DataTypes::VecCoord& vect_c = (this->object->read(core::vec_id::read_access::position)->getValue());
+
+    const auto& triangles = m_container->getTriangles();
+    const auto& triAEdges = m_container->getTrianglesAroundEdgeArray();
+    const auto& triAVertex = m_container->getTrianglesAroundVertexArray();
+
+    if (_pointsToAdd.empty())
+        return false;
+
+    std::vector< std::unique_ptr<TriangleSubdivider> > m_subviders;
+    for (auto PTA : _pointsToAdd)
+    {
+        sofa::type::vector<TriangleID> triIds;
+
+        if (PTA->getAncestorType() == sofa::geometry::ElementType::POINT)
+        {
+            // Will register PTA in triangle around vertex
+            triIds = triAVertex[PTA->getOwnerId()];
+        }
+        else if (PTA->getAncestorType() == sofa::geometry::ElementType::EDGE)
+        {
+            // Will register PTA in triangle around edge
+            triIds = triAEdges[PTA->getOwnerId()];
+        }
+        else if (PTA->getAncestorType() == sofa::geometry::ElementType::TRIANGLE)
+        {
+            triIds.push_back(PTA->getOwnerId());
+        }
+
+        for (int triId : triIds)
+        {
+            TriangleSubdivider* subdivider = nullptr;
+            for (const auto& triSub : m_subviders)
+            {
+                if (triSub->getTriangleIdToSplit() == triId) // already in subdivider
+                {
+                    subdivider = triSub.get();
+                    break;
+                }
+            }
+
+            if (subdivider == nullptr) // new one to add
+            {
+                const Triangle& theTri = triangles[triId];
+                m_subviders.push_back(std::make_unique<TriangleSubdivider>(triId, theTri));
+                m_subviders.back()->addPoint(PTA);
+            }
+            else
+            {
+                subdivider->addPoint(PTA);
+            }
+        }
+    }
+
+    const sofa::type::Vec3 cutPath = ptB - ptA;
+
+    const Triangle& triA = triangles[ind_ta];
+    const typename DataTypes::Coord pA0 = vect_c[triA[0]];
+    const typename DataTypes::Coord pA1 = vect_c[triA[1]];
+    const typename DataTypes::Coord pA2 = vect_c[triA[2]];
+    const sofa::type::Vec3 AB = { pA1[0] - pA0[0], pA1[1] - pA0[1], pA1[2] - pA0[2] };
+    const sofa::type::Vec3 AC = { pA2[0] - pA0[0], pA2[1] - pA0[1], pA2[2] - pA0[2] };
+    const sofa::type::Vec3 triNorm = AB.cross(AC);
+
+
+    for (const auto& triSub : m_subviders)
+    {
+        const TriangleID triId = triSub->getTriangleIdToSplit();
+        const Triangle& theTri = triangles[triId];
+        const typename DataTypes::Coord p0 = vect_c[theTri[0]];
+        const typename DataTypes::Coord p1 = vect_c[theTri[1]];
+        const typename DataTypes::Coord p2 = vect_c[theTri[2]];
+
+        sofa::type::fixed_array<sofa::type::Vec3, 3> points;
+        points[0] = { p0[0], p0[1], p0[2] };
+        points[1] = { p1[0], p1[1], p1[2] };
+        points[2] = { p2[0], p2[1], p2[2] };
+
+        // nothing has been changed in the topology yet: stop here rather than leaving a hole in place of this triangle
+        if (!triSub->subdivide(points))
+        {
+            msg_error() << "InciseAlongPath: triangle " << triId << " can't be subdivided, the cut from " << ptA << " to " << ptB << " is not applied.";
+            return false;
+        }
+
+        // Side of the cut decided locally, along the triangle's own entry and exit points and with its own normal:
+        // the global segment AB and the first triangle normal are wrong on a deformed surface
+        sofa::type::Vec3 entryPoint, exitPoint;
+        std::size_t entryRank = 0; // position of entryPoint in the path, which goes from A to B
+        sofa::Size nbrPathPoints = 0;
+        for (const auto& PTA : triSub->getPointsToAdd())
+        {
+            const auto itP = std::find(_pointsToAdd.begin(), _pointsToAdd.end(), PTA);
+            if (itP == _pointsToAdd.end())
+                continue;
+            const std::size_t rank = std::size_t(itP - _pointsToAdd.begin());
+
+            sofa::type::Vec3 pos(0, 0, 0);
+            for (unsigned int k = 0; k < PTA->getAncestors().size(); ++k)
+                pos += type::toVec3(vect_c[PTA->getAncestors()[k]]) * PTA->getCoefs()[k];
+
+            if (nbrPathPoints == 0)
+            {
+                entryPoint = pos;
+                entryRank = rank;
+            }
+            else if (rank < entryRank)
+            {
+                exitPoint = entryPoint;
+                entryPoint = pos;
+                entryRank = rank;
+            }
+            else
+            {
+                exitPoint = pos;
+            }
+            nbrPathPoints++;
+        }
+
+        if (nbrPathPoints == 2)
+        {
+            const sofa::type::Vec3 localNorm = (points[1] - points[0]).cross(points[2] - points[0]);
+            triSub->cutTriangles(entryPoint, exitPoint, localNorm);
+        }
+        else
+        {
+            triSub->cutTriangles(ptA, ptB, triNorm);
+        }
+    }
+
+
+    // 1. Add all new points and duplicate point from snapped points
+    type::vector < type::vector<SReal> > _baryCoefs;
+    type::vector < type::vector< PointID > >_ancestors;
+    auto nbrPoints2 = PointID(m_container->getNbPoints());
+    for (auto ptA : _pointsToAdd)
+    {
+        if (ptA->getIdPoint() >= nbrPoints2)
+        {
+            _ancestors.push_back(ptA->getAncestors());
+            _baryCoefs.push_back(ptA->getCoefs());
+        }
+
+        if (ptA->getIdClone() != sofa::InvalidID)
+        {
+            _ancestors.push_back(ptA->getAncestors());
+            _baryCoefs.push_back(ptA->getCoefs());
+        }
+    }
+
+    size_t nbrP = _ancestors.size();
+
+    // 2. resize the point buffer in the topology
+    // warn for the creation of all the points registered to be created
+    m_modifier->addPoints(nbrP, _ancestors, _baryCoefs);
+
+    // 3. Add all new Triangles from splitted one and remove old. With the corresponding ancestors and coefs
+    type::vector<Triangle> trianglesToAdd;
+    type::vector<TriangleID> trianglesToRemove;
+    _ancestors.clear();
+    _baryCoefs.clear();
+    for (const auto& triSub : m_subviders)
+    {
+        const type::vector<TriangleToAdd*>& TTAS = triSub->getTrianglesToAdd();
+
+        // Triangle only touched by a snapped vertex and kept on the original side: unchanged, not replaced
+        const Triangle& original = triangles[triSub->getTriangleIdToSplit()];
+        if (TTAS.size() == 1 && TTAS[0]->m_triangle[0] == original[0] && TTAS[0]->m_triangle[1] == original[1] && TTAS[0]->m_triangle[2] == original[2])
+            continue;
+
+        for (auto TTA : TTAS)
+        {
+            trianglesToAdd.push_back(TTA->m_triangle);
+            _ancestors.push_back(TTA->m_ancestors);
+            _baryCoefs.push_back(TTA->m_coefs);
+        }
+        trianglesToRemove.push_back(triSub->getTriangleIdToSplit());
+    }
+
+    m_modifier->addTriangles(trianglesToAdd, _ancestors, _baryCoefs);
+    // 4. Propagate change to the topology and remove all Triangles registered for removal to the container
+    m_modifier->removeTriangles(trianglesToRemove, true, true);
+
+    return true;
+}
+
+
+template<class DataTypes>
+bool TriangleSetGeometryAlgorithms< DataTypes >::ComputeIncision(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
+    const TriangleID ind_ta, const TriangleID ind_tb, Real snapThreshold, Real snapThresholdBorder)
+{
+    type::vector< std::shared_ptr<PointToAdd> > _pointsToAdd = computeIncisionPath(ptA, ptB, ind_ta, ind_tb, snapThreshold, snapThresholdBorder);
+
+    return InciseAlongPath(ptA, ptB, ind_ta, ind_tb, _pointsToAdd);
 }
 
 
