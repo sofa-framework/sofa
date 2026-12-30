@@ -2262,6 +2262,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     type::fixed_array < sofa::geometry::ElementType, 2> _elemBorders;
     type::fixed_array < bool, 2> _borderSplit;
     type::fixed_array < sofa::Index, 2> _borderElemIds = { InvalidID, InvalidID }; // snapped vertex or edge id
+    type::fixed_array < type::Vec2, 2> _borderEdgeCoefs; // coefficients on the snapped edge
     for (unsigned int i = 0; i < 2; ++i)
     {
         if (snapVertexStatus[i] != InvalidID)
@@ -2317,6 +2318,7 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             SReal sum = newCoefs[0] + newCoefs[1];
             newCoefs[0] = newCoefs[0] / sum;
             newCoefs[1] = newCoefs[1] / sum;
+            _borderEdgeCoefs[i] = newCoefs;
 
             pathPts[i] = type::toVec3(vect_c[edge[0]] * newCoefs[0] + vect_c[edge[1]] * newCoefs[1]);
 
@@ -2339,6 +2341,16 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             _elemBorders[i] = sofa::geometry::ElementType::TRIANGLE;
             _borderSplit[i] = false;
         }
+    }
+
+    const auto isSnappedOnEdge = [&](unsigned int i, EdgeID edgeId)
+    {
+        return _elemBorders[i] == sofa::geometry::ElementType::EDGE && _borderElemIds[i] == edgeId;
+    };
+    if (_elemBorders[0] == sofa::geometry::ElementType::EDGE && isSnappedOnEdge(1, _borderElemIds[0]))
+    {
+        msg_warning() << "computeIncisionPath: start and end points are both snapped on edge " << _borderElemIds[0] << ", cut not supported.";
+        return {};
     }
 
     // 3. compute incision path through triangles and edges
@@ -2382,8 +2394,24 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     }
 
      
+    // Start or end point snapped on an edge. Added here and not from edges_list, which misses it if the cut runs along this edge
+    const auto addPointOnSnappedEdge = [&](unsigned int i)
+    {
+        const Edge& edge = edges[_borderElemIds[i]];
+        const type::vector<SReal> _coefs = { SReal(_borderEdgeCoefs[i][0]), SReal(_borderEdgeCoefs[i][1]) };
+        const type::vector<PointID> _ancestors = { edge[0], edge[1] };
+        std::shared_ptr<PointToAdd> PTA = std::make_shared<PointToAdd>(nbrPoints, _ancestors, _coefs, _borderElemIds[i]);
+        PTA->updatePointIDForDuplication(_borderSplit[i]);
+        _pointsToAdd.push_back(PTA);
+        nbrPoints = nbrPoints + PTA->getNbrNewPoint();
+    };
+
     // check first point here:
-    if (_elemBorders[0] == sofa::geometry::ElementType::TRIANGLE)
+    if (_elemBorders[0] == sofa::geometry::ElementType::EDGE)
+    {
+        addPointOnSnappedEdge(0);
+    }
+    else if (_elemBorders[0] == sofa::geometry::ElementType::TRIANGLE)
     {
         type::vector<SReal> _coefs = { _coefsTris[0][0], _coefsTris[0][1], _coefsTris[0][2] };
         type::vector<PointID> _ancestors = { theTris[0][0] , theTris[0][1], theTris[0][2] };
@@ -2399,6 +2427,9 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     // create PointToAdd from edges
     for (unsigned int i = 0; i < edges_list.size(); ++i)
     {
+        if (isSnappedOnEdge(0, edges_list[i]) || isSnappedOnEdge(1, edges_list[i])) // start and end points are added apart
+            continue;
+
         const Edge& edge = edges[edges_list[i]];
         type::vector<SReal> _coefs = { coords_list[i], 1.0 - coords_list[i] };
         type::vector<PointID> _ancestors = { edge[0], edge[1] };
@@ -2458,7 +2489,11 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     }
 
     // check last point here:
-    if (_elemBorders[1] == sofa::geometry::ElementType::TRIANGLE)
+    if (_elemBorders[1] == sofa::geometry::ElementType::EDGE)
+    {
+        addPointOnSnappedEdge(1);
+    }
+    else if (_elemBorders[1] == sofa::geometry::ElementType::TRIANGLE)
     {
         type::vector<SReal> _coefs = { _coefsTris[1][0], _coefsTris[1][1], _coefsTris[1][2] };
         type::vector<PointID> _ancestors = { theTris[1][0] , theTris[1][1], theTris[1][2] };
