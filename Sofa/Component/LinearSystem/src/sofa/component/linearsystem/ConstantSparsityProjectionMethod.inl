@@ -85,6 +85,37 @@ void ConstantSparsityProjectionMethod<TMatrix>::reinit()
     //cached products are invalidated
     m_matrixProductKJ->invalidateIntersection();
     m_matrixProductJTKJ->invalidateIntersection();
+    m_sparsityPatterns = {};
+}
+
+template <class TMatrix>
+void ConstantSparsityProjectionMethod<TMatrix>::invalidateProductsIfPatternChanged(
+    const Storage& K, const JacobianMatrix* J0, const JacobianMatrix* J1)
+{
+    const bool isFirstProjection = m_sparsityPatterns[0].rowBegin.empty();
+    bool hasPatternChanged = false;
+
+    const std::array<const JacobianMatrix*, 3> matrices { &K, J0, J1 };
+    for (std::size_t i = 0; i < matrices.size(); ++i)
+    {
+        const auto* matrix = matrices[i];
+        auto& pattern = m_sparsityPatterns[i];
+        if (matrix && (matrix->rowBegin != pattern.rowBegin || matrix->colsIndex != pattern.colsIndex))
+        {
+            pattern.rowBegin = matrix->rowBegin;
+            pattern.colsIndex = matrix->colsIndex;
+            hasPatternChanged = true;
+        }
+    }
+
+    if (hasPatternChanged)
+    {
+        msg_info_when(!isFirstProjection) << "The sparsity pattern of the matrix to project or of a Jacobian "
+            "matrix changed: the matrix products are recorded again";
+
+        m_matrixProductKJ->invalidateIntersection();
+        m_matrixProductJTKJ->invalidateIntersection();
+    }
 }
 
 template <class TMatrix>
@@ -99,6 +130,8 @@ void ConstantSparsityProjectionMethod<TMatrix>::addProjection(Storage& K,
 
     K.fullRows();
     const K_Type KMap = makeEigenMap(K);
+
+    invalidateProductsIfPatternChanged(K, J0, J1);
 
     JTKJ_Type JT_K_J;
     if (J0 && J1)
