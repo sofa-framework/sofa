@@ -32,10 +32,56 @@ namespace sofa::component::mechanicalload
 
 using namespace sofa::defaulttype;
 
+namespace
+{
+/// Calls f(force, position) for each force applied to an existing degree of freedom, in the order of the forces
+template<class DataTypes, class Indices, class F>
+void forEachAppliedForce(const Indices& indices, const typename DataTypes::VecDeriv& forces,
+                         bool indexFromEnd, const typename DataTypes::VecCoord& positions, F&& f)
+{
+    for (std::size_t i = 0; i < indices.size() && i < forces.size(); ++i)
+    {
+        const auto index = indexFromEnd ? positions.size() - 1 - indices[i] : indices[i];
+        if (index < positions.size())
+            f(forces[i], positions[index]);
+    }
+}
+}
+
+/// The constant forces derive from the potential -f . x. A constant torque does not derive from a
+/// potential in 3D (the rotations do not commute): it is not taken into account.
 template <> SOFA_COMPONENT_MECHANICALLOAD_API
-SReal ConstantForceField<defaulttype::Rigid3Types>::getPotentialEnergy(const core::MechanicalParams*, const DataVecCoord& ) const { return 0; }
+SReal ConstantForceField<defaulttype::Rigid3Types>::getPotentialEnergy(const core::MechanicalParams*, const DataVecCoord& x) const
+{
+    SReal energy = 0;
+    bool hasTorque = false;
+    forEachAppliedForce<defaulttype::Rigid3Types>(d_indices.getValue(), d_forces.getValue(), d_indexFromEnd.getValue(), x.getValue(),
+        [&](const Deriv& force, const Coord& position)
+        {
+            energy -= force.getVCenter() * position.getCenter();
+            hasTorque |= force.getVOrientation().norm2() > 0;
+        });
+    if (hasTorque)
+    {
+        msg_warning_once() << "A constant torque does not derive from a potential energy: it is not taken into account in the potential energy";
+    }
+    return energy;
+}
+
+/// In 2D, both the constant forces and the constant torques derive from a potential:
+/// -f . x - tau theta.
 template <> SOFA_COMPONENT_MECHANICALLOAD_API
-SReal ConstantForceField<defaulttype::Rigid2Types>::getPotentialEnergy(const core::MechanicalParams*, const DataVecCoord& ) const { return 0; }
+SReal ConstantForceField<defaulttype::Rigid2Types>::getPotentialEnergy(const core::MechanicalParams*, const DataVecCoord& x) const
+{
+    SReal energy = 0;
+    forEachAppliedForce<defaulttype::Rigid2Types>(d_indices.getValue(), d_forces.getValue(), d_indexFromEnd.getValue(), x.getValue(),
+        [&](const Deriv& force, const Coord& position)
+        {
+            energy -= force.getVCenter() * position.getCenter();
+            energy -= force.getVOrientation() * position.getOrientation();
+        });
+    return energy;
+}
 
 void registerConstantForceField(sofa::core::ObjectFactory* factory)
 {

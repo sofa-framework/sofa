@@ -265,3 +265,55 @@ TYPED_TEST( ConstantForceField_test , testMonkeyValueForIndices )
 {
     ASSERT_NO_THROW (this->testMonkeyValueForIndices());
 }
+
+namespace
+{
+
+/// Potential energy of a ConstantForceField on rigid bodies, created in a scene with one body
+template <class DataTypes>
+SReal rigidPotentialEnergy(const std::string& position, const std::string& force, const typename DataTypes::VecCoord* x = nullptr)
+{
+    const Node::SPtr root = sofa::simulation::getSimulation()->createNewGraph("root");
+    sofa::simpleapi::createObject(root, "DefaultAnimationLoop");
+    sofa::simpleapi::createObject(root, "MechanicalObject", {{"name", "dofs"}, {"template", DataTypes::Name()}, {"position", position}});
+    const auto object = sofa::simpleapi::createObject(root, "ConstantForceField", {{"name", "force"}, {"template", DataTypes::Name()}, {"indices", "0"}, {"forces", force}});
+    sofa::simulation::node::initRoot(root.get());
+
+    auto* forceField = dynamic_cast<ConstantForceField<DataTypes>*>(object.get());
+    EXPECT_NE(forceField, nullptr);
+    auto* dofs = dynamic_cast<MechanicalObject<DataTypes>*>(root->getObject("dofs"));
+    sofa::Data<typename DataTypes::VecCoord> positions;
+    positions.setValue(x ? *x : dofs->read(sofa::core::vec_id::read_access::position)->getValue());
+    const SReal energy = forceField ? forceField->getPotentialEnergy(sofa::core::mechanicalparams::defaultInstance(), positions) : 0;
+    sofa::simulation::node::unload(root);
+    return energy;
+}
+
+} // namespace
+
+/// BaseTest: the expectations on the messages (EXPECT_MSG_EMIT) need its message handlers
+struct ConstantForceField_rigid : public sofa::testing::BaseTest {};
+
+/// The constant force derives from the potential -f . x (the orientation does not matter)
+TEST_F(ConstantForceField_rigid, rigid3PotentialEnergyOfAForce)
+{
+    const auto plugins = sofa::testing::makeScopedPlugin({"Sofa.Component.AnimationLoop", "Sofa.Component.StateContainer", "Sofa.Component.MechanicalLoad"});
+    EXPECT_NEAR(rigidPotentialEnergy<Rigid3Types>("0.5 -1 2  0 0 0 1", "1 2 3  0 0 0"), -(0.5 - 2 + 6), 1e-12);
+    EXPECT_NEAR(rigidPotentialEnergy<Rigid3Types>("0.5 -1 2  0.6 0 0 0.8", "1 2 3  0 0 0"), -(0.5 - 2 + 6), 1e-12);
+}
+
+/// In 2D, the constant torque derives from the potential -tau theta too
+TEST_F(ConstantForceField_rigid, rigid2PotentialEnergyOfAForceAndATorque)
+{
+    const auto plugins = sofa::testing::makeScopedPlugin({"Sofa.Component.AnimationLoop", "Sofa.Component.StateContainer", "Sofa.Component.MechanicalLoad"});
+    EXPECT_NEAR(rigidPotentialEnergy<Rigid2Types>("0.5 -1 0.3", "1 2 0.5"), -(0.5 - 2 + 0.5 * 0.3), 1e-12);
+}
+
+/// In 3D, a constant torque does not derive from a potential: only the force is taken into
+/// account, with a warning
+TEST_F(ConstantForceField_rigid, rigid3TorqueHasNoPotentialEnergy)
+{
+    const auto plugins = sofa::testing::makeScopedPlugin({"Sofa.Component.AnimationLoop", "Sofa.Component.StateContainer", "Sofa.Component.MechanicalLoad"});
+    EXPECT_MSG_EMIT(Warning);
+    EXPECT_NEAR(rigidPotentialEnergy<Rigid3Types>("0.5 -1 2  0 0 0 1", "1 2 3  0.1 0 0"), -(0.5 - 2 + 6), 1e-12);
+}
