@@ -1967,6 +1967,20 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
     EdgeID current_edgeID = sofa::InvalidID;
     Real current_bary = 0;
 
+    const auto addVertexToPath = [&](const PointID v)
+    {
+        const EdgeID edgeId = this->m_topology->getEdgesAroundVertex(v)[0];
+        edges_list.push_back(edgeId);
+        coords_list.push_back(this->m_topology->getEdge(edgeId)[0] == v ? 1 : 0);
+    };
+
+    PointID endVertex = sofa::InvalidID; // set if B is on a vertex: the path can then end in any triangle around it
+    for (unsigned int j = 0; j < 3; ++j)
+    {
+        if (baryB[j] > 1 - EQUALITY_THRESHOLD)
+            endVertex = this->m_topology->getTriangle(ind_tb)[j];
+    }
+
     // A valid path goes through each triangle at most once
     for (sofa::Size iter = 0; ; ++iter)
     {
@@ -1974,6 +1988,14 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         {
             msg_error() << "computeSegmentTriangulationIntersections: path between A: " << ptA << " - B: " << ptB << " does not converge after " << iter << " iterations.";
             return false;
+        }
+
+        if (endVertex != sofa::InvalidID && current_edgeID != sofa::InvalidID && current_triID != ind_tb
+            && this->m_topology->getVertexIndexInTriangle(this->m_topology->getTriangle(current_triID), endVertex) != -1) // reach end
+        {
+            triangles_list.push_back(current_triID);
+            addVertexToPath(endVertex);
+            break;
         }
 
         // Get the edges of a the current_triID [AB] that are intersected by Segment [AB]
@@ -2260,6 +2282,16 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
 
     // Apply snapping and compute new start/end points
     type::fixed_array < sofa::geometry::ElementType, 2> _elemBorders;
+    const auto isBorderVertex = [this](PointID v)
+    {
+        for (const EdgeID e : m_container->getEdgesAroundVertex(v))
+        {
+            if (m_container->getTrianglesAroundEdge(e).size() < 2)
+                return true;
+        }
+        return false;
+    };
+
     type::fixed_array < bool, 2> _borderSplit;
     type::fixed_array < sofa::Index, 2> _borderElemIds = { InvalidID, InvalidID }; // snapped vertex or edge id
     type::fixed_array < type::Vec2, 2> _borderEdgeCoefs; // coefficients on the snapped edge
@@ -2275,26 +2307,8 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
             _elemBorders[i] = sofa::geometry::ElementType::POINT;
             _borderElemIds[i] = vId;
 
-            // check if point need to be subdivided at start: yes if on border of mesh, otherwise false.
-            int nextTriId = -1;
-            if (i == 0) // cut path start
-            {
-                nextTriId = this->getTriangleInDirection(vId, -cutPath);
-            }
-            else // cut path end
-            {
-                nextTriId = this->getTriangleInDirection(vId, cutPath);
-            }
-
-            if (nextTriId != -1) // means there is a triangle on the other side of the point. Point should not be splitted
-                _borderSplit[i] = false;
-            else // on the border or in middle of a T junction, need to split
-                _borderSplit[i] = true;
-
-            // start the path from the triangle around the vertex facing the cut, and end it in the one it arrives from
-            const int pathTriId = this->getTriangleInDirection(vId, (i == 0) ? cutPath : -cutPath);
-            if (pathTriId != -1)
-                triIds[i] = TriangleID(pathTriId);
+            // split the vertex only if it is on a border: mesh border or side of a previous cut
+            _borderSplit[i] = isBorderVertex(vId);
 
             //std::cout << "Snap Vertex needed here: " << vId << " with split: " << _borderSplit[i] << std::endl;
         }
@@ -2353,6 +2367,17 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
         return {};
     }
 
+    // Start the path from the triangle around a snapped vertex facing the cut, and end it in the one it arrives from.
+    // Done once both ends are snapped: the direction is the one between the snapped points.
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        if (_elemBorders[i] != sofa::geometry::ElementType::POINT)
+            continue;
+        const int pathTriId = this->getTriangleInDirection(_borderElemIds[i], pathPts[1 - i] - pathPts[i]);
+        if (pathTriId != -1)
+            triIds[i] = TriangleID(pathTriId);
+    }
+
     // 3. compute incision path through triangles and edges
     sofa::type::vector< TriangleID > triangles_list;
     sofa::type::vector< EdgeID > edges_list;
@@ -2365,15 +2390,6 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
 
     // 4. post processing the list of intersected edges if snapping is requested
     // Border vertices are not snapped: the cut would touch the border there and pinch the vertex
-    const auto isBorderVertex = [this](PointID v)
-    {
-        for (const EdgeID e : m_container->getEdgesAroundVertex(v))
-        {
-            if (m_container->getTrianglesAroundEdge(e).size() < 2)
-                return true;
-        }
-        return false;
-    };
     std::set <PointID> psnap;
     for (unsigned int i = 0; i < edges_list.size(); ++i)
     {
@@ -2386,6 +2402,9 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
 
     for (unsigned int i = 0; i < edges_list.size(); ++i)
     {
+        if (coords_list[i] == 0 || coords_list[i] == 1) // already on a vertex
+            continue;
+
         const Edge& edge = edges[edges_list[i]];
         if (psnap.find(edge[0]) != psnap.end())
             coords_list[i] = 1.0;
