@@ -156,6 +156,7 @@ public:
 
     /** \brief Gives the optimal vertex permutation according to the Reverse CuthillMckee algorithm (use BOOST GRAPH LIBRARY)
     */
+    SOFA_ATTRIBUTE_DEPRECATED__RESORTCUTHILLMCKEE()
     virtual void resortCuthillMckee(sofa::type::vector<int>& inverse_permutation);
 
     /** \brief Given an element indice, it will remove all the connected component in which this element belongs to.
