@@ -1966,6 +1966,9 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
     TriangleID current_triID = ind_ta;
     EdgeID current_edgeID = sofa::InvalidID;
     Real current_bary = 0;
+    sofa::type::Vec<3, Real> entry_point = ptA; // intersection on current_edgeID
+
+    const auto pointPosition = [&coords](const PointID v) { return Vec3(type::toVec3(coords[v])); };
 
     const auto addVertexToPath = [&](const PointID v)
     {
@@ -1974,11 +1977,129 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         coords_list.push_back(this->m_topology->getEdge(edgeId)[0] == v ? 1 : 0);
     };
 
+    const auto isInsideMesh = [this](const PointID v)
+    {
+        for (const EdgeID edgeId : this->m_topology->getEdgesAroundVertex(v))
+        {
+            if (this->m_topology->getTrianglesAroundEdge(edgeId).size() != 2)
+                return false;
+        }
+        return true;
+    };
+
+    // Fold: seen from the plane of each of its 2 triangles, the direction goes to the other one. The path has to follow this edge.
+    const auto isFoldInDirection = [&](const EdgeID edgeId, const Vec3& dir)
+    {
+        const auto& triAE = this->m_topology->getTrianglesAroundEdge(edgeId);
+        if (triAE.size() != 2)
+            return false;
+
+        const Edge& edge = this->m_topology->getEdge(edgeId);
+        const Vec3 p0 = pointPosition(edge[0]);
+        const Vec3 u = pointPosition(edge[1]) - p0;
+        for (const TriangleID triId : triAE)
+        {
+            const Triangle& tri = this->m_topology->getTriangle(triId);
+            const int oppositeV = 3 - this->m_topology->getVertexIndexInTriangle(tri, edge[0]) - this->m_topology->getVertexIndexInTriangle(tri, edge[1]);
+            const Vec3 toOpposite = pointPosition(tri[oppositeV]) - p0;
+            const Vec3 inside = toOpposite - u * (sofa::type::dot(toOpposite, u) / u.norm2()); // in the triangle plane, orthogonal to the edge
+            if (sofa::type::dot(dir, inside) > EQUALITY_THRESHOLD * dir.norm() * inside.norm())
+                return false;
+        }
+        return true;
+    };
+
     PointID endVertex = sofa::InvalidID; // set if B is on a vertex: the path can then end in any triangle around it
     for (unsigned int j = 0; j < 3; ++j)
     {
         if (baryB[j] > 1 - EQUALITY_THRESHOLD)
             endVertex = this->m_topology->getTriangle(ind_tb)[j];
+    }
+
+    // Continues the path from vertex v, already added, up to the next triangle crossed: sets the current triangle and its exit edge.
+    // Follows the folds in between. isEndReached is set if v is in the last triangle.
+    const auto leaveVertex = [&](PointID v, bool& isEndReached)
+    {
+        isEndReached = false;
+        while (true)
+        {
+            if (this->m_topology->getVertexIndexInTriangle(this->m_topology->getTriangle(ind_tb), v) != -1)
+            {
+                if (endVertex != sofa::InvalidID && v != endVertex)
+                    addVertexToPath(endVertex);
+                isEndReached = true;
+                return true;
+            }
+
+            const Vec3 pV = pointPosition(v);
+            const Vec3 dir = ptB - pV;
+            const int nextTriId = this->getTriangleInDirection(v, dir);
+            if (nextTriId != -1)
+            {
+                sofa::type::vector<EdgeID> exitEdges;
+                sofa::type::vector<Real> exitCoefs;
+                computeSegmentTriangleIntersectionInPlane(pV, ptB, TriangleID(nextTriId), exitEdges, exitCoefs);
+                for (sofa::Index j = 0; j < exitEdges.size(); ++j)
+                {
+                    const Edge& edge = this->m_topology->getEdge(exitEdges[j]);
+                    if (edge[0] == v || edge[1] == v)
+                        continue;
+                    current_triID = TriangleID(nextTriId);
+                    current_edgeID = exitEdges[j];
+                    current_bary = exitCoefs[j];
+                    current_point = pV;
+                    return true;
+                }
+            }
+
+            // no triangle in this direction: follow the best aligned fold, always getting closer to B
+            PointID nextV = sofa::InvalidID;
+            Real bestCos = 0;
+            for (const EdgeID edgeId : this->m_topology->getEdgesAroundVertex(v))
+            {
+                const Edge& edge = this->m_topology->getEdge(edgeId);
+                const PointID otherV = (edge[0] == v) ? edge[1] : edge[0];
+                const Vec3 u = pointPosition(otherV) - pV;
+                const Real cos = sofa::type::dot(u, dir) / (u.norm() * dir.norm());
+                if (cos > bestCos && (ptB - pointPosition(otherV)).norm2() < dir.norm2() && isFoldInDirection(edgeId, dir))
+                {
+                    bestCos = cos;
+                    nextV = otherV;
+                }
+            }
+            if (nextV == sofa::InvalidID || !isInsideMesh(nextV))
+                return false;
+            v = nextV;
+            addVertexToPath(v);
+        }
+    };
+
+    // Start on a vertex, along a fold
+    PointID startVertex = sofa::InvalidID;
+    for (unsigned int j = 0; j < 3; ++j)
+    {
+        if (baryA[j] > 1 - EQUALITY_THRESHOLD)
+            startVertex = this->m_topology->getTriangle(ind_ta)[j];
+    }
+    bool isExitKnown = false; // current_edgeID is already the exit edge of current_triID
+    if (startVertex != sofa::InvalidID && this->getTriangleInDirection(startVertex, ptB - ptA) == -1)
+    {
+        bool isEndReached = false;
+        addVertexToPath(startVertex);
+        if (leaveVertex(startVertex, isEndReached))
+        {
+            if (isEndReached)
+            {
+                triangles_list.push_back(ind_tb);
+                return true;
+            }
+            isExitKnown = true;
+        }
+        else // not on a fold
+        {
+            edges_list.clear();
+            coords_list.clear();
+        }
     }
 
     // A valid path goes through each triangle at most once
@@ -2001,9 +2122,46 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         // Get the edges of a the current_triID [AB] that are intersected by Segment [AB]
         sofa::type::vector<EdgeID> intersectedEdges;
         sofa::type::vector<Real> baryCoefs;
-        bool is_intersected = computeSegmentTriangleIntersectionInPlane(current_point, ptB, current_triID, intersectedEdges, baryCoefs);
+        bool is_intersected = isExitKnown || computeSegmentTriangleIntersectionInPlane(current_point, ptB, current_triID, intersectedEdges, baryCoefs);
 
-        if (!is_intersected)
+        // No way out of the triangle: the path is almost along the edge it comes from, follow this edge up to its next vertex
+        const bool isEntryFound = std::find(intersectedEdges.begin(), intersectedEdges.end(), current_edgeID) != intersectedEdges.end();
+        const bool isStuck = !isEntryFound || intersectedEdges.size() == 1;
+        if (!isExitKnown && current_edgeID != sofa::InvalidID && current_triID != ind_tb && isStuck)
+        {
+            const Edge entryEdge = this->m_topology->getEdge(current_edgeID);
+            PointID vertex = sofa::InvalidID;
+            Vec3 bary;
+            if (current_bary == 0 || current_bary == 1) // already on it
+            {
+                vertex = (current_bary == 1) ? entryEdge[0] : entryEdge[1];
+            }
+            else if (!isInTriangle(current_triID, ptB, bary)) // otherwise ind_tb is not the triangle of B
+            {
+                const Vec3 dir = ptB - entry_point;
+                const Real dot0 = sofa::type::dot(pointPosition(entryEdge[0]) - entry_point, dir);
+                const Real dot1 = sofa::type::dot(pointPosition(entryEdge[1]) - entry_point, dir);
+                const PointID nextV = (dot0 > dot1) ? entryEdge[0] : entryEdge[1];
+                if (isInsideMesh(nextV))
+                {
+                    vertex = nextV;
+                    addVertexToPath(vertex);
+                }
+            }
+
+            bool isEndReached = false;
+            if (vertex != sofa::InvalidID && leaveVertex(vertex, isEndReached))
+            {
+                if (isEndReached)
+                {
+                    triangles_list.push_back(ind_tb);
+                    break;
+                }
+                isExitKnown = true;
+            }
+        }
+
+        if (!is_intersected && !isExitKnown)
         {
             msg_error() << "No intersection can be found in method computeIncisionPath between input segment A: " << ptA << " - B: " << ptB << " and triangle: " << current_triID;
             return false;
@@ -2012,7 +2170,11 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         bool startThroughVertex = false;
 
         // Handle start and end points
-        if (intersectedEdges.size() == 1) // Only one edge intersected, beginning or end
+        if (isExitKnown)
+        {
+            // nothing to look for in this triangle
+        }
+        else if (intersectedEdges.size() == 1) // Only one edge intersected, beginning or end
         {
             if (current_edgeID == intersectedEdges[0]) // reach end
             {
@@ -2107,9 +2269,10 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
         }
 
 
-        if (startThroughVertex)
+        if (startThroughVertex || isExitKnown)
         {
-            // exit edge already set, nothing else to check in the start triangle
+            // exit edge already set, nothing else to check in this triangle
+            isExitKnown = false;
         }
         else if (intersectedEdges.size() == 2) // triangle fully traversed, look for the next edge
         {
@@ -2197,6 +2360,7 @@ bool TriangleSetGeometryAlgorithms< DataTypes >::computeSegmentTriangulationInte
 
         // update pA with the intersection point on the new edge 
         sofa::type::Vec<3, Real> newIntersection = p0 * current_bary + p1 * (1.0 - current_bary);
+        entry_point = newIntersection;
         current_point = current_point + (newIntersection - current_point) * 0.8; // add a small threshold to make sure point is out of next triangle
 
 
@@ -2388,6 +2552,16 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     if (!validPath)
         return _pointsToAdd;
 
+    // Start and end points snapped on an edge are added apart: remove their intersection, but keep the vertices of this edge
+    for (std::size_t i = edges_list.size(); i-- > 0;)
+    {
+        if ((isSnappedOnEdge(0, edges_list[i]) || isSnappedOnEdge(1, edges_list[i])) && coords_list[i] != 0 && coords_list[i] != 1)
+        {
+            edges_list.erase(edges_list.begin() + i);
+            coords_list.erase(coords_list.begin() + i);
+        }
+    }
+
     // 4. post processing the list of intersected edges if snapping is requested
     // Border vertices are not snapped: the cut would touch the border there and pinch the vertex
     std::set <PointID> psnap;
@@ -2446,9 +2620,6 @@ type::vector< std::shared_ptr<PointToAdd> > TriangleSetGeometryAlgorithms< DataT
     // create PointToAdd from edges
     for (unsigned int i = 0; i < edges_list.size(); ++i)
     {
-        if (isSnappedOnEdge(0, edges_list[i]) || isSnappedOnEdge(1, edges_list[i])) // start and end points are added apart
-            continue;
-
         const Edge& edge = edges[edges_list[i]];
         type::vector<SReal> _coefs = { coords_list[i], 1.0 - coords_list[i] };
         type::vector<PointID> _ancestors = { edge[0], edge[1] };
