@@ -25,6 +25,7 @@
 #include <SofaCUDA/component/mapping/linear/CudaBarycentricMapping.inl>
 #include <sofa/core/ObjectFactory.h>
 #include <sofa/defaulttype/VecTypes.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -169,55 +170,45 @@ void BarycentricMapperSparseGridTopology<CudaVec3f1Types,CudaVec3fTypes>::applyJ
 {
     const helper::ReadAccessor<gpu::cuda::CudaVector<CubeData> > map = this->map;
 
-    for (Out::MatrixDeriv::RowConstIterator rowIt = in.begin(), rowItEnd = in.end(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const auto& value)
     {
-        Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        InDeriv data = (InDeriv) Out::getDPos(value);
 
-            for ( ; colIt != colItEnd; ++colIt)
-            {
-                const unsigned indexIn = colIt.index();
-                InDeriv data = (InDeriv) Out::getDPos(colIt.val());
+        const auto cube = this->m_fromTopology->getHexahedron ( map[indexIn].in_index );
 
-                const auto cube = this->m_fromTopology->getHexahedron ( map[indexIn].in_index );
+        const OutReal fx = ( OutReal ) map[indexIn].baryCoords[0];
+        const OutReal fy = ( OutReal ) map[indexIn].baryCoords[1];
+        const OutReal fz = ( OutReal ) map[indexIn].baryCoords[2];
+        const OutReal oneMinusFx = 1-fx;
+        const OutReal oneMinusFy = 1-fy;
+        const OutReal oneMinusFz = 1-fz;
 
-                const OutReal fx = ( OutReal ) map[indexIn].baryCoords[0];
-                const OutReal fy = ( OutReal ) map[indexIn].baryCoords[1];
-                const OutReal fz = ( OutReal ) map[indexIn].baryCoords[2];
-                const OutReal oneMinusFx = 1-fx;
-                const OutReal oneMinusFy = 1-fy;
-                const OutReal oneMinusFz = 1-fz;
+        OutReal f = ( oneMinusFx * oneMinusFy * oneMinusFz );
+        o.addCol ( cube[0],  ( data * f ) );
 
-                OutReal f = ( oneMinusFx * oneMinusFy * oneMinusFz );
-                o.addCol ( cube[0],  ( data * f ) );
+        f = ( ( fx ) * oneMinusFy * oneMinusFz );
+        o.addCol ( cube[1],  ( data * f ) );
 
-                f = ( ( fx ) * oneMinusFy * oneMinusFz );
-                o.addCol ( cube[1],  ( data * f ) );
+        f = ( oneMinusFx * ( fy ) * oneMinusFz );
+        o.addCol ( cube[3],  ( data * f ) );
 
-                f = ( oneMinusFx * ( fy ) * oneMinusFz );
-                o.addCol ( cube[3],  ( data * f ) );
+        f = ( ( fx ) * ( fy ) * oneMinusFz );
+        o.addCol ( cube[2],  ( data * f ) );
 
-                f = ( ( fx ) * ( fy ) * oneMinusFz );
-                o.addCol ( cube[2],  ( data * f ) );
+        f = ( oneMinusFx * oneMinusFy * ( fz ) );
+        o.addCol ( cube[4],  ( data * f ) );
 
-                f = ( oneMinusFx * oneMinusFy * ( fz ) );
-                o.addCol ( cube[4],  ( data * f ) );
+        f = ( ( fx ) * oneMinusFy * ( fz ) );
+        o.addCol ( cube[5],  ( data * f ) );
 
-                f = ( ( fx ) * oneMinusFy * ( fz ) );
-                o.addCol ( cube[5],  ( data * f ) );
+        f = ( oneMinusFx * ( fy ) * ( fz ) );
+        o.addCol ( cube[7],  ( data * f ) );
 
-                f = ( oneMinusFx * ( fy ) * ( fz ) );
-                o.addCol ( cube[7],  ( data * f ) );
-
-                f = ( ( fx ) * ( fy ) * ( fz ) );
-                o.addCol ( cube[6],  ( data * f ) );
-            }
-        }
-    }
+        f = ( ( fx ) * ( fy ) * ( fz ) );
+        o.addCol ( cube[6],  ( data * f ) );
+    });
 }
 
 template<>
@@ -262,55 +253,45 @@ void BarycentricMapperSparseGridTopology<CudaVec3fTypes,CudaVec3f1Types>::applyJ
 {
     const helper::ReadAccessor<gpu::cuda::CudaVector<CubeData> > map = this->map;
 
-    for (Out::MatrixDeriv::RowConstIterator rowIt = in.begin(), rowItEnd = in.end(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const auto& value)
     {
-        Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        InDeriv data = (InDeriv) Out::getDPos(value);
 
-            for ( ; colIt != colItEnd; ++colIt)
-            {
-                const unsigned indexIn = colIt.index();
-                InDeriv data = (InDeriv) Out::getDPos(colIt.val());
+        const auto cube = this->m_fromTopology->getHexahedron ( map[indexIn].in_index );
 
-                const auto cube = this->m_fromTopology->getHexahedron ( map[indexIn].in_index );
+        const OutReal fx = ( OutReal ) map[indexIn].baryCoords[0];
+        const OutReal fy = ( OutReal ) map[indexIn].baryCoords[1];
+        const OutReal fz = ( OutReal ) map[indexIn].baryCoords[2];
+        const OutReal oneMinusFx = 1-fx;
+        const OutReal oneMinusFy = 1-fy;
+        const OutReal oneMinusFz = 1-fz;
 
-                const OutReal fx = ( OutReal ) map[indexIn].baryCoords[0];
-                const OutReal fy = ( OutReal ) map[indexIn].baryCoords[1];
-                const OutReal fz = ( OutReal ) map[indexIn].baryCoords[2];
-                const OutReal oneMinusFx = 1-fx;
-                const OutReal oneMinusFy = 1-fy;
-                const OutReal oneMinusFz = 1-fz;
+        OutReal f = ( oneMinusFx * oneMinusFy * oneMinusFz );
+        o.addCol ( cube[0],  ( data * f ) );
 
-                OutReal f = ( oneMinusFx * oneMinusFy * oneMinusFz );
-                o.addCol ( cube[0],  ( data * f ) );
+        f = ( ( fx ) * oneMinusFy * oneMinusFz );
+        o.addCol ( cube[1],  ( data * f ) );
 
-                f = ( ( fx ) * oneMinusFy * oneMinusFz );
-                o.addCol ( cube[1],  ( data * f ) );
+        f = ( oneMinusFx * ( fy ) * oneMinusFz );
+        o.addCol ( cube[3],  ( data * f ) );
 
-                f = ( oneMinusFx * ( fy ) * oneMinusFz );
-                o.addCol ( cube[3],  ( data * f ) );
+        f = ( ( fx ) * ( fy ) * oneMinusFz );
+        o.addCol ( cube[2],  ( data * f ) );
 
-                f = ( ( fx ) * ( fy ) * oneMinusFz );
-                o.addCol ( cube[2],  ( data * f ) );
+        f = ( oneMinusFx * oneMinusFy * ( fz ) );
+        o.addCol ( cube[4],  ( data * f ) );
 
-                f = ( oneMinusFx * oneMinusFy * ( fz ) );
-                o.addCol ( cube[4],  ( data * f ) );
+        f = ( ( fx ) * oneMinusFy * ( fz ) );
+        o.addCol ( cube[5],  ( data * f ) );
 
-                f = ( ( fx ) * oneMinusFy * ( fz ) );
-                o.addCol ( cube[5],  ( data * f ) );
+        f = ( oneMinusFx * ( fy ) * ( fz ) );
+        o.addCol ( cube[7],  ( data * f ) );
 
-                f = ( oneMinusFx * ( fy ) * ( fz ) );
-                o.addCol ( cube[7],  ( data * f ) );
-
-                f = ( ( fx ) * ( fy ) * ( fz ) );
-                o.addCol ( cube[6],  ( data * f ) );
-            }
-        }
-    }
+        f = ( ( fx ) * ( fy ) * ( fz ) );
+        o.addCol ( cube[6],  ( data * f ) );
+    });
 }
 
 template<>

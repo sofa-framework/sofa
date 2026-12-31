@@ -25,6 +25,7 @@
 #include <sofa/linearalgebra/EigenBaseSparseMatrix.h>
 #include <sofa/type/Mat.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/helper/SortedPermutation.h>
 #include <sofa/type/vector.h>
 #include <Eigen/Core>
@@ -234,32 +235,24 @@ public:
     {
         this->resize( crs.rowSize(), crs.colSize() );
 
-//        int rowStarted = 0;
-        for (unsigned int xi = 0; xi < crs.rowIndex.size(); ++xi)  // for each non-null block row
+        forEachRow(crs, [this](const int blRow, const auto& cols)  // for each non-null block row
         {
-            int blRow = crs.rowIndex[xi];      // block row
-
-            typename CompressedRowSparseMatrix<Block>::Range rowRange(crs.rowBegin[xi], crs.rowBegin[xi+1]);
-
             for( unsigned r=0; r<Nout; r++ )   // process one scalar row after another
             {
                 if(r+ blRow*Nout >= (unsigned)this->rowSize() ) break;
-//                this->compressedMatrix.startVec(rowStarted++);
 
-
-                for (Index xj = rowRange.begin(); xj < rowRange.end(); ++xj)  // for each non-null block
+                forEachEntryInRow(cols, [this, blRow, r](const int blCol, const auto& b)  // for each non-null block
                 {
-                    int blCol = crs.colsIndex[xj];     // block column
-                    const Block& b = crs.colsValue[xj]; // block value
-                    for( unsigned c=0; c<Nin; c++ ) if( c+ blCol*Nin < (unsigned)this->colSize() )
+                    for( unsigned c=0; c<Nin; c++ )
+                    {
+                        if( c+ blCol*Nin < (unsigned)this->colSize() )
                         {
-                        this->add(r + blRow*Nout, c + blCol*Nin, b(r,c));
-//                        this->compressedMatrix.insertBack(r + blRow*Nout, c + blCol*Nin) = b(r,c);
+                            this->add(r + blRow*Nout, c + blCol*Nin, b(r,c));
                         }
-
-                }
+                    }
+                });
             }
-        }
+        });
         this->compress();
 
     }

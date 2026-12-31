@@ -22,6 +22,7 @@
 #pragma once
 #include <sofa/component/mapping/linear/SimpleTesselatedTetraMechanicalMapping.h>
 #include <sofa/core/topology/TopologyData.inl>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -148,39 +149,24 @@ void SimpleTesselatedTetraMechanicalMapping<TIn, TOut>::applyJT( const core::Con
     const OutMatrixDeriv& in = dIn.getValue();
     InMatrixDeriv& out = *dOut.beginEdit();
 
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const Index indexIn, const OutDeriv& data)
     {
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
+        auto o = out.writeLine(rowId);
 
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
+        const int source = pointSource[indexIn];
+        if (source > 0)
         {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
-
-            for (typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin(); colIt != colItEnd; ++colIt)
-            {
-                const Index indexIn = colIt.index();
-                OutDeriv data = (OutDeriv) colIt.val();
-
-                const int source = pointSource[indexIn];
-                if (source > 0)
-                {
-                    o.addCol(source-1, data);
-                }
-                else if (source < 0)
-                {
-                    core::topology::BaseMeshTopology::Edge e = edges[-source-1];
-                    InDeriv f =  data;
-                    f*=0.5f;
-                    o.addCol(e[0] , f);
-                    o.addCol(e[1] , f);
-                }
-            }
+            o.addCol(source-1, data);
         }
-    }
+        else if (source < 0)
+        {
+            core::topology::BaseMeshTopology::Edge e = edges[-source-1];
+            InDeriv f =  data;
+            f*=0.5f;
+            o.addCol(e[0] , f);
+            o.addCol(e[1] , f);
+        }
+    });
     dOut.endEdit();
 }
 

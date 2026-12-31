@@ -55,7 +55,8 @@
  * forEachCommonEntry(cols1, cols2, [&](Index col, const auto& v1, const auto& v2) { ... }); // e.g. dot product of two rows
  * \endcode
  *
- * Row views point into the matrix storage: they are invalidated if the matrix is modified.
+ * Row views point into the matrix storage: they are invalidated if entries are inserted into
+ * or removed from the matrix. Overwriting the value of a stored entry does not invalidate them.
  *
  * \warning As the const iterators of CompressedRowSparseMatrixConstraint, the compressed
  * row matrices are compressed before traversal if their policy has AutoCompress, even
@@ -115,11 +116,11 @@ const CompressedRowSparseMatrixGeneric<TBlock, TPolicy>& compressedForReading(
 template<class TBlock, class TPolicy>
 auto makeCRSRowView(const CompressedRowSparseMatrixGeneric<TBlock, TPolicy>& m, std::size_t rowId)
 {
-    using Index = typename CompressedRowSparseMatrixGeneric<TBlock, TPolicy>::Index;
+    using ColIndex = typename CompressedRowSparseMatrixGeneric<TBlock, TPolicy>::Index;
     const auto& rowBegin = m.getRowBegin();
     const auto begin = static_cast<std::size_t>(rowBegin[rowId]);
     const auto end = static_cast<std::size_t>(rowBegin[rowId + 1]);
-    return CRSRowView<Index, TBlock>(m.getColsIndex().data() + begin, m.getColsValue().data() + begin, end - begin);
+    return CRSRowView<ColIndex, TBlock>(m.getColsIndex().data() + begin, m.getColsValue().data() + begin, end - begin);
 }
 } // namespace detail
 
@@ -302,13 +303,21 @@ void forEachEntryInRow(const CompressedRowSparseMatrixGeneric<TBlock, TPolicy>& 
 template<class TBlock, class TPolicy, class F>
 void forEachEntry(const CompressedRowSparseMatrixGeneric<TBlock, TPolicy>& matrix, F&& f)
 {
-    forEachRow(matrix, [&f](const auto row, const auto& cols)
+    // plain loops rather than nested calls to forEachRow and forEachEntryInRow: nested lambdas are
+    // not always fully inlined by compilers, which is measurable when f is a small operation
+    const auto& m = detail::compressedForReading(matrix);
+    const auto& rowIndex = m.getRowIndex();
+    for (std::size_t i = 0, n = rowIndex.size(); i < n; ++i)
     {
-        forEachEntryInRow(cols, [&f, row](const auto col, const auto& value)
+        const auto row = rowIndex[i];
+        const auto view = detail::makeCRSRowView(m, i);
+        const auto* cols = view.cols();
+        const auto* values = view.values();
+        for (std::size_t j = 0, size = view.size(); j < size; ++j)
         {
-            f(row, col, value);
-        });
-    });
+            f(row, cols[j], values[j]);
+        }
+    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////

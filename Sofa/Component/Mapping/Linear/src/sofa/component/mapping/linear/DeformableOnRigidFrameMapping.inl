@@ -25,6 +25,7 @@
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/core/topology/TopologyDataHandler.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -410,34 +411,24 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJT( typename In::Ma
 {
     if (m_fromRootModel)
     {
-        typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
-        for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+        linearalgebra::forEachRow(in, [&](const auto rowId, const auto& cols)
         {
-            typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
-            typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-
             // Creates a constraint if the input constraint is not empty.
-            if (colIt != colItEnd)
+            if (!cols.empty())
             {
                 Vector v, omega;
 
-                typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
-                typename InRoot::MatrixDeriv::RowIterator oRoot = outroot->writeLine(rowIt.index());
+                auto o = out.writeLine(rowId);
+                auto oRoot = outroot->writeLine(rowId);
 
-                while (colIt != colItEnd)
+                linearalgebra::forEachEntryInRow(cols, [&](const unsigned int node_index, const Deriv& f)
                 {
-                    const unsigned int node_index = colIt.index();
-
-                    const Deriv f = colIt.val();
                     v += f;
                     omega += cross(rotatedPoints[node_index], f);
                     InDeriv f_deform = rootX.getOrientation().inverseRotate(f);
 
                     o.addCol(node_index, f_deform);
-
-                    ++colIt;
-                }
+                });
 
                 const InRootDeriv result(d_rootLinearForceScaleFactor.getValue() * v, d_rootAngularForceScaleFactor.getValue() * omega);
 
@@ -451,7 +442,7 @@ void DeformableOnRigidFrameMapping<TIn, TInRoot, TOut>::applyJT( typename In::Ma
                     oRoot.addCol(numDofs - 1 - d_index.getValue(), result);
                 }
             }
-        }
+        });
     }
 }
 

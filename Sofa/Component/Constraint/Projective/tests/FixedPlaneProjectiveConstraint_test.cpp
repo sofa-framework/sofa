@@ -156,5 +156,56 @@ TYPED_TEST( FixedPlaneProjectiveConstraint_test , testConstraintImplicitWithSpar
     EXPECT_TRUE(  this->test(1e-8, std::string("Implicit_SparseLDL")) );
 }
 
+TYPED_TEST( FixedPlaneProjectiveConstraint_test , projectJacobianMatrix )
+{
+    using Constraint = typename TestFixture::FixedPlaneProjectiveConstraint;
+    using Deriv = typename TestFixture::Deriv;
+    using MatrixDeriv = typename TypeParam::MatrixDeriv;
+
+    const auto constraint = core::objectmodel::New<Constraint>();
+    constraint->d_indices.setValue({1, 3});
+    typename TestFixture::Coord direction;
+    direction[0] = 1;
+    constraint->d_direction.setValue(direction);
+
+    Deriv value;
+    for (unsigned int i = 0; i < Deriv::total_size; ++i)
+    {
+        value[i] = i + 1;
+    }
+
+    core::objectmodel::Data<MatrixDeriv> data;
+    {
+        auto jacobian = sofa::helper::getWriteAccessor(data);
+        for (const int row : {0, 2})
+        {
+            auto line = jacobian->writeLine(row);
+            for (const int dof : {0, 1, 3})
+            {
+                line.addCol(dof, value);
+            }
+        }
+    }
+
+    constraint->projectJacobianMatrix(core::mechanicalparams::defaultInstance(), data);
+
+    // the component along the direction is removed only for the constrained dofs
+    Deriv projected = value;
+    projected[0] = 0;
+
+    unsigned int nbEntries = 0;
+    const MatrixDeriv& jacobian = data.getValue();
+    for (auto rowIt = jacobian.begin(); rowIt != jacobian.end(); ++rowIt)
+    {
+        for (auto colIt = rowIt.begin(); colIt != rowIt.end(); ++colIt)
+        {
+            EXPECT_EQ(colIt.val(), colIt.index() == 0 ? value : projected)
+                << "row " << rowIt.index() << ", dof " << colIt.index();
+            ++nbEntries;
+        }
+    }
+    EXPECT_EQ(nbEntries, 6u);
+}
+
 }// namespace
 }// namespace sofa

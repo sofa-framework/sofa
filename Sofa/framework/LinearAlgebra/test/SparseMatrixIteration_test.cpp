@@ -26,7 +26,9 @@
 
 #include <gtest/gtest.h>
 
+#include <iterator>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 namespace

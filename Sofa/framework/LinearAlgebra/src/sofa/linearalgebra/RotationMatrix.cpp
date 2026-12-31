@@ -22,6 +22,7 @@
 #define SOFA_SOFABASELINEARSOLVER_ROTATIONMATRIX_DEFINITION 1
 #include <sofa/linearalgebra/RotationMatrix.h>
 #include <sofa/linearalgebra/SparseMatrix.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 #include <sofa/linearalgebra/BaseVector.h>
 
 namespace sofa::linearalgebra
@@ -209,24 +210,32 @@ void RotationMatrix<Real>::rotateSparseMatrix(
     linearalgebra::BaseMatrix * result,
     const SparseMatrix<real2>* Jmat)
 {
-    for (const auto& [rowId, row] : *Jmat)
+    linearalgebra::forEachRow(*Jmat, [&](const auto rowId, const auto& cols)
     {
-        const std::size_t nbIterationsOf3ConsecutiveElements = row.size() / 3;
-        typename std::map<sofa::SignedIndex,real2>::const_iterator it = row.cbegin();
+        // the entries are processed by groups of 3 consecutive columns
+        sofa::SignedIndex colId[3];
+        real2 scalar[3];
+        unsigned int nbEntries = 0;
 
-        for (std::size_t c = 0; c < nbIterationsOf3ConsecutiveElements; ++c)
+        linearalgebra::forEachEntryInRow(cols, [&](const auto col, const auto value)
         {
-            const auto& [colId0, scalar0] = *it++;
-            const auto& [colId1, scalar1] = *it++;
-            const auto& [colId2, scalar2] = *it++;
-            assert(colId1 == colId0 + 1);
-            assert(colId2 == colId0 + 2);
+            colId[nbEntries] = col;
+            scalar[nbEntries] = value;
+            if (++nbEntries < 3)
+            {
+                return;
+            }
+            nbEntries = 0;
 
-            result->set(rowId,colId0,scalar0 * data[colId0*3+0] + scalar1 * data[colId1*3+0] + scalar2 * data[colId2*3+0] );
-            result->set(rowId,colId1,scalar0 * data[colId0*3+1] + scalar1 * data[colId1*3+1] + scalar2 * data[colId2*3+1] );
-            result->set(rowId,colId2,scalar0 * data[colId0*3+2] + scalar1 * data[colId1*3+2] + scalar2 * data[colId2*3+2] );
-        }
-    }
+            assert(colId[1] == colId[0] + 1);
+            assert(colId[2] == colId[0] + 2);
+
+            for (unsigned int i = 0; i < 3; ++i)
+            {
+                result->set(rowId, colId[i], scalar[0] * data[colId[0]*3+i] + scalar[1] * data[colId[1]*3+i] + scalar[2] * data[colId[2]*3+i]);
+            }
+        });
+    });
 }
 
 template<class Real>

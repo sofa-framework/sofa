@@ -24,6 +24,7 @@
 #include <sofa/defaulttype/VecTypes.h>
 #include <sofa/linearalgebra/EigenSparseMatrix.h>
 #include <sofa/type/Vec.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 
 namespace sofa::component::mapping::linear
@@ -151,24 +152,14 @@ void DistanceToPlaneMapping<TIn>::applyJT(const core::ConstraintParams *cparams,
 
     const auto planeNormal = d_planeNormal.getValue();
 
-    for (auto rowIt = readMatrixIn->begin(); rowIt != readMatrixIn->end(); ++rowIt)
+    linearalgebra::forEachEntry(*readMatrixIn, [&](const auto rowId, const auto dof, const auto& value)
     {
-        auto colIt = rowIt.begin();
-        auto colItEnd = rowIt.end();
-        // Creates a constraints if the input constraint is not empty.
-        if (colIt != colItEnd)
-        {
-            auto o = writeMatrixOut->writeLine(rowIt.index());
-            while (colIt != colItEnd)
-            {
-                Deriv_t<TIn> normal;
-                TIn::setDPos(normal,planeNormal*colIt.val()[0]);
-                o.addCol(colIt.index(), normal);
+        auto o = writeMatrixOut->writeLine(rowId);
 
-                ++colIt;
-            }
-        }
-    }
+        Deriv_t<TIn> normal;
+        TIn::setDPos(normal,planeNormal*value[0]);
+        o.addCol(dof, normal);
+    });
 }
 
 template <class TIn>

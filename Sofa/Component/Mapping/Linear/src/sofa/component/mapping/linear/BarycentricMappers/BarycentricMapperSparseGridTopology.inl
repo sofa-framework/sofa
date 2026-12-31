@@ -24,6 +24,7 @@
 
 #include <sofa/core/visual/VisualParams.h>
 #include <sofa/core/State.h>
+#include <sofa/linearalgebra/SparseMatrixIteration.h>
 
 namespace sofa::component::mapping::linear
 {
@@ -214,63 +215,51 @@ void BarycentricMapperSparseGridTopology<In,Out>::applyJT ( typename In::VecDeri
 template <class In, class Out>
 void BarycentricMapperSparseGridTopology<In,Out>::applyJT ( typename In::MatrixDeriv& out, const typename Out::MatrixDeriv& in )
 {
-    typename Out::MatrixDeriv::RowConstIterator rowItEnd = in.end();
-
     const auto& hexahedra = this->m_fromTopology->getHexahedra();
 
-    for (typename Out::MatrixDeriv::RowConstIterator rowIt = in.begin(); rowIt != rowItEnd; ++rowIt)
+    linearalgebra::forEachEntry(in, [&](const auto rowId, const unsigned int indexIn, const auto& value)
     {
-        typename Out::MatrixDeriv::ColConstIterator colItEnd = rowIt.end();
-        typename Out::MatrixDeriv::ColConstIterator colIt = rowIt.begin();
+        auto o = out.writeLine(rowId);
 
-        if (colIt != colItEnd)
-        {
-            typename In::MatrixDeriv::RowIterator o = out.writeLine(rowIt.index());
+        InDeriv data = (InDeriv) Out::getDPos(value);
 
-            for ( ; colIt != colItEnd; ++colIt)
-            {
-                unsigned indexIn = colIt.index();
-                InDeriv data = (InDeriv) Out::getDPos(colIt.val());
+        assert(this->m_map[indexIn].in_index < hexahedra.size());
+        const topology::container::grid::SparseGridTopology::Hexa& cube = hexahedra[this->m_map[indexIn].in_index];
 
-                assert(this->m_map[indexIn].in_index < hexahedra.size());
-                const topology::container::grid::SparseGridTopology::Hexa& cube = hexahedra[this->m_map[indexIn].in_index];
+        const OutReal fx = ( OutReal ) m_map[indexIn].baryCoords[0];
+        const OutReal fy = ( OutReal ) m_map[indexIn].baryCoords[1];
+        const OutReal fz = ( OutReal ) m_map[indexIn].baryCoords[2];
+        const OutReal oneMinusFx = 1-fx;
+        const OutReal oneMinusFy = 1-fy;
+        const OutReal oneMinusFz = 1-fz;
 
-                const OutReal fx = ( OutReal ) m_map[indexIn].baryCoords[0];
-                const OutReal fy = ( OutReal ) m_map[indexIn].baryCoords[1];
-                const OutReal fz = ( OutReal ) m_map[indexIn].baryCoords[2];
-                const OutReal oneMinusFx = 1-fx;
-                const OutReal oneMinusFy = 1-fy;
-                const OutReal oneMinusFz = 1-fz;
+        OutReal f = ( oneMinusFx * oneMinusFy * oneMinusFz );
+        o.addCol ( cube[0],  ( data * f ) );
 
-                OutReal f = ( oneMinusFx * oneMinusFy * oneMinusFz );
-                o.addCol ( cube[0],  ( data * f ) );
-
-                f = ( ( fx ) * oneMinusFy * oneMinusFz );
-                o.addCol ( cube[1],  ( data * f ) );
+        f = ( ( fx ) * oneMinusFy * oneMinusFz );
+        o.addCol ( cube[1],  ( data * f ) );
 
 
-                f = ( oneMinusFx * ( fy ) * oneMinusFz );
-                o.addCol ( cube[3],  ( data * f ) );
+        f = ( oneMinusFx * ( fy ) * oneMinusFz );
+        o.addCol ( cube[3],  ( data * f ) );
 
-                f = ( ( fx ) * ( fy ) * oneMinusFz );
-                o.addCol ( cube[2],  ( data * f ) );
-
-
-                f = ( oneMinusFx * oneMinusFy * ( fz ) );
-                o.addCol ( cube[4],  ( data * f ) );
-
-                f = ( ( fx ) * oneMinusFy * ( fz ) );
-                o.addCol ( cube[5],  ( data * f ) );
+        f = ( ( fx ) * ( fy ) * oneMinusFz );
+        o.addCol ( cube[2],  ( data * f ) );
 
 
-                f = ( oneMinusFx * ( fy ) * ( fz ) );
-                o.addCol ( cube[7],  ( data * f ) );
+        f = ( oneMinusFx * oneMinusFy * ( fz ) );
+        o.addCol ( cube[4],  ( data * f ) );
 
-                f = ( ( fx ) * ( fy ) * ( fz ) );
-                o.addCol ( cube[6],  ( data * f ) );
-            }
-        }
-    }
+        f = ( ( fx ) * oneMinusFy * ( fz ) );
+        o.addCol ( cube[5],  ( data * f ) );
+
+
+        f = ( oneMinusFx * ( fy ) * ( fz ) );
+        o.addCol ( cube[7],  ( data * f ) );
+
+        f = ( ( fx ) * ( fy ) * ( fz ) );
+        o.addCol ( cube[6],  ( data * f ) );
+    });
 }
 
 
