@@ -120,6 +120,9 @@ protected:
 
     CudaCorotationalFEMForceField() = default;
 
+    /// The kernels compute all the elements of the topology
+    bool supportsElementSelection() const override { return false; }
+
     void uploadStiffnessAndConnectivity();
     void uploadRotations();
     void uploadInitialRotationsTransposed();

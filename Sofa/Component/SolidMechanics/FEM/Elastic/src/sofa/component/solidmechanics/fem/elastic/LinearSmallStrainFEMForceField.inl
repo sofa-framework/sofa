@@ -117,20 +117,20 @@ void LinearSmallStrainFEMForceField<DataTypes, ElementType>::buildStiffnessMatri
         return;
     }
 
-    auto elementStiffnessIt = elementStiffness.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& element = elements[elementId];
+        const auto& stiffnessMatrix = elementStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < trait::NumberOfNodesInElement; ++n1)
         {
             for (sofa::Index n2 = 0; n2 < trait::NumberOfNodesInElement; ++n2)
             {
                 stiffnessMatrix.getsub(trait::spatial_dimensions * n1, trait::spatial_dimensions * n2, localMatrix); //extract the submatrix corresponding to the coupling of nodes n1 and n2
-                dfdx(element[n1] * trait::spatial_dimensions, element[n2] * trait::spatial_dimensions) += -localMatrix;
+                dfdx(element[n1] * trait::spatial_dimensions, element[n2] * trait::spatial_dimensions) += -weight * localMatrix;
             }
         }
-    }
+    });
 }
 
 template <class DataTypes, class ElementType>
@@ -149,14 +149,14 @@ SReal LinearSmallStrainFEMForceField<DataTypes, ElementType>::getPotentialEnergy
 
     sofa::Real_t<DataTypes> energy {};
 
-    for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
         const auto displacement = this->computeElementDisplacement(
             elements[elementId], positionAccessor.ref(), restPositionAccessor.ref());
 
         // the element stiffness matrix is the quadratic form of the strain energy: 1/2 d^T K d
-        energy += displacement * (elementStiffness[elementId] * displacement);
-    }
+        energy += weight * displacement * (elementStiffness[elementId] * displacement);
+    });
 
     return static_cast<SReal>(0.5 * energy);
 }
@@ -173,10 +173,10 @@ void LinearSmallStrainFEMForceField<DataTypes, ElementType>::addKToMatrix(
 
     const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
     auto elementStiffness = sofa::helper::getReadAccessor(this->d_elementStiffness);
-    auto elementStiffnessIt = elementStiffness.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& element = elements[elementId];
+        const auto& stiffnessMatrix = elementStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < trait::NumberOfNodesInElement; ++n1)
         {
@@ -184,13 +184,13 @@ void LinearSmallStrainFEMForceField<DataTypes, ElementType>::addKToMatrix(
             {
                 stiffnessMatrix.getsub(trait::spatial_dimensions * n1, trait::spatial_dimensions * n2, localMatrix); //extract the submatrix corresponding to the coupling of nodes n1 and n2
 
-                const auto value = (-static_cast<sofa::Real_t<DataTypes>>(kFact)) * static_cast<sofa::type::ScalarOrMatrix<LocalMatType>>(localMatrix);
+                const auto value = (-static_cast<sofa::Real_t<DataTypes>>(kFact) * weight) * static_cast<sofa::type::ScalarOrMatrix<LocalMatType>>(localMatrix);
                 matrix->add(
                    offset + element[n1] * trait::spatial_dimensions,
                    offset + element[n2] * trait::spatial_dimensions, value);
             }
         }
-    }
+    });
 }
 
 template <class DataTypes, class ElementType>

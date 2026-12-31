@@ -72,6 +72,8 @@ public:
 
 protected:
 
+    bool supportsElementSelection() const override { return true; }
+
     void computeElementsForces(
         const sofa::simulation::Range<std::size_t>& range,
         const sofa::core::MechanicalParams* mparams,

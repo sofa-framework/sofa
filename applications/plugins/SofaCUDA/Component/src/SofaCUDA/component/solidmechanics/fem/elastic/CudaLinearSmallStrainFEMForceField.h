@@ -102,6 +102,9 @@ protected:
 
     CudaLinearSmallStrainFEMForceField() = default;
 
+    /// The kernels compute all the elements of the topology
+    bool supportsElementSelection() const override { return false; }
+
     void uploadStiffnessAndConnectivity();
 
     gpu::cuda::CudaVector<Real> m_gpuStiffness;      ///< Symmetric block-format stiffness per element

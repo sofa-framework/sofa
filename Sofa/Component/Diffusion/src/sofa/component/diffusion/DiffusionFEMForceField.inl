@@ -298,10 +298,10 @@ void DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::bui
     if (elementStiffness.size() < elements.size())
         return;
 
-    auto elementStiffnessIt = elementStiffness.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& element = elements[elementId];
+        const auto& stiffnessMatrix = elementStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < NumberOfNodes; ++n1)
         {
@@ -314,10 +314,10 @@ void DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::bui
 
                 dfdx(
                     element[n1] * FieldDimension,
-                    element[n2] * FieldDimension) += -localMatrix;
+                    element[n2] * FieldDimension) += -weight * localMatrix;
             }
         }
-    }
+    });
 }
 
 template <class DiffusionFieldTypes, class SpatialTypes, class ElementType>
@@ -337,12 +337,12 @@ SReal DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::ge
 
     Real energy {};
 
-    for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
         const auto elementValue = computeElementValue(elements[elementId], fieldAccessor.ref());
 
-        energy += elementValue * (elementStiffness[elementId] * elementValue);
-    }
+        energy += weight * elementValue * (elementStiffness[elementId] * elementValue);
+    });
 
     return static_cast<SReal>(0.5 * energy);
 }
@@ -364,10 +364,10 @@ void DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::add
     if (elementStiffness.size() < elements.size())
         return;
 
-    auto elementStiffnessIt = elementStiffness.begin();
-    for (const auto& element : elements)
+    this->forEachContributingElement(elements.size(), [&](const std::size_t elementId, const auto weight)
     {
-        const auto& stiffnessMatrix = *elementStiffnessIt++;
+        const auto& element = elements[elementId];
+        const auto& stiffnessMatrix = elementStiffness[elementId];
 
         for (sofa::Index n1 = 0; n1 < NumberOfNodes; ++n1)
         {
@@ -379,7 +379,7 @@ void DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::add
                     localMatrix);
 
                 const auto value =
-                    (-static_cast<Real>(kFact))
+                    (-static_cast<Real>(kFact) * weight)
                     * static_cast<sofa::type::ScalarOrMatrix<FieldBlock> >(localMatrix);
 
                 matrix->add(
@@ -388,7 +388,7 @@ void DiffusionFEMForceField<DiffusionFieldTypes, SpatialTypes, ElementType>::add
                     value);
             }
         }
-    }
+    });
 }
 
 } // namespace sofa::component::diffusion

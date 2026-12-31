@@ -167,6 +167,7 @@ public:
     using sofa::core::behavior::ForceField<DataTypes>::getPotentialEnergy;
     SReal getPotentialEnergy(const sofa::core::MechanicalParams*, const sofa::DataVecCoord_t<DataTypes>& x) const override;
 
+    /// Only the rotations of the contributing elements are up-to-date
     const sofa::type::vector<RotationMatrix>& getElementRotations() const { return m_rotations; }
 
     StressVoigtVector computeStress(const DeformationGradient& F, sofa::Size elementId) override;
@@ -175,6 +176,8 @@ public:
     sofa::Data<bool> d_symmetrizeTangent;
 
 protected:
+
+    bool supportsElementSelection() const override { return true; }
 
     void beforeElementForce(const sofa::core::MechanicalParams* mparams,
         sofa::type::vector<ElementGradient>& f,
