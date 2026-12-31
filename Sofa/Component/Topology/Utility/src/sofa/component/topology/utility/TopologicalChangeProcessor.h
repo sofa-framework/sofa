@@ -94,6 +94,8 @@ protected:
     double nextTime;
     double lastTime;
     double loopTime;
+    double nextTimeInFile; ///< The next time as it is written in the file: nextTime without the loops
+    double currentTimeInFile; ///< The time written in the file for the last lines given by readNext()
 
     std::vector< TriangleIncisionInformation> triangleIncisionInformation;
     std::vector<std::string>    linesAboutIncision;
@@ -139,6 +141,11 @@ protected:
     std::vector<SReal> getValuesInLine(std::string line, size_t nbElements);
 
     void findElementIndex(type::Vec3 coord, Index& triangleIndex, Index oldTriangleIndex);
+
+    /// Checks that all the points of an incision are on the mesh, with an error message for the first one that is not.
+    /// The values are the ones of the file: the coordinates of each point, after the index of its triangle unless onlyCoordinates is true
+    bool isIncisionOnMesh(const std::vector<SReal>& values, bool onlyCoordinates, SReal timeToIncise);
+
     void saveIndices();//only for incision
     void inciseWithSavedIndices();
 
