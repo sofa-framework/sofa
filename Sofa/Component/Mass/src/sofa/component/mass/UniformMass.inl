@@ -408,7 +408,7 @@ void UniformMass<DataTypes>::addMDx ( const core::MechanicalParams*, DataVecDeri
     helper::WriteAccessor<DataVecDeriv> res = vres;
     helper::ReadAccessor<DataVecDeriv> dx = vdx;
 
-    WriteAccessor<Data<SetIndexArray > > indices = d_indices;
+    ReadAccessor<Data<SetIndexArray > > indices = d_indices;
 
     MassType m = d_vertexMass.getValue();
     if ( factor != 1.0 )

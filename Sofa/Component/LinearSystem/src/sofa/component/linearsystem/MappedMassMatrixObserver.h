@@ -24,7 +24,11 @@
 #include <sofa/component/linearsystem/config.h>
 #include <sofa/component/linearsystem/MappedMatrix.h>
 #include <sofa/component/linearsystem/matrixaccumulators/BaseAssemblingMatrixAccumulator.h>
+#include <sofa/core/topology/BaseMeshTopology.h>
 #include <sofa/linearalgebra/CompressedRowSparseMatrix.h>
+#include <cstdint>
+#include <utility>
+#include <vector>
 
 
 namespace sofa::component::linearsystem
@@ -32,7 +36,13 @@ namespace sofa::component::linearsystem
 
 /**
  * Pre-compute the mapped mass matrix assuming it is constant and store it.
- * Support cache invalidation
+ * Support cache invalidation: the mapped mass matrix is recomputed when the size of a state of the
+ * mapping chain changes, when the revision of a topology of a state of the chain, or of a topology
+ * linked by the mass or a mapping, changes (BaseMeshTopology::getRevision()), or when a Data of the
+ * mass or of a mapping (or of one of their slaves, e.g. the mapper of a BarycentricMapping) is
+ * modified, other than their generic Data (name, printLog, tags, bbox, listening): a component
+ * writing one of its other Data at each time step has its mapped mass matrix recomputed at each
+ * time step. The component state is compared by value.
  */
 template<class Real>
 struct MappedMassMatrixObserver
@@ -64,9 +74,33 @@ struct MappedMassMatrixObserver
 
 protected:
 
-    core::DataTracker m_dataTracker;
+    /// Everything the mapped mass matrix depends on, except the positions: sizes of the states,
+    /// revisions of the topologies and counters of the Data of the mass and of the mappings
+    std::vector<std::int64_t> computeSignature() const;
+
+    std::vector<std::int64_t> m_signature;
+
+    /// Return true if a link of the observed components changed since the last call to
+    /// updateObservedComponents()
+    bool haveLinksChanged() const;
+
+    /// Search for the slaves of the mass and of the mappings, and for the topologies they link to.
+    /// Return true if they are not the same as before.
+    bool updateObservedComponents();
+
+    /// The mass, the mappings and their slaves. A component is always before its slaves.
+    std::vector<core::objectmodel::BaseComponent*> m_observedComponents;
+
+    /// The topologies linked by the observed components
+    std::vector<core::topology::BaseMeshTopology*> m_linkedTopologies;
+
+    /// Counter and size of all the links of the observed components
+    std::vector<std::pair<int, std::size_t> > m_linkStates;
 
     core::behavior::BaseMass* m_observedMass { nullptr };
+
+    /// The mappings from the state associated to the observable mass, to the top most states
+    std::vector<core::BaseMapping*> m_mappings;
 
     /// The state associated to the observable mass
     core::behavior::BaseMechanicalState* m_mstate { nullptr };
