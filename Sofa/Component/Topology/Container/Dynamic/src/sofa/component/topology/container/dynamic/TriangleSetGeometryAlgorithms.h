@@ -308,6 +308,18 @@ public:
         const TriangleID ind_ta, const TriangleID ind_tb, Real snapThreshold = 1.0, Real snapThresholdBorder = 1.0) const;
 
 
+    /** \brief Cuts the mesh along the path @param _pointsToAdd given by @sa computeIncisionPath for the same points and triangles.
+    * If one of the triangles can't be subdivided, for instance because it is flat, nothing is cut and the mesh is unchanged.
+    * @return true if the mesh has been cut
+    */
+    bool InciseAlongPath(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
+        const TriangleID ind_ta, const TriangleID ind_tb, const type::vector< std::shared_ptr<PointToAdd> >& _pointsToAdd);
+
+
+    /// Calls @sa computeIncisionPath then @sa InciseAlongPath. Returns true if the mesh has been cut, it is unchanged otherwise.
+    bool ComputeIncision(const sofa::type::Vec<3, Real>& ptA, const sofa::type::Vec<3, Real>& ptB,
+        const TriangleID ind_ta, const TriangleID ind_tb, Real snapThreshold = 1.0, Real snapThresholdBorder = 1.0);
+
     /** \brief Computes the list of objects (points, edges, triangles) intersected by the segment from point a to point b and the triangular mesh.
      *
      * @return List of object intersect (type enum @see geometry::ElementType)
