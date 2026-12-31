@@ -25,6 +25,7 @@
 #include <sofa/type/Vec.h>
 #include <sofa/helper/io/Mesh.h>
 #include <sofa/defaulttype/VecTypes.h>
+#include <sofa/core/DataTracker.h>
 #include <sofa/core/visual/VisualModel.h>
 #include <sofa/core/visual/VisualState.h>
 #include <sofa/core/objectmodel/DataFileName.h>
@@ -292,20 +293,26 @@ public:
         return d_vbitangents.getValue();
     }
 
+    /// @name Elements to draw
+    /// They are d_triangles, d_quads and d_edges, unless some elements refer to vertices that do
+    /// not exist. In this case, the visual update replaces these elements by degenerate ones, whose
+    /// indices are all 0. The others keep their index, as the groups refer to them by their index.
+    /// @{
     const VecVisualTriangle& getTriangles() const
     {
-        return d_triangles.getValue();
+        return m_hasElementsOutOfRange ? m_trianglesInRange : d_triangles.getValue();
     }
 
     const VecVisualQuad& getQuads() const
     {
-        return d_quads.getValue();
+        return m_hasElementsOutOfRange ? m_quadsInRange : d_quads.getValue();
     }
 
     const VecVisualEdge& getEdges() const
     {
-        return d_edges.getValue();
+        return m_hasElementsOutOfRange ? m_edgesInRange : d_edges.getValue();
     }
+    /// @}
 
     void setVertices(VecCoord * x)
     {
@@ -405,6 +412,34 @@ protected:
 
     /// Store the material information, to restore it after rendering with a specific material for selection (GUI related).
     sofa::type::Material m_savedMaterial;
+
+private:
+    /// Triangles and quads to use with the first nbVertices vertices only. They are d_triangles and
+    /// d_quads, unless some elements refer to other vertices: these are replaced by degenerate
+    /// ones.
+    struct ElementsInRange
+    {
+        const VecVisualTriangle& triangles;
+        const VecVisualQuad& quads;
+        std::size_t nbIgnored { 0 }; ///< Number of triangles and quads replaced
+        std::size_t nbIgnoredEdges { 0 }; ///< Number of edges replaced
+    };
+    ElementsInRange getElementsInRange(std::size_t nbVertices);
+
+    /// Update what getTriangles, getQuads and getEdges return
+    void updateElementsToDraw();
+
+    core::DataTracker m_elementsTracker; ///< Tells if d_triangles, d_quads or d_edges changed
+    std::size_t m_nbRequiredVertices { 0 }; ///< Highest vertex index in these elements + 1
+    VecVisualTriangle m_trianglesInRange; ///< Used only if some elements are out of range
+    VecVisualQuad m_quadsInRange; ///< Used only if some elements are out of range
+    VecVisualEdge m_edgesInRange; ///< Used only if some elements are out of range
+
+    /// @name State at the last visual update
+    /// @{
+    std::size_t m_nbDrawnVertices { 0 };
+    bool m_hasElementsOutOfRange { false };
+    /// @}
 };
 
 
