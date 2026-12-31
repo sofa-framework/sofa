@@ -19,6 +19,7 @@
 *                                                                             *
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
+#define SOFA_COMPONENT_LINEARSOLVER_DIRECT_EIGENSOLVERFACTORY_CPP
 #include <sofa/component/linearsolver/direct/EigenSolverFactory.h>
 
 namespace sofa::component::linearsolver::direct
@@ -28,5 +29,10 @@ MainSimplicialLDLTFactory::~MainSimplicialLDLTFactory() = default;
 MainSimplicialLLTFactory::~MainSimplicialLLTFactory() = default;
 MainQRFactory::~MainQRFactory() = default;
 MainLUFactory::~MainLUFactory() = default;
+
+template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainSimplicialLDLTFactory>;
+template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainSimplicialLLTFactory>;
+template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainQRFactory>;
+template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainLUFactory>;
 
 }
