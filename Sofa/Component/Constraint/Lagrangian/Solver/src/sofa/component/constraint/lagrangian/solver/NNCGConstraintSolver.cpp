@@ -25,6 +25,7 @@
 #include <sofa/helper/ScopedAdvancedTimer.h>
 #include <sofa/core/ObjectFactory.h>
 
+#include <limits>
 
 namespace sofa::component::constraint::lagrangian::solver
 {
@@ -141,12 +142,25 @@ void NNCGConstraintSolver::doSolve(GenericConstraintProblem * problem , SReal ti
         }
 
 
-        // NNCG update with the correction p
         for(int j=0; j<dimension; j++)
         {
             problem->m_deltaF_new[j] = -(force[j] - problem->m_lam[j]);
         }
 
+        // When a whole sweep no longer changes the forces, more iterations are useless, and beta would divide
+        // by zero. The change is relative to the forces, not to the tolerance, which applies to displacements:
+        // on a light or compliant object, a tiny change of force is still a large displacement.
+        const bool isStagnating = problem->m_deltaF_new.norm() <= std::numeric_limits<SReal>::epsilon() * problem->m_lam.norm();
+
+        // These stopping conditions come before the correction p, which ignores the bounds of the forces
+        // (contacts only push, friction stays in its cone...): it can only be applied if another Gauss-Seidel
+        // sweep follows, to enforce them again.
+        if (isStagnating || i + 1 >= d_maxIt.getValue())
+        {
+            break;
+        }
+
+        // NNCG update with the correction p
         const SReal beta = problem->m_deltaF_new.dot(problem->m_deltaF_new) / problem->m_deltaF.dot(problem->m_deltaF);
         problem->m_deltaF.eq(problem->m_deltaF_new, 1);
 
@@ -162,11 +176,6 @@ void NNCGConstraintSolver::doSolve(GenericConstraintProblem * problem , SReal ti
                 force[j] += beta*problem->m_p[j];
                 problem->m_p[j] = beta*problem->m_p[j] -problem-> m_deltaF[j];
             }
-        }
-        //Stopping condition based on constraint evolution rate
-        if (problem->m_deltaF_new.norm() < tol)
-        {
-            break;
         }
     }
 
