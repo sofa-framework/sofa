@@ -25,6 +25,7 @@
 #include <sofa/type/config.h>
 #include <sofa/type/fixed_array.h>
 #include <sofa/type/fwd.h>
+#include <sofa/type/trait/FloatingPoint.h>
 
 #include <algorithm>
 #include <cstring>
@@ -942,6 +943,13 @@ template <class T>
 using ScalarOrMatrix = std::conditional_t<
     (T::nbLines==1 && T::nbCols==1), typename T::Real, T>;
 
+/// Matrix with each entry in its floating-point type (see FloatingPoint)
+template <sofa::Size L, sofa::Size C, typename real>
+constexpr Mat<L, C, FloatingPoint_t<real>> toFloatingPoint(const Mat<L, C, real>& m)
+{
+    return Mat<L, C, FloatingPoint_t<real>>(m);
+}
+
 /// Same as Mat except the values are not initialized by default
 template <sofa::Size L, sofa::Size C, typename real>
 class MatNoInit : public Mat<L,C,real>
@@ -1080,13 +1088,16 @@ constexpr real determinant(const Mat<3,2,real>& m) noexcept
 template <sofa::Size L, sofa::Size C, class real>
 real absGeneralizedDeterminant(const sofa::type::Mat<L, C, real>& mat)
 {
+    // found by argument-dependent lookup for the scalar types which are not floating-point types
+    using std::abs;
+    using std::sqrt;
     if constexpr (L == C)
     {
-        return std::abs(sofa::type::determinant(mat));
+        return abs(sofa::type::determinant(mat));
     }
     else
     {
-        return std::sqrt(sofa::type::determinant(mat.multTranspose(mat)));
+        return sqrt(sofa::type::determinant(mat.multTranspose(mat)));
     }
 }
 

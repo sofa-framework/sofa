@@ -113,7 +113,7 @@ SReal HyperelasticityFEMForceField<TDataTypes, TElementType>::getPotentialEnergy
     const auto positionAccessor = sofa::helper::getReadAccessor(x);
 
     static constexpr auto quadraturePoints = FiniteElement::quadraturePoints();
-    static constexpr auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
+    static const auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
 
     Real energy {};
 
@@ -167,7 +167,7 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::addKToMatrix(
                 const auto value = (-static_cast<Real>(kFact)) * static_cast<sofa::type::ScalarOrMatrix<LocalMatType>>(localMatrix);
                 matrix->add(
                    offset + element[n1] * spatial_dimensions,
-                   offset + element[n2] * spatial_dimensions, value);
+                   offset + element[n2] * spatial_dimensions, sofa::type::toFloatingPoint(value));
             }
         }
     }
@@ -330,7 +330,7 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::computeHessian(cons
                 K.clear();
 
                 static constexpr auto quadraturePoints = FiniteElement::quadraturePoints();
-                static constexpr auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
+                static const auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
 
                 for (sofa::Size q = 0; q < NumberOfQuadraturePoints; ++q)
                 {
@@ -416,7 +416,7 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::precomputeData()
     const auto& elements = FiniteElement::getElementSequence(*this->l_topology);
     m_precomputedData.resize(elements.size());
 
-    static constexpr auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
+    static const auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
 
     for (std::size_t i = 0; i < elements.size(); ++i)
     {
@@ -473,7 +473,7 @@ void HyperelasticityFEMForceField<TDataTypes, TElementType>::computeElementsForc
     const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
 
     static constexpr auto quadraturePoints = FiniteElement::quadraturePoints();
-    static constexpr auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
+    static const auto gradients = sofa::fem::FiniteElementHelper<TElementType, TDataTypes>::gradientShapeFunctionAtQuadraturePoints();
 
     for (std::size_t elementId = range.start; elementId < range.end; ++elementId)
     {

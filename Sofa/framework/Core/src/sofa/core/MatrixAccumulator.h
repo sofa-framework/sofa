@@ -24,6 +24,7 @@
 #include <sofa/core/config.h>
 #include <sofa/type/vector.h>
 #include <sofa/type/fwd.h>
+#include <sofa/type/trait/FloatingPoint.h>
 #include <sofa/core/objectmodel/BaseComponent.h>
 
 namespace sofa::core
@@ -67,7 +68,7 @@ void MatrixAccumulatorInterface::matAdd(sofa::SignedIndex row, sofa::SignedIndex
     {
         for (sofa::SignedIndex j = 0; j < sofa::SignedIndex(C); ++j)
         {
-            add(row + i, col + j, value(i, j));
+            add(row + i, col + j, sofa::type::toFloatingPoint(value(i, j)));
         }
     }
 }

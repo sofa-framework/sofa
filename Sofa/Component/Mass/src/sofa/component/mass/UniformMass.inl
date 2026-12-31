@@ -503,13 +503,15 @@ SReal UniformMass<DataTypes>::getKineticEnergy ( const MechanicalParams* params,
     ReadAccessor<DataVecDeriv> v = d_v;
     const ReadAccessor<Data<SetIndexArray > > indices = d_indices;
 
-    SReal e = 0;
+    Real e = 0;
     const MassType& m = d_vertexMass.getValue();
 
     for (const auto i : indices)
+    {
         e += v[i] * m * v[i];
+    }
 
-    return e/2;
+    return sofa::type::toFloatingPoint(e) / 2;
 }
 
 template <class DataTypes>
@@ -519,7 +521,7 @@ SReal UniformMass<DataTypes>::getPotentialEnergy ( const MechanicalParams* param
     ReadAccessor<DataVecCoord> x = d_x;
     const ReadAccessor<Data<SetIndexArray > > indices = d_indices;
 
-    SReal e = 0;
+    Real e = 0;
     const MassType& m = d_vertexMass.getValue();
 
     Vec3d g( getContext()->getGravity());
@@ -529,9 +531,11 @@ SReal UniformMass<DataTypes>::getPotentialEnergy ( const MechanicalParams* param
     Deriv mg = gravity * m;
 
     for (const auto i : indices)
+    {
         e -= mg * x[i];
+    }
 
-    return e;
+    return sofa::type::toFloatingPoint(e);
 }
 
 
@@ -648,7 +652,7 @@ void UniformMass<DataTypes>::draw(const VisualParams* vparams)
 
         for ( unsigned int i=0 ; i<3 ; i++ )
             if(i < Coord::spatial_dimensions )
-                temp[i] = gravityCenter[i];
+                temp[i] = sofa::type::toFloatingPoint(gravityCenter[i]);
 
         vparams->drawTool()->drawCross(temp, float(axisSize), color);
     }

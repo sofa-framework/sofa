@@ -31,7 +31,7 @@ template<class DataTypes, class SpatialTypes, class ElementType>
 FEMForceField<DataTypes, SpatialTypes, ElementType>::FEMForceField()
     : d_computeForceStrategy(initData(&d_computeForceStrategy, "computeForceStrategy", std::string("The compute strategy used to compute the forces.\n" + ComputeStrategy::dataDescription()).c_str()))
     , d_computeForceDerivStrategy(initData(&d_computeForceDerivStrategy, "computeForceDerivStrategy", std::string("The compute strategy used to compute the forces derivatives.\n" + ComputeStrategy::dataDescription()).c_str()))
-    , d_elementSpace(initData(&d_elementSpace, static_cast<sofa::Real_t<SpatialTypes>>(0.125), "elementSpace", "When rendering, the space between elements"))
+    , d_elementSpace(initData(&d_elementSpace, 0.125_sreal, "elementSpace", "When rendering, the space between elements"))
 {
     d_elementSpace.setGroup("Visualization");
 

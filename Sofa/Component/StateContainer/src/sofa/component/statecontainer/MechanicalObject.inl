@@ -798,7 +798,7 @@ void MechanicalObject<DataTypes>::copyToBaseVector(linearalgebra::BaseVector * d
             {
                 Real tmp = static_cast<Real>(0.0);
                 sofa::defaulttype::DataTypeInfo<StateType>::getValue(vSrc[i], j, tmp);
-                dest->set(offset + i * stateTypeDim + j, tmp);
+                dest->set(offset + i * stateTypeDim + j, sofa::type::toFloatingPoint(tmp));
             }
         }
 
@@ -840,12 +840,28 @@ void MechanicalObject<DataTypes>::copyToBaseMatrix(linearalgebra::BaseMatrix* de
     {
         const MatrixDeriv& matrix = matrixData->getValue();
 
-        if (auto* crs = dynamic_cast<linearalgebra::CompressedRowSparseMatrixMechanical<Real, sofa::linearalgebra::CRSMechanicalPolicy>*>(dest))
+        // A matrix of this type exists only for floating-point Real
+        auto* crs = [dest]() -> linearalgebra::BaseMatrix*
         {
-            // This is more performant compared to the generic case
-            // The structure of the matrix is the same compared to the generic
-            // case, but dest sizes may be modified compared to the generic case
-            crs->copyNonZeros(matrix);
+            if constexpr (std::is_floating_point_v<Real>)
+            {
+                return dynamic_cast<linearalgebra::CompressedRowSparseMatrixMechanical<Real, sofa::linearalgebra::CRSMechanicalPolicy>*>(dest);
+            }
+            else
+            {
+                return nullptr;
+            }
+        }();
+
+        if (crs)
+        {
+            if constexpr (std::is_floating_point_v<Real>)
+            {
+                // This is more performant compared to the generic case
+                // The structure of the matrix is the same compared to the generic
+                // case, but dest sizes may be modified compared to the generic case
+                static_cast<linearalgebra::CompressedRowSparseMatrixMechanical<Real, sofa::linearalgebra::CRSMechanicalPolicy>*>(crs)->copyNonZeros(matrix);
+            }
         }
         else //generic case
         {
@@ -854,7 +870,7 @@ void MechanicalObject<DataTypes>::copyToBaseMatrix(linearalgebra::BaseMatrix* de
             {
                 for (unsigned int r = 0; r < Deriv::size(); ++r)
                 {
-                    dest->add(cid, offset + dof * Deriv::size() + r, n[r]);
+                    dest->add(cid, offset + dof * Deriv::size() + r, sofa::type::toFloatingPoint(n[r]));
                 }
             });
         }
@@ -881,7 +897,7 @@ void MechanicalObject<DataTypes>::addToBaseVector(linearalgebra::BaseVector* des
             {
                 Real tmp = static_cast<Real>(0.0);
                 defaulttype::DataTypeInfo<StateType>::getValue(vSrc[i], j, tmp);
-                dest->add(offset + i * stateTypeDim + j, tmp);
+                dest->add(offset + i * stateTypeDim + j, sofa::type::toFloatingPoint(tmp));
             }
         }
 
@@ -2073,7 +2089,7 @@ SReal MechanicalObject<DataTypes>::vDot(const core::ExecParams*, core::ConstVecI
 
     msg_error_when(error) << "Invalid dot operation (" << a << ',' << b << ")";
 
-    return r;
+    return sofa::type::toFloatingPoint(r);
 }
 
 typedef std::size_t nat;
@@ -2093,10 +2109,11 @@ SReal MechanicalObject<DataTypes>::vSum(const core::ExecParams* params, core::Co
     {
         const VecDeriv &va = this->read(core::ConstVecDerivId(a))->getValue();
 
+        using std::abs;
         if( l==0 ) for (nat i=0; i<va.size(); i++)
         {
             for(unsigned j=0; j<DataTypes::deriv_total_size; j++)
-                if ( fabs(va[i][j])>r) r=fabs(va[i][j]);
+                if ( abs(va[i][j])>r) r=abs(va[i][j]);
         }
         else for (unsigned int i=0; i<va.size(); i++)
         {
@@ -2109,7 +2126,7 @@ SReal MechanicalObject<DataTypes>::vSum(const core::ExecParams* params, core::Co
         msg_error() << "Invalid vSum operation ("<<a<<")";
     }
 
-    return r;
+    return sofa::type::toFloatingPoint(r);
 }
 
 template <class DataTypes>
@@ -2126,15 +2143,16 @@ SReal MechanicalObject<DataTypes>::vMax(const core::ExecParams* params, core::Co
         {
             for(unsigned j = 0; j < core::StateTypeSize_v<DataTypes, vtype>; ++j)
             {
-                if (fabs(va[i][j]) > r)
-                    r = fabs(va[i][j]);
+                using std::abs;
+                if (abs(va[i][j]) > r)
+                    r = abs(va[i][j]);
             }
         }
     });
 
     msg_error_when(!isApplied) << "Invalid vMax operation (" << a << ")";
 
-    return r;
+    return sofa::type::toFloatingPoint(r);
 }
 
 template <class DataTypes>
@@ -2254,7 +2272,7 @@ void MechanicalObject<DataTypes>::getConstraintJacobian(const core::ConstraintPa
     {
         for (unsigned int r = 0; r < N; ++r)
         {
-            J->add(cid, off + dof * N + r, n[r]);
+            J->add(cid, off + dof * N + r, sofa::type::toFloatingPoint(n[r]));
         }
     });
 
@@ -2367,7 +2385,7 @@ SReal MechanicalObject<DataTypes>::getConstraintJacobianTimesVecDeriv(unsigned i
 
     linearalgebra::forEachEntryInRow(constraints, line, [&result, data](const auto dof, const Deriv& value)
     {
-        result += value * (*data)[dof];
+        result += sofa::type::toFloatingPoint(value * (*data)[dof]);
     });
 
     return result;
@@ -2574,11 +2592,11 @@ bool MechanicalObject<DataTypes>::pickParticles(const core::ExecParams* /* param
             DataTypes::get(pos[0], pos[1], pos[2], position[i]);
 
             if (pos == origin) continue;
-            SReal dist = (pos-origin)*direction;
+            SReal dist = sofa::type::toFloatingPoint((pos-origin)*direction);
             if (dist < 0) continue; // discard particles behind the camera, such as mouse position
 
             type::Vec<3,Real> vecPoint = (pos-origin) - direction*dist;
-            SReal distToRay = vecPoint.norm2();
+            SReal distToRay = sofa::type::toFloatingPoint(vecPoint.norm2());
             const SReal maxr = radius0 + dRadius*dist;
             if (distToRay <= maxr*maxr)
             {

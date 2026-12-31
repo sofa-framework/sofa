@@ -109,7 +109,7 @@ SReal FEMMass<TDataTypes, TElementType>::getPotentialEnergy(
     if (this->isComponentStateInvalid())
         return 0_sreal;
 
-    SReal potentialEnergy = 0.0;
+    Real potentialEnergy = 0;
     auto xAccessor = sofa::helper::getReadAccessor(x);
 
     const auto g = this->getContext()->getGravity();
@@ -128,7 +128,7 @@ SReal FEMMass<TDataTypes, TElementType>::getPotentialEnergy(
         }
     }
 
-    return potentialEnergy;
+    return sofa::type::toFloatingPoint(potentialEnergy);
 }
 
 }  // namespace sofa::component::mass

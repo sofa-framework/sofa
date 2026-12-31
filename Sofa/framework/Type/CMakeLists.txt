@@ -39,6 +39,7 @@ set(HEADER_FILES
     ${SOFATYPESRC_ROOT}/isRigidType.h
     ${SOFATYPESRC_ROOT}/stable_vector.h
     ${SOFATYPESRC_ROOT}/StrongType.h
+    ${SOFATYPESRC_ROOT}/trait/FloatingPoint.h
     ${SOFATYPESRC_ROOT}/trait/Rebind.h
     ${SOFATYPESRC_ROOT}/trait/TypeTrait.h
     ${SOFATYPESRC_ROOT}/trait/is_container.h
