@@ -47,6 +47,7 @@ MechanicalStateController<DataTypes>::MechanicalStateController()
       d_index(initData(&d_index, (unsigned int)0, "index", "Index of the controlled DOF") )
     , d_onlyTranslation(initData(&d_onlyTranslation, false, "onlyTranslation", "Controlling the DOF only in translation") )
     , d_buttonDeviceState(initData(&d_buttonDeviceState, false, "buttonDeviceState", "state of ths device button"))
+    , mState(initLink("mstate", "Link to the controlled MechanicalState. If not set, the MechanicalState of the context is used"))
     , d_mainDirection(initData(&d_mainDirection, sofa::type::Vec<3,Real>((Real)0.0, (Real)0.0, (Real) - 1.0), "mainDirection", "Main direction and orientation of the controlled DOF") )
 {
     d_mainDirection.beginEdit()->normalize();
@@ -57,8 +58,12 @@ template <class DataTypes>
 void MechanicalStateController<DataTypes>::init()
 {
     using core::behavior::MechanicalState;
-    mState = dynamic_cast<MechanicalState<DataTypes> *> (this->getContext()->getMechanicalState());
-    
+
+    if (!mState)
+    {
+        mState.set(dynamic_cast<MechanicalState<DataTypes> *> (this->getContext()->getMechanicalState()));
+    }
+
     msg_error_when(!mState) << "MechanicalStateController has no binding MechanicalState";
     device = false;
 }
@@ -161,7 +166,8 @@ void MechanicalStateController<DataTypes>::applyController()
         }
     }
 
-    auto node = this->getContext();
+    // the controlled state may be in another node
+    auto node = mState ? mState->getContext() : this->getContext();
     MechanicalProjectPositionAndVelocityVisitor mechaProjectVisitor(core::mechanicalparams::defaultInstance()); mechaProjectVisitor.execute(node);
     MechanicalPropagateOnlyPositionAndVelocityVisitor mechaVisitor(core::mechanicalparams::defaultInstance()); mechaVisitor.execute(node);
     sofa::simulation::UpdateMappingVisitor updateVisitor(core::execparams::defaultInstance()); updateVisitor.execute(node);
@@ -180,7 +186,7 @@ void MechanicalStateController<DataTypes>::onBeginAnimationStep(const double /*d
 template <class DataTypes>
 core::behavior::MechanicalState<DataTypes> *MechanicalStateController<DataTypes>::getMechanicalState() const
 {
-    return mState;
+    return mState.get();
 }
 
 
@@ -188,7 +194,7 @@ core::behavior::MechanicalState<DataTypes> *MechanicalStateController<DataTypes>
 template <class DataTypes>
 void MechanicalStateController<DataTypes>::setMechanicalState(core::behavior::MechanicalState<DataTypes> *_mState)
 {
-    mState = _mState;
+    mState.set(_mState);
 }
 
 
