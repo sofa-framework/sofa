@@ -20,20 +20,21 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #define SOFA_COMPONENT_MAPPING_DEFORMABLEONRIGIDFRAMEMAPPING_CPP
-#include <sofa/component/mapping/linear/DeformableOnRigidFrameMapping.inl>
+#include <sofa/component/mapping/nonlinear/DeformableOnRigidFrameMapping.inl>
 #include <sofa/core/ObjectFactory.h>
 
-namespace sofa::component::mapping::linear
+namespace sofa::component::mapping::nonlinear
 {
 
 using namespace defaulttype;
 
 void registerDeformableOnRigidFrameMapping(sofa::core::ObjectFactory* factory)
 {
-    factory->registerObjects(core::ObjectRegistrationData("Set the positions and velocities of points attached to a rigid parent.")
+    factory->registerObjects(core::ObjectRegistrationData(
+        "Maps deformable points expressed in the local frame of a rigid body to their world positions.")
         .add< DeformableOnRigidFrameMapping< Vec3Types, Rigid3Types, Vec3Types > >());
 }
 
-template class SOFA_COMPONENT_MAPPING_LINEAR_API DeformableOnRigidFrameMapping< Vec3Types, Rigid3Types, Vec3Types >;
+template class SOFA_COMPONENT_MAPPING_NONLINEAR_API DeformableOnRigidFrameMapping< Vec3Types, Rigid3Types, Vec3Types >;
 
-} // namespace sofa::component::mapping::linear
+} // namespace sofa::component::mapping::nonlinear

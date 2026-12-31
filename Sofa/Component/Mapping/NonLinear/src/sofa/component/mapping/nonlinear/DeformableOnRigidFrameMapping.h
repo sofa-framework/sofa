@@ -21,18 +21,14 @@
 ******************************************************************************/
 #pragma once
 
-#include <sofa/component/mapping/linear/config.h>
-#include <sofa/component/mapping/linear/LinearMapping.h>
+#include <sofa/component/mapping/nonlinear/config.h>
+#include <sofa/component/mapping/nonlinear/NonLinearMappingData.h>
 
 #include <sofa/core/Multi2Mapping.h>
+#include <sofa/linearalgebra/EigenSparseMatrix.h>
 
-namespace sofa::component::mapping::linear
+namespace sofa::component::mapping::nonlinear
 {
-
-/** \brief Maps a deformable mechanical state to another deformable mechanical state mapped onto a rigid frame.
- *  Inputs: One Vec3 and One Rigid  mechanical objects
- *  Output: One Vec3 mechanical object
- */
 
 template<class InDataTypes, class OutDataTypes>
 class DeformableOnRigidFrameMappingInternalData
@@ -40,14 +36,34 @@ class DeformableOnRigidFrameMappingInternalData
 public:
 };
 
+/**
+ * \brief Computes the world positions of deformable points expressed in the local frame of a rigid body.
+ *
+ * Inputs: one Vec3 state (local positions q_i) and one Rigid state (translation t, rotation R).
+ * Output: one Vec3 state (world positions p_i), with as many points as the Vec3 input.
+ *
+ *     Positions:  p_i  = t + R q_i
+ *     Velocities: dp_i = v + omega x (R q_i) + R dq_i
+ *
+ * If there is no rigid input, the mapping is the identity.
+ *
+ * By default, all the points are attached to the rigid frame selected by "index". Alternatively, "repartition"
+ * distributes the points, in order, over all the rigid frames.
+ *
+ * This mapping is nonlinear: its Jacobian depends on R and q_i. Its geometric stiffness (derivative of J^T f with
+ * respect to the inputs, at constant force f applied on the output) couples the rigid rotation and the local
+ * positions. The exact matrix is not symmetric. See "geometricStiffness" for the available approximations.
+ *
+ * \note "rootLinearForceScaleFactor" and "rootAngularForceScaleFactor" are applied only on the constraints.
+ */
 template <class TIn, class TInRoot, class TOut>
-class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, TOut>
+class DeformableOnRigidFrameMapping : public core::Multi2Mapping<TIn, TInRoot, TOut>, public StabilizedNonLinearMappingData
 {
  public:
     SOFA_CLASS(SOFA_TEMPLATE3(DeformableOnRigidFrameMapping, TIn, TInRoot, TOut),
-        SOFA_TEMPLATE3(LinearMulti2Mapping, TIn, TInRoot, TOut) );
+        SOFA_TEMPLATE3(core::Multi2Mapping, TIn, TInRoot, TOut) );
 
-    typedef LinearMulti2Mapping<TIn, TInRoot, TOut> Inherit;
+    typedef core::Multi2Mapping<TIn, TInRoot, TOut> Inherit;
 
     typedef TIn In;
     typedef TInRoot InRoot;
@@ -96,13 +112,10 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
     Data<unsigned int> d_index; ///< input DOF index
     Data< bool > d_indexFromEnd; ///< input DOF index starts from the end of input DOFs vector
     Data<sofa::type::vector<unsigned int> >  d_repartition; ///< number of dest dofs per entry dof
-    Data< bool > d_globalToLocalCoords; ///< are the output DOFs initially expressed in global coordinates
 
     Data< Real > d_rootAngularForceScaleFactor; ///< Scale factor applied on the angular force accumulated on the rigid model
     Data< Real > d_rootLinearForceScaleFactor; ///< Scale factor applied on the linear force accumulated on the rigid model
-
-    int addPoint ( const OutCoord& c );
-    int addPoint ( const OutCoord& c, int indexFrom );
+    core::objectmodel::lifecycle::DeprecatedData d_globalToLocalCoords {this, "v26.12", "v27.06", "globalToLocalCoords", "It never had any effect in this component: it can be safely removed from your scene."};
 
     void init() override;
 
@@ -117,6 +130,7 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
     using Inherit::apply;
     using Inherit::applyJ;
     using Inherit::applyJT;
+    using Inherit::computeAccFromMapping;
 
     //Apply
     void apply( OutVecCoord& out, const InVecCoord& in, const InRootVecCoord* inroot  );
@@ -141,6 +155,18 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
 
     void applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId inForce, core::ConstMultiVecDerivId outForce) override;
 
+    void updateK(const core::MechanicalParams* mparams, core::ConstMultiVecDerivId outForce) override;
+    const linearalgebra::BaseMatrix* getK() override;
+    void buildGeometricStiffnessMatrix(core::GeometricStiffnessMatrix* matrices) override;
+
+    const type::vector<linearalgebra::BaseMatrix*>* getJs() override;
+
+    void computeAccFromMapping(
+        const core::MechanicalParams* mparams, const type::vector<OutDataVecDeriv*>& dataVecOutAcc,
+        const type::vector<const InDataVecDeriv*>& dataVecInVel,
+        const type::vector<const InRootDataVecDeriv*>& dataVecInRootVel,
+        const type::vector<const InDataVecDeriv*>& dataVecInAcc,
+        const type::vector<const InRootDataVecDeriv*>& dataVecInRootAcc) override;
 
     //ApplyJT Constraint
     void applyJT( InMatrixDeriv& out, const OutMatrixDeriv& in, InRootMatrixDeriv* outroot );
@@ -149,16 +175,7 @@ class DeformableOnRigidFrameMapping : public LinearMulti2Mapping<TIn, TInRoot, T
         const type::vector< InRootDataMatrixDeriv*>&  dataMatOutRootConst ,
         const type::vector<const OutDataMatrixDeriv*>& dataMatInConst) override;
 
-    /**
-      * @brief
-      MAP the mass: this function recompute the rigid mass (gravity center position and inertia) of the object
-          based on its deformed shape
-      */
-    void recomputeRigidMass();
-
     void draw(const core::visual::VisualParams* vparams) override;
-
-    void clear ( int reserve=0 );
 
     void setRepartition ( unsigned int value );
     void setRepartition ( sofa::type::vector<unsigned int> values );
@@ -173,12 +190,38 @@ protected:
     core::State<Out>* m_toModel;
     core::State<InRoot>* m_fromRootModel;
 
-    InRootCoord rootX;
+    using LocalJacobian = linearalgebra::EigenSparseMatrix<In, Out>;
+    using RigidJacobian = linearalgebra::EigenSparseMatrix<InRoot, Out>;
+
+    /// Contribution of a single point to the geometric stiffness. The first word refers to the force (torque on the
+    /// rigid frame, or force on the local point), the second to the displacement (rotation, or local displacement).
+    struct GeometricStiffnessBlocks
+    {
+        Mat rigidRigid, rigidLocal, localRigid, localLocal;
+    };
+
+    /// Associate a rigid frame to each point, based on index, indexFromEnd and repartition.
+    /// Return false if those Data are not compatible with the sizes of the inputs.
+    bool updateRigidIndices(std::size_t nbPoints, std::size_t nbRigids);
+
+    /// Update all the quantities required by the Jacobian and its derivative
+    bool updateRotations(const InVecCoord& inDeformed, const InRootVecCoord& inRigid);
+
+    bool hasGeometricStiffness() const;
+    GeometricStiffnessBlocks computeGeometricStiffness(std::size_t pointId, const OutDeriv& force) const;
+
+    type::vector<unsigned int> m_rigidIndices; ///< for each point, index of its rigid frame
+    type::vector<Mat> m_rotations; ///< for each rigid frame, its rotation matrix
+
+    LocalJacobian m_localJacobian;
+    RigidJacobian m_rigidJacobian;
+    type::vector<linearalgebra::BaseMatrix*> m_jacobians; ///< used by getJs
+    linearalgebra::EigenBaseSparseMatrix<OutReal> m_geometricStiffnessMatrix; ///< used by getK
 };
 
 #if !defined(SOFA_COMPONENT_MAPPING_DEFORMABLEONRIGIDFRAMEMAPPING_CPP)
-extern template class SOFA_COMPONENT_MAPPING_LINEAR_API DeformableOnRigidFrameMapping< sofa::defaulttype::Vec3Types, sofa::defaulttype::Rigid3Types, sofa::defaulttype::Vec3Types >;
+extern template class SOFA_COMPONENT_MAPPING_NONLINEAR_API DeformableOnRigidFrameMapping< sofa::defaulttype::Vec3Types, sofa::defaulttype::Rigid3Types, sofa::defaulttype::Vec3Types >;
 
 #endif
 
-} // namespace sofa::component::mapping::linear
+} // namespace sofa::component::mapping::nonlinear

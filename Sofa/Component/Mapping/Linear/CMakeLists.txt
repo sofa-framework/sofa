@@ -41,8 +41,6 @@ set(HEADER_FILES
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/CenterOfMassMulti2Mapping.inl
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/CenterOfMassMultiMapping.h
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/CenterOfMassMultiMapping.inl
-    ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/DeformableOnRigidFrameMapping.h
-    ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/DeformableOnRigidFrameMapping.inl
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/DistanceToPlaneMapping.h
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/DistanceToPlaneMapping.inl
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/IdentityMapping.h
@@ -94,7 +92,6 @@ set(SOURCE_FILES
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/CenterOfMassMapping.cpp
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/CenterOfMassMulti2Mapping.cpp
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/CenterOfMassMultiMapping.cpp
-    ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/DeformableOnRigidFrameMapping.cpp
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/DistanceToPlaneMapping.cpp
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/IdentityMapping.cpp
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/IdentityMultiMapping.cpp
@@ -113,11 +110,21 @@ set(SOURCE_FILES
     ${SOFACOMPONENTMAPPINGLINEAR_SOURCE_DIR}/VoidMapping.cpp
 )
 
+set(DEPRECATED_DIR "compat/sofa/component/mapping/linear")
+set(DEPRECATED_HEADER_FILES
+    ${DEPRECATED_DIR}/DeformableOnRigidFrameMapping.h
+    ${DEPRECATED_DIR}/DeformableOnRigidFrameMapping.inl
+)
+
 sofa_find_package(Sofa.Simulation.Core REQUIRED)
 sofa_find_package(Sofa.Component.Topology.Container.Dynamic REQUIRED)
 sofa_find_package(Sofa.Component.Topology.Container.Grid REQUIRED)
 
-add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
+add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${DEPRECATED_HEADER_FILES} ${SOURCE_FILES})
+target_include_directories(${PROJECT_NAME} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/compat>
+    $<INSTALL_INTERFACE:include/${PROJECT_NAME}_compat>
+)
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core)
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Component.Topology.Container.Dynamic)
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Component.Topology.Container.Grid)
@@ -129,6 +136,8 @@ sofa_create_package_with_targets(
     INCLUDE_SOURCE_DIR "src"
     INCLUDE_INSTALL_DIR "${PROJECT_NAME}"
 )
+
+install(DIRECTORY compat/ DESTINATION include/${PROJECT_NAME}_compat COMPONENT headers)
 
 # Tests
 # If SOFA_BUILD_TESTS exists and is OFF, then these tests will be auto-disabled
