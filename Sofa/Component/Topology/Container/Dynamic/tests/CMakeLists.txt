@@ -9,6 +9,7 @@ set(SOURCE_FILES
     QuadSetTopology_test.cpp
     TetrahedronNumericalIntegration_test.cpp
     TetrahedronSetTopology_test.cpp
+    TriangleIncisionPath_test.cpp
     TriangleNumericalIntegration_test.cpp
     TriangleSetTopology_test.cpp
     TriangleSubdividiers_test.cpp
