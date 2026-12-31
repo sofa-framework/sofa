@@ -22,9 +22,15 @@
 #include <sofa/component/solidmechanics/fem/elastic/CorotationalFEMForceField.h>
 #include <sofa/component/solidmechanics/testing/ForceFieldTestCreation.h>
 #include <sofa/component/topology/container/constant/MeshTopology.h>
+#include <sofa/core/MechanicalParams.h>
+#include <sofa/defaulttype/VecTypes.h>
+#include <sofa/simulation/Node.h>
+#include <sofa/testing/BaseSimulationTest.h>
+#include <sofa/type/Quat.h>
 
 #include <cmath>
 #include <numbers>
+#include <sstream>
 #include <type_traits>
 
 namespace sofa
@@ -284,4 +290,104 @@ TYPED_TEST(CorotationalFEMForceFieldTangent_test, stretchedRotated)
     this->runTest(this->rotation, this->stretch);
 }
 
+using sofa::testing::BaseSimulationTest;
+using TetrahedronCorotationalFEM = component::solidmechanics::fem::elastic::CorotationalFEMForceField<Vec3Types, geometry::Tetrahedron>;
+
+/**
+ * Consistency between the forces and the potential energy of CorotationalFEMForceField on one
+ * tetrahedron: f = -dE/dx, checked with central finite differences of the energy.
+ *
+ * The rest tetrahedron is not regular, and the deformation combines a large rotation with a
+ * stretch, so that the rotation methods differ from the polar decomposition of the deformation
+ * gradient.
+ */
+struct CorotationalFEMForceField_test : public BaseSimulationTest
+{
+    /// Largest |f + dE/dx| over the degrees of freedom, relative to the largest force
+    SReal relativeGradientError(const std::string& rotationMethod)
+    {
+        const Vec3Types::VecCoord rest {{0, 0, 0}, {1, 0, 0}, {0, 2, 0}, {0.3, 0.4, 1.5}};
+
+        // Deformed configuration: x = R F0 X + t
+        const type::Mat3x3 F0 {{1.2, 0.1, 0.0}, {0.0, 0.9, 0.15}, {0.05, 0.0, 1.1}};
+        type::Mat3x3 R;
+        type::Quat<SReal>(type::Vec3(1, 2, 3).normalized(), 0.7).toMatrix(R);
+        Vec3Types::VecCoord deformed(rest.size());
+        for (std::size_t i = 0; i < rest.size(); ++i)
+            deformed[i] = R * (F0 * rest[i]) + type::Vec3(0.5, -0.2, 0.1);
+
+        std::ostringstream positions, restPositions;
+        positions.precision(17);
+        restPositions.precision(17);
+        for (std::size_t i = 0; i < rest.size(); ++i)
+        {
+            positions << deformed[i] << " ";
+            restPositions << rest[i] << " ";
+        }
+
+        const std::string scene = R"(
+<Node name="root" gravity="0 0 0" dt="0.01">
+    <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/>
+    <RequiredPlugin pluginName="Sofa.Component.StateContainer"/>
+    <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/>
+    <DefaultAnimationLoop/>
+    <MechanicalObject name="dofs" template="Vec3" position=")" + positions.str() + R"(" rest_position=")" + restPositions.str() + R"("/>
+    <TetrahedronSetTopologyContainer name="topology" tetrahedra="0 1 2 3"/>
+    <CorotationalFEMForceField name="fem" template="Vec3,Tetrahedron" youngModulus="1000" poissonRatio="0.3" rotationMethod=")" + rotationMethod + R"("/>
+</Node>)";
+
+        SceneInstance instance("xml", scene);
+        instance.initScene();
+        auto* fem = dynamic_cast<TetrahedronCorotationalFEM*>(instance.root->getObject("fem"));
+        EXPECT_NE(fem, nullptr);
+        if (!fem)
+            return std::numeric_limits<SReal>::max();
+
+        core::MechanicalParams mparams;
+        Data<Vec3Types::VecCoord> x;
+        Data<Vec3Types::VecDeriv> f, v;
+        x.setValue(deformed);
+        f.setValue(Vec3Types::VecDeriv(deformed.size()));
+        v.setValue(Vec3Types::VecDeriv(deformed.size()));
+        fem->addForce(&mparams, f, x, v);
+
+        SReal maxForce = 0, maxError = 0;
+        const SReal h = 1e-6_sreal;
+        const auto& forces = f.getValue();
+        for (std::size_t i = 0; i < deformed.size(); ++i)
+        {
+            for (int c = 0; c < 3; ++c)
+            {
+                auto xp = deformed, xm = deformed;
+                xp[i][c] += h;
+                xm[i][c] -= h;
+                x.setValue(xp);
+                const auto ep = fem->getPotentialEnergy(&mparams, x);
+                x.setValue(xm);
+                const auto em = fem->getPotentialEnergy(&mparams, x);
+                const auto force = forces[i][c];
+                maxForce = std::max(maxForce, std::abs(force));
+                maxError = std::max(maxError, std::abs(force + (ep - em) / (2 * h)));
+            }
+        }
+        EXPECT_GT(maxForce, 1.0_sreal); // the tetrahedron is deformed
+        return maxError / maxForce;
+    }
+};
+
+/// With the polar decomposition of the deformation gradient, R^T F is symmetric, so the derivative
+/// of the energy with respect to the rotation vanishes: the forces are exactly -dE/dx.
+TEST_F(CorotationalFEMForceField_test, deformationGradientPolarForcesAreTheGradientOfTheEnergy)
+{
+    EXPECT_LT(relativeGradientError("stable_polar_affine"), 1e-6_sreal);
 }
+
+/// The polar decomposition of P^T Q (shape matching) is not the rotation of the deformation
+/// gradient for a non-regular tetrahedron: the forces are not the gradient of the energy. This
+/// also checks that the test above is able to detect an inconsistency.
+TEST_F(CorotationalFEMForceField_test, shapeMatchingPolarForcesAreNotTheGradientOfTheEnergy)
+{
+    EXPECT_GT(relativeGradientError("polar"), 1e-3_sreal);
+}
+
+} // namespace sofa

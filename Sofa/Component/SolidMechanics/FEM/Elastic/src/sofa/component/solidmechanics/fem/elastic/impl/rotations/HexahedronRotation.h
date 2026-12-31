@@ -54,7 +54,7 @@ struct HexahedronRotation
     template<std::size_t NumberOfNodesInElement>
     void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
-        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
+        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition) const
     {
         SOFA_UNUSED(nodesRestPosition);
 
@@ -117,7 +117,7 @@ private:
      * @param hexahedronNodes Current positions of all 8 nodes
      */
     template<std::size_t NumberOfNodesInElement>
-    void computeOrientationFromHexahedron(RotationMatrix& rotationMatrix,
+    static void computeOrientationFromHexahedron(RotationMatrix& rotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& hexahedronNodes)
     {
         using Coord = sofa::Coord_t<DataTypes>;

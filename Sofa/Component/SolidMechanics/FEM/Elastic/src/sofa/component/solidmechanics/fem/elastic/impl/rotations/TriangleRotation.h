@@ -35,7 +35,7 @@ struct TriangleRotation
     template<std::size_t NumberOfNodesInElement>
     void computeRotation(RotationMatrix& rotationMatrix, const RotationMatrix& initialRotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesPosition,
-        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition)
+        const std::array<sofa::Coord_t<DataTypes>, NumberOfNodesInElement>& nodesRestPosition) const
     {
         SOFA_UNUSED(nodesRestPosition);
 
@@ -80,7 +80,7 @@ struct TriangleRotation
 
 private:
 
-    void computeRotationFrom3Points(RotationMatrix& rotationMatrix,
+    static void computeRotationFrom3Points(RotationMatrix& rotationMatrix,
         const std::array<sofa::Coord_t<DataTypes>, 3>& nodesPosition)
     {
         using Coord = sofa::Coord_t<DataTypes>;

@@ -100,6 +100,21 @@ auto CorotationalFEMForceField<DataTypes, ElementType>::computeElementLocalDispl
 }
 
 template <class DataTypes, class ElementType>
+auto CorotationalFEMForceField<DataTypes, ElementType>::computeElementDisplacement(std::size_t elementId,
+    const sofa::topology::Element<ElementType>& element, const sofa::VecCoord_t<DataTypes>& positions,
+    const sofa::VecCoord_t<DataTypes>& restPositions, RotationMatrix& rotation) const -> ElementDisplacement
+{
+    const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement> elementNodesCoordinates =
+        extractNodesVectorFromGlobalVector(element, positions);
+    const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement> restElementNodesCoordinates =
+        extractNodesVectorFromGlobalVector(element, restPositions);
+
+    m_rotationMethods.computeRotation(rotation, m_initialRotationsTransposed[elementId], elementNodesCoordinates, restElementNodesCoordinates);
+
+    return computeElementLocalDisplacement(elementNodesCoordinates, restElementNodesCoordinates, rotation);
+}
+
+template <class DataTypes, class ElementType>
 void CorotationalFEMForceField<DataTypes, ElementType>::computeElementsForces(
     const sofa::simulation::Range<std::size_t>& range, const sofa::core::MechanicalParams* mparams,
     sofa::type::vector<ElementGradient>& elementForces, const sofa::VecCoord_t<DataTypes>& nodePositions)
@@ -112,20 +127,9 @@ void CorotationalFEMForceField<DataTypes, ElementType>::computeElementsForces(
 
     for (std::size_t elementId = range.start; elementId < range.end; ++elementId)
     {
-        const auto& element = elements[elementId];
-
-        const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement> elementNodesCoordinates =
-            extractNodesVectorFromGlobalVector(element, nodePositions);
-        const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement> restElementNodesCoordinates =
-            extractNodesVectorFromGlobalVector(element, restPositionAccessor.ref());
-
-        auto& elementInitialRotationTransposed = this->m_initialRotationsTransposed[elementId];
         auto& elementRotation = this->m_rotations[elementId];
-
-        m_rotationMethods.computeRotation(elementRotation, elementInitialRotationTransposed, elementNodesCoordinates, restElementNodesCoordinates);
-
-        const auto displacement = computeElementLocalDisplacement(
-            elementNodesCoordinates, restElementNodesCoordinates, elementRotation);
+        const auto displacement = computeElementDisplacement(elementId, elements[elementId], nodePositions, restPositionAccessor.ref(),
+                                                             elementRotation);
 
         const auto& stiffnessMatrix = elementStiffness[elementId];
 
@@ -134,6 +138,11 @@ void CorotationalFEMForceField<DataTypes, ElementType>::computeElementsForces(
 
         if (!m_tangents.empty())
         {
+            const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement> elementNodesCoordinates =
+                extractNodesVectorFromGlobalVector(elements[elementId], nodePositions);
+            const std::array<sofa::Coord_t<DataTypes>, trait::NumberOfNodesInElement> restElementNodesCoordinates =
+                extractNodesVectorFromGlobalVector(elements[elementId], restPositionAccessor.ref());
+
             typename RotationMethods<DataTypes, ElementType>::RotationJacobian jacobian;
             if (!m_rotationMethods.computeRotationJacobian(jacobian, elementRotation, elementNodesCoordinates, restElementNodesCoordinates))
             {
@@ -275,7 +284,7 @@ SReal CorotationalFEMForceField<DataTypes, ElementType>::getPotentialEnergy(
     const auto& elements = trait::FiniteElement::getElementSequence(*this->l_topology);
     const auto elementStiffness = sofa::helper::getReadAccessor(this->d_elementStiffness);
 
-    if (m_rotations.size() < elements.size())
+    if (m_initialRotationsTransposed.size() < elements.size())
         return 0;
 
     const auto positionAccessor = sofa::helper::getReadAccessor(x);
@@ -285,13 +294,10 @@ SReal CorotationalFEMForceField<DataTypes, ElementType>::getPotentialEnergy(
 
     for (std::size_t elementId = 0; elementId < elements.size(); ++elementId)
     {
-        const auto& element = elements[elementId];
-
-        const auto elementNodesCoordinates = extractNodesVectorFromGlobalVector(element, positionAccessor.ref());
-        const auto restElementNodesCoordinates = extractNodesVectorFromGlobalVector(element, restPositionAccessor.ref());
-
-        const auto displacement = computeElementLocalDisplacement(
-            elementNodesCoordinates, restElementNodesCoordinates, m_rotations[elementId]);
+        // of the last call to addForce (e.g. in a line search)
+        RotationMatrix elementRotation = RotationMatrix::Identity();
+        const auto displacement = computeElementDisplacement(elementId, elements[elementId], positionAccessor.ref(), restPositionAccessor.ref(),
+                                                             elementRotation);
 
         // Quadratic form of strain energy: 1/2 d^T K d
         energy += displacement * (elementStiffness[elementId] * displacement);
