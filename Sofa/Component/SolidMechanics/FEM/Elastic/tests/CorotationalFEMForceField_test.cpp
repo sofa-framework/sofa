@@ -284,4 +284,30 @@ TYPED_TEST(CorotationalFEMForceFieldTangent_test, stretchedRotated)
     this->runTest(this->rotation, this->stretch);
 }
 
+/// An element at rest produces no force, whatever its orientation, and even if the initial rotations
+/// are computed several times: when the rotation method is set explicitly, or when init is called again.
+TYPED_TEST(CorotationalFEMForceFieldTangent_test, noForceAtRest)
+{
+    using VecCoord = typename TestFixture::VecCoord;
+    using VecDeriv = typename TestFixture::VecDeriv;
+
+    VecCoord rotatedRestPositions = this->restPositions;
+    for (auto& p : rotatedRestPositions)
+    {
+        p = this->rotation * p;
+    }
+    this->dof->writeOnlyRestPositions().wref() = rotatedRestPositions;
+    this->force->findData("rotationMethod")->read(TypeParam::Method::key);
+
+    for (unsigned int initId = 0; initId < 2; ++initId)
+    {
+        const VecDeriv forces = this->computeForcesAt(rotatedRestPositions, VecDeriv(rotatedRestPositions.size()));
+        ASSERT_EQ(forces.size(), rotatedRestPositions.size());
+        for (const auto& force : forces)
+        {
+            EXPECT_LT(force.norm(), 1e-10) << "init " << initId;
+        }
+    }
+}
+
 }

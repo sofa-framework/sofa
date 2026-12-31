@@ -358,6 +358,10 @@ template <class DataTypes, class ElementType>
 void CorotationalFEMForceField<DataTypes, ElementType>::computeInitialRotations()
 {
     auto restPositionAccessor = this->sofa::core::behavior::ForceField<DataTypes>::mstate->readRestPositions();
+
+    // computeRotations also reads m_initialRotationsTransposed. The values from a previous call must
+    // be discarded so that it is filled again with the identity.
+    m_initialRotationsTransposed.clear();
     computeRotations(m_initialRotationsTransposed, restPositionAccessor.ref(), restPositionAccessor.ref());
 
     for (auto& rotation : m_initialRotationsTransposed)
