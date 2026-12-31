@@ -132,20 +132,21 @@ protected:
     Data< bool > d_onlyTranslation; ///< Controlling the DOF only in translation
     Data< bool > d_buttonDeviceState; ///< state of ths device button
 
-    core::behavior::MechanicalState<DataTypes> *mState; ///< Controlled MechanicalState.
+    SingleLink<MechanicalStateController<DataTypes>, core::behavior::MechanicalState<DataTypes>,
+        BaseLink::FLAG_STOREPATH | BaseLink::FLAG_STRONGLINK> mState; ///< Controlled MechanicalState.
 
     Data< sofa::type::Vec<3,Real> > d_mainDirection; ///< Main direction and orientation of the controlled DOF
 
     enum MouseMode { None=0, BtLeft, BtRight, BtMiddle, Wheel }; ///< Mouse current mode.
-    bool device;
-    MouseMode mouseMode;
+    bool device { false };
+    MouseMode mouseMode { None };
 
-    int eventX, eventY; ///< Mouse current position in pixel
-    double deviceX, deviceY, deviceZ;
-    int mouseSavedPosX, mouseSavedPosY; ///< Last recorded mouse position
+    int eventX { 0 }, eventY { 0 }; ///< Mouse current position in pixel
+    double deviceX { 0. }, deviceY { 0. }, deviceZ { 0. };
+    int mouseSavedPosX { 0 }, mouseSavedPosY { 0 }; ///< Last recorded mouse position
     sofa::type::Vec3 position;
     sofa::type::Quat<SReal> orientation;
-    bool buttonDevice;
+    bool buttonDevice { false };
 };
 
 #if !defined(SOFA_COMPONENT_CONTROLLER_MECHANICALSTATECONTROLLER_CPP)
