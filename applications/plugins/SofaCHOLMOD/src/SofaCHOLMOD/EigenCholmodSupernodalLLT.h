@@ -117,3 +117,7 @@ extern template class SOFACHOLMOD_API EigenCholmodSupernodalLLT< sofa::type::Mat
 #endif
 
 } // namespace sofacholmod
+
+#ifndef SOFACHOLMOD_EIGENCHOLMODSUPERNODALLLT_CPP
+extern template class SOFACHOLMOD_API sofa::component::linearsolver::direct::BaseMainEigenSolverFactory<sofacholmod::MainCholmodSupernodalLLTFactory>;
+#endif

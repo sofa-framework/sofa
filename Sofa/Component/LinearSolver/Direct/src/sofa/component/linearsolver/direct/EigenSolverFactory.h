@@ -235,17 +235,20 @@ private:
  * Base class for specialized Eigen solver factories. It is a singleton with a
  * single instance of EigenSolverFactory. It uses the CRTP to define a single
  * instance of EigenSolverFactory for each derived type.
+ *
+ * The singleton (s_mutex and getFactory()) is not inline: a derived factory must be
+ * explicitly instantiated in the library which owns it, and declared extern
+ * everywhere else. Otherwise, each binary using the factory may get its own copy of
+ * the singleton (e.g. on Windows, or when link-time optimization internalizes the
+ * symbols of an executable), so that registrations made in a binary are not visible
+ * from the others.
  */
 template <typename Derived>
 class BaseMainEigenSolverFactory
 {
 protected:
-    inline static std::mutex s_mutex {};
-    static EigenSolverFactory& getFactory()
-    {
-        static EigenSolverFactory factory;
-        return factory;
-    }
+    static std::mutex s_mutex;
+    static EigenSolverFactory& getFactory();
 
 public:
 
@@ -273,6 +276,29 @@ public:
     }
 };
 
+template <typename Derived>
+std::mutex BaseMainEigenSolverFactory<Derived>::s_mutex {};
+
+template <typename Derived>
+EigenSolverFactory& BaseMainEigenSolverFactory<Derived>::getFactory()
+{
+    static EigenSolverFactory factory;
+    return factory;
+}
+
+class MainSimplicialLDLTFactory;
+class MainSimplicialLLTFactory;
+class MainQRFactory;
+class MainLUFactory;
+
+// Declared before the derived factories, whose definitions instantiate their base: MSVC does not import a specialization
+// which has already been instantiated (the derived factories would refer to their own, undefined, s_mutex)
+#ifndef SOFA_COMPONENT_LINEARSOLVER_DIRECT_EIGENSOLVERFACTORY_CPP
+extern template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainSimplicialLDLTFactory>;
+extern template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainSimplicialLLTFactory>;
+extern template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainQRFactory>;
+extern template class SOFA_COMPONENT_LINEARSOLVER_DIRECT_API BaseMainEigenSolverFactory<MainLUFactory>;
+#endif
 
 /**
  * Singleton factory dedicated to LDLT solvers
