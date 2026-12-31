@@ -25,6 +25,9 @@
 #include <sofa/type/RGBAColor.h>
 #include <sofa/core/behavior/MechanicalState.h>
 #include <sofa/helper/io/Mesh.h>
+#include <sofa/helper/decompose.h>
+#include <sofa/core/BaseLocalMappingMatrix.h>
+#include <sofa/core/MechanicalParams.h>
 #include <limits>
 #include <sofa/type/Vec.h>
 
@@ -44,6 +47,13 @@ SkinningMapping<TIn, TOut>::SkinningMapping ()
     , d_weight (initData (&d_weight, "weight", "influence weights of the Dofs." ) )
     , d_showFromIndex (initData (&d_showFromIndex, ( unsigned int ) 0, "showFromIndex", "Displayed From Index." ) )
     , d_showWeights (initData (&d_showWeights, false, "showWeights", "Show influence." ) )
+    , d_geometricStiffness(initData(&d_geometricStiffness,
+        helper::OptionsGroup{{"None", "Exact", "Stabilized"}}.setSelectedItem(0),
+        "geometricStiffness",
+        "Method used to compute the geometric stiffness:\n"
+            "-None: geometric stiffness is not computed\n"
+            "-Exact: the exact geometric stiffness is computed\n"
+            "-Stabilized: the exact geometric stiffness is approximated in order to improve stability"))
 {
     type::vector<unsigned int> defaultNbRef;
     defaultNbRef.push_back((unsigned ) 4);
@@ -75,6 +85,11 @@ void SkinningMapping<TIn, TOut>::init()
 
     if(this->d_weight.getValue().size() != numChildren || this->d_index.getValue().size() != numChildren)
         updateWeights(); // if not defined by user -> recompute based on euclidean distances
+
+    // triangles of the output model, used to display the weights on its surface
+    triangles.clear();
+    if (auto* topology = this->toModel->getContext()->getMeshTopology())
+        triangles = topology->getTriangles();
 
     reinit();
     Inherit::init();
@@ -212,8 +227,11 @@ void SkinningMapping<TIn, TOut>::apply( const sofa::core::MechanicalParams* mpar
                 nbref = d_nbRef.getValue()[i];
 
             _J.beginBlockRow(i);
-            for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
+            for ( unsigned int j=0; j<nbref; j++ )
             {
+                if (m_weights[i][j] == 0)
+                    continue;
+
                 f_rotatedPos[i][j]=in[index[i][j]].rotate(f_localPos[i][j]);
                 out[i] += in[index[i][j]].getCenter() * m_weights[i][j] + f_rotatedPos[i][j];
 
@@ -254,8 +272,11 @@ void SkinningMapping<TIn, TOut>::applyJ( const sofa::core::MechanicalParams* mpa
             if(d_nbRef.getValue().size() == m_weights.size())
                 nbref = d_nbRef.getValue()[i];
 
-            for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
+            for ( unsigned int j=0; j<nbref; j++ )
             {
+                if (m_weights[i][j] == 0)
+                    continue;
+
                 out[i] += getLinear( in[index[i][j]] ) * m_weights[i][j] + cross(getAngular(in[index[i][j]]), f_rotatedPos[i][j]);
             }
         }
@@ -281,8 +302,11 @@ void SkinningMapping<TIn, TOut>::applyJT( const sofa::core::MechanicalParams* mp
         if(d_nbRef.getValue().size() == m_weights.size())
             nbref = d_nbRef.getValue()[i];
 
-        for ( unsigned int j=0; j<nbref && m_weights[i][j]>0.; j++ )
+        for ( unsigned int j=0; j<nbref; j++ )
         {
+            if (m_weights[i][j] == 0)
+                continue;
+
             getLinear(out[index[i][j]])  += in[i] * m_weights[i][j];
             getAngular(out[index[i][j]]) += cross(f_rotatedPos[i][j], in[i]);
         }
@@ -317,8 +341,11 @@ void SkinningMapping<TIn, TOut>::applyJT ( const sofa::core::ConstraintParams* c
             if(d_nbRef.getValue().size() == m_weights.size())
                 nbref = d_nbRef.getValue()[childIndex];
 
-            for ( unsigned int j=0; j<nbref && m_weights[childIndex][j]>0.; j++ )
+            for ( unsigned int j=0; j<nbref; j++ )
             {
+                if (m_weights[childIndex][j] == 0)
+                    continue;
+
                 InDeriv parentJacobianVec;
                 getLinear(parentJacobianVec)  += childJacobianVec * m_weights[childIndex][j];
                 getAngular(parentJacobianVec) += cross(f_rotatedPos[childIndex][j], childJacobianVec);
@@ -340,6 +367,142 @@ template <class TIn, class TOut>
 const  sofa::linearalgebra::BaseMatrix* SkinningMapping<TIn, TOut>::getJ()
 {
     return (sofa::linearalgebra::BaseMatrix*)&_J;
+}
+
+template <class TIn, class TOut>
+template <class VecForce>
+void SkinningMapping<TIn, TOut>::computeGeometricStiffnessBlocks(const VecForce& childForces, type::vector<GeometricStiffnessBlock>& blocks) const
+{
+    blocks.assign(this->fromModel->getSize(), GeometricStiffnessBlock());
+
+    const auto& nbRef = d_nbRef.getValue();
+    const auto& weights = d_weight.getValue();
+    const auto& index = d_index.getValue();
+    const bool isNbRefPerPoint = nbRef.size() == weights.size();
+    const std::size_t nbChildren = std::min<std::size_t>(this->toModel->getSize(), f_rotatedPos.size());
+
+    for (std::size_t i = 0; i < nbChildren; ++i)
+    {
+        const unsigned int nbref = isNbRefPerPoint ? nbRef[i] : nbRef[0];
+        const GeometricStiffnessBlock forceCross = type::crossProductMatrix<Real>(childForces[i]);
+
+        for (unsigned int j = 0; j < nbref; ++j)
+        {
+            if (weights[i][j] == 0)
+                continue;
+
+            blocks[index[i][j]] += forceCross * type::crossProductMatrix<Real>(f_rotatedPos[i][j]);
+        }
+    }
+
+    if (d_geometricStiffness.getValue().getSelectedId() == 2)
+    {
+        for (auto& block : blocks)
+        {
+            block.symmetrize();
+            helper::Decompose<Real>::NSDProjection(block); // negative semi-definite projection
+        }
+    }
+}
+
+template <class TIn, class TOut>
+void SkinningMapping<TIn, TOut>::applyDJT(const core::MechanicalParams* mparams, core::MultiVecDerivId parentForceId, core::ConstMultiVecDerivId childForceId)
+{
+    // The solvers call applyDJT with the force change as both the parent and the child vectors: the
+    // geometric stiffness is computed from the child force, read from mparams.
+    SOFA_UNUSED(childForceId);
+
+    if (!d_geometricStiffness.getValue().getSelectedId())
+        return;
+
+    auto parentForces = sofa::helper::getWriteAccessor(*parentForceId[this->fromModel.get()].write());
+    const auto parentDisplacements = sofa::helper::getReadAccessor(*mparams->readDx(this->fromModel.get()));
+    const Real kFactor = static_cast<Real>(mparams->kFactor());
+
+    if (m_geometricStiffnessMatrix.compressedMatrix.nonZeros()) // assembled by updateK
+    {
+        m_geometricStiffnessMatrix.addMult(parentForces.wref(), parentDisplacements.ref(), kFactor);
+        return;
+    }
+
+    const auto childForces = sofa::helper::getReadAccessor(*mparams->readF(this->toModel.get()));
+    type::vector<GeometricStiffnessBlock> blocks;
+    computeGeometricStiffnessBlocks(childForces.ref(), blocks);
+
+    const std::size_t nbParents = std::min({blocks.size(), parentForces.size(), parentDisplacements.size()});
+    for (std::size_t p = 0; p < nbParents; ++p)
+    {
+        getAngular(parentForces[p]) += blocks[p] * getAngular(parentDisplacements[p]) * kFactor;
+    }
+}
+
+template <class TIn, class TOut>
+void SkinningMapping<TIn, TOut>::updateK(const core::MechanicalParams* mparams, core::ConstMultiVecDerivId childForceId)
+{
+    SOFA_UNUSED(mparams);
+
+    if (!d_geometricStiffness.getValue().getSelectedId())
+    {
+        m_geometricStiffnessMatrix.resize(0, 0);
+        return;
+    }
+
+    const OutVecDeriv& childForces = childForceId[this->toModel.get()].read()->getValue();
+
+    type::vector<GeometricStiffnessBlock> blocks;
+    computeGeometricStiffnessBlocks(childForces, blocks);
+
+    m_geometricStiffnessMatrix.resizeBlocks(blocks.size(), blocks.size());
+    for (std::size_t p = 0; p < blocks.size(); ++p)
+    {
+        const std::size_t offset = InDeriv::total_size * p + InDeriv::spatial_dimensions;
+        for (unsigned int r = 0; r < 3; ++r)
+        {
+            for (unsigned int c = 0; c < 3; ++c)
+            {
+                if (blocks[p](r, c) != 0)
+                {
+                    m_geometricStiffnessMatrix.add(offset + r, offset + c, blocks[p](r, c));
+                }
+            }
+        }
+    }
+    m_geometricStiffnessMatrix.compress();
+}
+
+template <class TIn, class TOut>
+const sofa::linearalgebra::BaseMatrix* SkinningMapping<TIn, TOut>::getK()
+{
+    if (m_geometricStiffnessMatrix.compressedMatrix.nonZeros())
+        return &m_geometricStiffnessMatrix;
+    return nullptr;
+}
+
+template <class TIn, class TOut>
+void SkinningMapping<TIn, TOut>::buildGeometricStiffnessMatrix(sofa::core::GeometricStiffnessMatrix* matrices)
+{
+    const unsigned int geometricStiffness = d_geometricStiffness.getValue().getSelectedId();
+    if (!geometricStiffness)
+        return;
+
+    const auto* mparams = matrices->getMechanicalParams();
+    msg_error_when(geometricStiffness == 1 && mparams && mparams->supportOnlySymmetricMatrix())
+        << "The exact geometric stiffness of this mapping is a non-symmetric matrix, but the linear "
+           "solver supports only symmetric matrices. To fix your scene, either use a linear solver "
+           "supporting non-symmetric matrices, or set the Data '" << d_geometricStiffness.getName()
+        << "' to 'Stabilized'";
+
+    const auto dJdx = matrices->getMappingDerivativeIn(this->fromModel).withRespectToPositionsIn(this->fromModel);
+    const auto childForces = this->toModel->readTotalForces();
+
+    type::vector<GeometricStiffnessBlock> blocks;
+    computeGeometricStiffnessBlocks(childForces, blocks);
+
+    for (std::size_t p = 0; p < blocks.size(); ++p)
+    {
+        const auto offset = InDeriv::total_size * p + InDeriv::spatial_dimensions;
+        dJdx(offset, offset) += blocks[p];
+    }
 }
 
 template <class TIn, class TOut>
@@ -367,8 +530,11 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
             if(d_nbRef.getValue().size() == m_weights.size())
                 nbref = d_nbRef.getValue()[i];
 
-            for ( unsigned int m=0 ; m<nbref && m_weights[i][m]>0.; m++ )
+            for ( unsigned int m=0 ; m<nbref; m++ )
             {
+                if (m_weights[i][m] == 0)
+                    continue;
+
                 colorVector.emplace_back( m_weights[i][m],m_weights[i][m], 0.f, 1.f );
                 vertices.push_back(sofa::type::Vec3( xfrom[index[i][m]].getCenter() ));
                 vertices.push_back(sofa::type::Vec3( xto[i] ));
@@ -382,30 +548,43 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
     // Show weights
     if ( d_showWeights.getValue())
     {
-        InReal minValue = 1, maxValue = 0;
+        // weight of the displayed parent for each child, scaled by its maximum: from black (no
+        // influence) to red (largest influence)
+        const unsigned int shownIndex = d_showFromIndex.getValue();
+        type::vector<InReal> shownWeights(xto.size(), 0);
+        InReal maxWeight = 0;
+        for ( unsigned int i = 0; i < xto.size() && i < m_weights.size() && i < index.size(); i++)
+        {
+            if(d_nbRef.getValue().size() == m_weights.size())
+                nbref = d_nbRef.getValue()[i];
 
+            for ( unsigned int m=0 ; m<nbref && m<m_weights[i].size() && m<index[i].size(); m++ )
+                if(index[i][m] == shownIndex)
+                    shownWeights[i] += m_weights[i][m];
+
+            maxWeight = std::max(maxWeight, shownWeights[i]);
+        }
+
+        const auto weightColor = [&shownWeights, maxWeight](unsigned int i)
+        {
+            const float color = maxWeight > 0 ? float(shownWeights[i] / maxWeight) : 0.f;
+            return sofa::type::RGBAColor(color, 0.f, 0.f, 1.f);
+        };
 
         if ( ! triangles.empty()) // Show on mesh
         {
             std::vector< type::Vec3 > points;
             const std::vector< type::Vec3 > normals;
             std::vector<sofa::type::RGBAColor> colors;
-            for ( unsigned int i = 0; i < triangles.size(); i++)
+            for ( const auto& triangle : triangles )
             {
+                if (triangle[0] >= xto.size() || triangle[1] >= xto.size() || triangle[2] >= xto.size())
+                    continue;
+
                 for ( unsigned int j = 0; j < 3; j++)
                 {
-                    const unsigned int& indexPoint = triangles[i][j];
-                    double color = 0;
-
-                    if(d_nbRef.getValue().size() == m_weights.size())
-                        nbref = d_nbRef.getValue()[indexPoint];
-
-                    for ( unsigned int m=0 ; m<nbref && m_weights[indexPoint][m]>0.; m++ )
-                        if(index[indexPoint][m] == d_showFromIndex.getValue())
-                            color = (m_weights[indexPoint][m] - minValue) / (maxValue - minValue);
-
-                    points.push_back(type::Vec3(xto[indexPoint][0],xto[indexPoint][1],xto[indexPoint][2]));
-                    colors.push_back({ float(color), 0.0f, 0.0f, 1.0f });
+                    points.push_back(type::Vec3(xto[triangle[j]]));
+                    colors.push_back(weightColor(triangle[j]));
                 }
             }
             vparams->drawTool()->drawTriangles(points, normals, colors);
@@ -414,22 +593,12 @@ void SkinningMapping<TIn, TOut>::draw(const core::visual::VisualParams* vparams)
         {
             for ( unsigned int i = 0; i < xto.size(); i++)
             {
-                double color = 0;
-
-                if(d_nbRef.getValue().size() == m_weights.size())
-                    nbref = d_nbRef.getValue()[i];
-
-                for ( unsigned int m=0 ; m<nbref && m_weights[i][m]>0.; m++ )
-                    if(index[i][m] == d_showFromIndex.getValue())
-                        color = (m_weights[i][m] - minValue) / (maxValue - minValue);
-
-                colorVector.push_back(sofa::type::RGBAColor( color, 0.0, 0.0, 1.0 ));
-                vertices.push_back( sofa::type::Vec3(xto[i][0], xto[i][1], xto[i][2]));
+                colorVector.push_back(weightColor(i));
+                vertices.push_back( sofa::type::Vec3(xto[i]));
             }
             vparams->drawTool()->drawPoints(vertices,10,colorVector);
         }
     }
-
 }
 
 

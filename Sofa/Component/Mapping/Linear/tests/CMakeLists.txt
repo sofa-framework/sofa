@@ -7,6 +7,7 @@ set(SOURCE_FILES
     IdentityMapping_test.cpp
     SubsetMultiMapping_test.cpp
     DistanceToPlaneMapping_test.cpp
+    SkinningMapping_test.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
