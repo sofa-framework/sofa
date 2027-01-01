@@ -38,6 +38,9 @@ public:
     using TMapping::TMapping;
 
     virtual bool isLinear() const override { return true; }
+
+    /// The second derivative of a linear mapping is null: there is nothing to accumulate
+    void accumulateHessianTangents(const core::MechanicalParams* /*mparams*/, core::MultiVecDerivId /*out*/, core::ConstMultiVecDerivId /*u*/, core::ConstMultiVecDerivId /*w*/) override {}
 };
 
 }

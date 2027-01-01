@@ -247,6 +247,27 @@ void Multi2Mapping<In1,In2,Out>::computeAccFromMapping(const MechanicalParams* m
     this->computeAccFromMapping(mparams, vecOutAcc, vecIn1Vel, vecIn2Vel,vecIn1Acc, vecIn2Acc);
 }
 
+template < class In1, class In2,class Out>
+void Multi2Mapping<In1,In2,Out>::accumulateHessianTangents(const MechanicalParams* mparams, MultiVecDerivId out, ConstMultiVecDerivId u, ConstMultiVecDerivId w)
+{
+    type::vector<DataVecDeriv_t<Out>*> vecOut;
+    getDataVecFromMultiVecId(this, toModels, out, vecOut);
+
+    type::vector<const DataVecDeriv_t<In1>*> vecIn1U;
+    getDataVecFromMultiVecId(this, fromModels1, u, vecIn1U);
+
+    type::vector<const DataVecDeriv_t<In2>*> vecIn2U;
+    getDataVecFromMultiVecId(this, fromModels2, u, vecIn2U);
+
+    type::vector<const DataVecDeriv_t<In1>*> vecIn1W;
+    getDataVecFromMultiVecId(this, fromModels1, w, vecIn1W);
+
+    type::vector<const DataVecDeriv_t<In2>*> vecIn2W;
+    getDataVecFromMultiVecId(this, fromModels2, w, vecIn2W);
+
+    this->doAccumulateHessianTangents(mparams, vecOut, vecIn1U, vecIn2U, vecIn1W, vecIn2W);
+}
+
 template < class In1, class In2, class Out >
 void Multi2Mapping<In1, In2, Out>::init()
 {
