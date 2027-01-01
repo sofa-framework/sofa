@@ -26,15 +26,14 @@
         <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualMesh,VisualStyle] -->
     </Node>
 
-    <DefaultAnimationLoop/>
+    <NewtonRaphson maxNbIterationsNewton="50" maxNbIterationsLineSearch="10" lineSearchReductionRate="0.3" printLog="true"/>
     <VisualStyle displayFlags="showBehaviorModels" />
 
     <!-- Dimensions are in meters -->
     <RegularGridTopology name="grid" min="-0.01 -0.01 0" max="0.01 0.01 0.2" n="5 5 30"/>
 
     <Node name="beam_with_anisotropy">
-        <StaticEquilibriumIntegrationScheme name="static_solver" maxNbIterationsNewton="100"
-                      maxNbIterationsLineSearch="1"  alwaysAdvanceNewton="true"/>
+        <StaticEquilibriumIntegrationScheme />
         <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixMat3x3d"/>
 
         <MechanicalObject template="Vec3" name="state" position="@/grid.position"/>
@@ -58,8 +57,7 @@
     </Node>
 
     <Node name="beam_without_anisotropy">
-        <StaticEquilibriumIntegrationScheme name="static_solver" maxNbIterationsNewton="100"
-                      maxNbIterationsLineSearch="1" alwaysAdvanceNewton="true"/>
+        <StaticEquilibriumIntegrationScheme />
         <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixMat3x3d"/>
 
         <MechanicalObject template="Vec3" name="state" position="@/grid.position"/>

@@ -108,7 +108,7 @@ void MultiStepAnimationLoop::step(const sofa::core::ExecParams* params, SReal dt
         {
             // Then integrate the time step
             tmpStr << "integration at time = " << startTime+i*stepDt << msgendl;
-            integrate(params, stepDt);
+            integrateMechanicalStep(params, stepDt);
             
             node->setTime ( startTime + (i+1)*stepDt );
             node->execute<UpdateSimulationContextVisitor>(params);  // propagate time

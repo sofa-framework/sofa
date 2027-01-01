@@ -85,9 +85,9 @@ void CollisionAnimationLoop::computeCollision(const core::ExecParams* params)
     postCollisionComputation(params);
 }
 
-void CollisionAnimationLoop::integrate(const core::ExecParams* params, SReal dt)
-{
 
+void CollisionAnimationLoop::integrateMechanicalStep(const core::ExecParams* params, SReal dt)
+{
     {
         IntegrateBeginEvent evBegin;
         PropagateEventVisitor eventPropagation( params, &evBegin);
@@ -99,8 +99,8 @@ void CollisionAnimationLoop::integrate(const core::ExecParams* params, SReal dt)
     act.execute( getContext() );
 
     {
-        IntegrateEndEvent evBegin;
-        PropagateEventVisitor eventPropagation( params, &evBegin);
+        IntegrateEndEvent evEnd;
+        PropagateEventVisitor eventPropagation( params, &evEnd);
         eventPropagation.execute(getContext());
     }
 }

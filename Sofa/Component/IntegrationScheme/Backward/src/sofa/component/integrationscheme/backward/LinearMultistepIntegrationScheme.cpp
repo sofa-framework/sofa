@@ -61,7 +61,10 @@ void LinearMultistepIntegrationScheme::doSetupIntegrationStep(const core::ExecPa
             m_samples.push_front(- i * m_dt);
     }
 
-    m_samples.pop_front();
+    if (m_previousStepRejected)
+        m_samples.pop_back();      // replace the sample of the rejected step
+    else
+        m_samples.pop_front();
     m_samples.push_back(m_samples.back() + m_dt);
 
     computeFactors ();

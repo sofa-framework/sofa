@@ -7,6 +7,7 @@ find_package(Sofa.Config REQUIRED)
 sofa_find_package(Sofa.Simulation.Core REQUIRED)
 sofa_find_package(Sofa.Component.SceneUtility REQUIRED)
 sofa_find_package(Sofa.Component.Collision.Response.Contact REQUIRED)
+sofa_find_package(Sofa.Component.IntegrationScheme.Backward REQUIRED)
 
 set(SCENECHECK_SRC_DIR src/SceneChecking)
 
@@ -25,6 +26,7 @@ set(HEADER_FILES
     ${SCENECHECK_SRC_DIR}/SceneCheckDuplicatedName.h
     ${SCENECHECK_SRC_DIR}/SceneCheckEmptyNodeName.h
     ${SCENECHECK_SRC_DIR}/SceneCheckMapping.h
+    ${SCENECHECK_SRC_DIR}/SceneCheckMissingNewtonRaphson.h
     ${SCENECHECK_SRC_DIR}/SceneCheckMissingRequiredPlugin.h
     ${SCENECHECK_SRC_DIR}/SceneCheckSpecialCharacters.h
     ${SCENECHECK_SRC_DIR}/SceneCheckUsingAlias.h
@@ -40,6 +42,7 @@ set(SOURCE_FILES
     ${SCENECHECK_SRC_DIR}/SceneCheckDuplicatedName.cpp
     ${SCENECHECK_SRC_DIR}/SceneCheckEmptyNodeName.cpp
     ${SCENECHECK_SRC_DIR}/SceneCheckMapping.cpp
+    ${SCENECHECK_SRC_DIR}/SceneCheckMissingNewtonRaphson.cpp
     ${SCENECHECK_SRC_DIR}/SceneCheckMissingRequiredPlugin.cpp
     ${SCENECHECK_SRC_DIR}/SceneCheckSpecialCharacters.cpp
     ${SCENECHECK_SRC_DIR}/SceneCheckUsingAlias.cpp
@@ -48,7 +51,7 @@ set(SOURCE_FILES
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES} ${DEPRECATED_HEADER_FILES})
 
-target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core Sofa.Component.SceneUtility Sofa.Component.Collision.Response.Contact)
+target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core Sofa.Component.SceneUtility Sofa.Component.Collision.Response.Contact Sofa.Component.IntegrationScheme.Backward)
 
 target_include_directories(${PROJECT_NAME} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/compat>

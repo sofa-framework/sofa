@@ -24,7 +24,7 @@
         <RequiredPlugin pluginName="Sofa.GL.Component.Rendering2D"/>
     </Node>
 
-    <DefaultAnimationLoop/>
+    <NewtonRaphson maxNbIterationsNewton="3" residualThreshold="1e-14"/>
     <VisualStyle displayFlags="showBehaviorModels showVisualModels"/>
 
     <Node name="Labels">
@@ -38,7 +38,7 @@
         <RegularGridTopology name="grid" n="5 3 3" min="0 0 0" max="2 0.5 0.5"/>
 
         <Node name="PressureViaForceField">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="3" residualThreshold="1e-14"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../grid"/>
@@ -72,7 +72,7 @@
         </Node>
 
         <Node name="PressureViaSourceTerm">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="3" residualThreshold="1e-14"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../grid"/>
@@ -116,7 +116,7 @@
         <RegularGridTopology name="grid" n="5 3 3" min="0 0 1" max="2 0.5 1.5"/>
 
         <Node name="PressureViaForceField">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="3" residualThreshold="1e-14"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../grid"/>
@@ -139,7 +139,7 @@
         </Node>
 
         <Node name="PressureViaSourceTerm">
-            <StaticEquilibriumIntegrationScheme maxNbIterationsNewton="3" residualThreshold="1e-14"/>
+            <StaticEquilibriumIntegrationScheme />
             <SparseLDLSolver name="linear_solver" template="CompressedRowSparseMatrixd"/>
 
             <MechanicalObject name="dofs" template="Vec3" src="@../grid"/>

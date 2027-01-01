@@ -91,7 +91,11 @@ public:
     bool insertInNode( objectmodel::BaseNode* node ) override;
     bool removeInNode( objectmodel::BaseNode* node ) override;
 
-protected:
+    /**
+     * Virtual method returning true if the Integration scheme is implicit, false otherwise.
+     * It helps to avoid multiple dynamic casts inside the NewtonRaphson solver
+     */
+    virtual bool isImplicit() const = 0;
 
     SReal m_dt;
 };

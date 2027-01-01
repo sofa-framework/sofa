@@ -9,10 +9,10 @@
     <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
     <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
     <VisualStyle displayFlags="showBehaviorModels showMapping" />
-    <DefaultAnimationLoop/>
+
+    <NewtonRaphson maxNbIterationsNewton="50" maxNbIterationsLineSearch="10" lineSearchReductionRate="0.3" printLog="true"/>
 
     <Node name="parent node with independent DOFs">
-        <!-- 		<EulerImplicitIntegrationScheme name="ODE solver" printLog="0"  verbose="0" rayleighStiffness="0.0" rayleighMass="0"/> -->
         <StaticEquilibriumIntegrationScheme name="ODE solver" printLog="0" />
         <CGLinearSolver template="GraphScattered" name="linear solver used by implicit ODE solvers" printLog="0" iterations="25" tolerance="1e-5" threshold="1e-5"/>
         <MechanicalObject template="Rigid2" />
